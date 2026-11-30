@@ -64,7 +64,7 @@
     "@astrojs/starlight": "^0.43.2",
     "@commitlint/cli": "^21.2.4",
     "@commitlint/config-conventional": "^21.2.4",
-    "@mnaoumov/obsidian-dev-toolkit": "^13.1.0",
+    "@mnaoumov/obsidian-dev-toolkit": "^13.2.0",
     "@mnaoumov/typescript-dev-toolkit": "^11.1.1",
     "@mnaoumov/typescript-test-toolkit": "^1.1.0",
     "@obsidian-typings/obsidian-public-latest": "^6.64.0",

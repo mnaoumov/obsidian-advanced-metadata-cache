@@ -31,7 +31,7 @@ caption: Open "Central topic" and show its Backlinks pane
 await require('/demoSetup.ts').showCentralTopicBacklinks(app);
 ```
 
-Manual equivalent: open that note and run **Backlinks: Show backlinks**.
+Manual equivalent: open that note and run `Backlinks: Show backlinks`.
 
 > [!NOTE] Honest expectations
 >
