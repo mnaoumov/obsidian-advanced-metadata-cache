@@ -39,7 +39,7 @@ Open **Settings -> Community plugins -> `Advanced Metadata Cache`** to configure
 - `isUnlinkedMentionsModuleEnabled`
   - when on, the **Unlinked mentions** module indexes which notes mention which note names in plain text, so the Backlinks pane's **Unlinked mentions** section reads only the notes that mention the open note instead of every note in the vault, and lists exactly what it listed before. Every note is read once when it starts, in the background, which is why it is off by default. [09 Unlinked mentions](<./09 Unlinked mentions.md>) demonstrates it.
 - `shouldAutomaticallyRefreshBacklinkPanels`
-  - when on, open **Backlinks** panes refresh automatically as the cache updates, so they always reflect the latest links. When off, refresh them yourself with the **`Advanced Metadata Cache`: Refresh backlink panels** command.
+  - when on, open **Backlinks** panes refresh automatically as the cache updates, so they always reflect the latest links. When off, refresh them yourself with the `Advanced Metadata Cache: Refresh backlink panels` command.
 - `shouldShowProgressBarOnLoad`
   - when on, a progress bar is shown while the cache is built as the vault loads. This is reassuring in large vaults where the initial build takes a moment; turn it off for a quieter startup.
 - `pluginDataFolder`
@@ -47,7 +47,7 @@ Open **Settings -> Community plugins -> `Advanced Metadata Cache`** to configure
 
 **Sync between devices** is not in `data.json` at all: each device decides for itself, and the choice is kept in its local storage, so a synced `data.json` never turns it on for a new device. It starts off, and a device with it off creates no folder. Turned on, it writes heading times and registered property names to the plugin data folder for your sync tool to carry, and adds the folder to **Excluded files**. Turning it off deletes nothing. See `docs/storage.md` in the repository for the details.
 
-There is also a command, **`Advanced Metadata Cache`: Refresh backlink panels**, that rebuilds the visible Backlinks panes on demand.
+There is also a command, `Advanced Metadata Cache: Refresh backlink panels`, that rebuilds the visible Backlinks panes on demand.
 
 The **Non-Markdown module** (`isNonMarkdownModuleEnabled`, on by default) exposes metadata for additional file types. **Markdown file extensions** (`markdownFileExtensions`, empty by default) selects the extensions parsed as Markdown; other plugins can register custom parsers. See [14 Non-Markdown](<./14 Non-Markdown.md>) for a working screenplay example.
 
@@ -69,7 +69,7 @@ caption: Refresh backlink panels now
 require('/demoSetup.ts').refreshBacklinkPanels(app);
 ```
 
-Manual equivalent: **`Advanced Metadata Cache`: Refresh backlink panels** in the Command Palette.
+Manual equivalent: `Advanced Metadata Cache: Refresh backlink panels` in the Command Palette.
 
 Then turn automatic refreshing on and make the same edit - the pane keeps itself current and the command becomes unnecessary:
 

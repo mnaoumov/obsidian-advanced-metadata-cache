@@ -351,7 +351,7 @@ export async function listUnresolvedBacklinks(app: App): Promise<void> {
  * This is the command that matters when `shouldAutomaticallyRefreshBacklinkPanels` is off — which is
  * the default, so it is the behavior most readers actually have.
  *
- * Manual equivalent: **`Advanced Metadata Cache`: Refresh backlink panels** in the Command Palette.
+ * Manual equivalent: `Advanced Metadata Cache: Refresh backlink panels` in the Command Palette.
  */
 export function refreshBacklinkPanels(app: App): void {
   app.commands.executeCommandById(`${PLUGIN_ID}:refresh-backlink-panels`);
