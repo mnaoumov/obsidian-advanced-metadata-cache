@@ -3,7 +3,7 @@
   "version": "2.7.2",
   "description": "Maintains the vault indexes that are otherwise rebuilt on every call, and answers the built-in lookups from them",
   "keywords": [],
-  "homepage": "https://github.com/mnaoumov/obsidian-advanced-metadata-cache#readme",
+  "homepage": "https://mnaoumov.dev/obsidian-advanced-metadata-cache/",
   "bugs": "https://github.com/mnaoumov/obsidian-advanced-metadata-cache/issues",
   "repository": "git+https://github.com/mnaoumov/obsidian-advanced-metadata-cache.git",
   "license": "MIT",
