@@ -89,7 +89,7 @@ await require('/demoSetup.ts').changeSettings(app, { shouldAutomaticallyRefreshB
 
 Manual equivalent: toggle **Should automatically refresh backlink panels** above.
 
-Switching the **Backlinks** module off unloads it while the plugin stays loaded. Ask for backlinks in [01 Backlink cache](<./01 Backlink cache.md>) after each of these and you will see the built-in implementation answering instead, with **Refresh backlink panels** gone from the Command Palette:
+Switching the **Backlinks** module off unloads it while the plugin stays loaded. Ask for backlinks in [01 Backlink cache](<./01 Backlink cache.md>) after each of these and you will see the built-in implementation answering instead, with `Refresh backlink panels` gone from the Command Palette:
 
 ```code-button
 ---
