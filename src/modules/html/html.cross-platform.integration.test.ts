@@ -92,4 +92,50 @@ describe('HTML index in Obsidian', () => {
       })
     ).toBeNull();
   }, TIMEOUT_IN_MILLISECONDS * 3);
+
+  it('validates image tags without importing them into the live document, so no image is fetched', async () => {
+    const vaultPath = getTemporaryVault().path;
+    expect(await applyPluginSettings({ isHtmlModuleEnabled: true })).toEqual({ error: null });
+    try {
+      const result = await pollInObsidian({
+        intervalInMilliseconds: POLL_IN_MILLISECONDS,
+        poll() {
+          const api = (window as PluginApiRegistryHolder).__obsidianLib?.pluginApiRegistry?.value?.records?.['advanced-metadata-cache']?.find((record) => !record.isRevoked)?.api;
+          const originalImportNode = Document.prototype.importNode;
+          let liveImages = 0;
+          // eslint-disable-next-line func-names -- `this` is the document the node is imported into.
+          Document.prototype.importNode = function <T extends Node>(this: Document, node: T, shouldImportSubtree?: boolean): T {
+            const imported = originalImportNode.call(this, node, shouldImportSubtree) as T;
+            if (this === window.document && imported instanceof DocumentFragment) {
+              liveImages += imported.querySelectorAll('img').length;
+            }
+            return imported;
+          };
+          try {
+            const diagnostics = api?.getHtmlDiagnostics('html-images.md');
+            return {
+              diagnostics: diagnostics?.map((diagnostic) => ({ kind: diagnostic.kind, name: diagnostic.range.tagName })) ?? null,
+              liveImages,
+              resources: performance.getEntriesByType('resource').filter((entry) => entry.name.includes('missing-probe-image')).length
+            };
+          } finally {
+            Document.prototype.importNode = originalImportNode;
+          }
+        },
+        async start({ app }) {
+          await app.vault.create('html-images.md', 'Before <img src="!!files/missing-probe-image.png" onerror="alert(1)"> <nonExistingTag>x</nonExistingTag>');
+        },
+        timeoutInMilliseconds: TIMEOUT_IN_MILLISECONDS,
+        timeoutMessage: 'HTML image diagnostics were not built',
+        until: (state) => state.diagnostics !== null && state.diagnostics.length > 0,
+        vaultPath
+      });
+      expect(result.liveImages).toBe(0);
+      expect(result.resources).toBe(0);
+      expect(result.diagnostics).toContainEqual({ kind: 'sanitized', name: 'img' });
+      expect(result.diagnostics).toContainEqual({ kind: 'unknown', name: 'nonexistingtag' });
+    } finally {
+      await applyPluginSettings({ isHtmlModuleEnabled: false });
+    }
+  }, TIMEOUT_IN_MILLISECONDS * 2);
 });

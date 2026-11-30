@@ -29,6 +29,7 @@ Validates candidates once per fragment, namespace and runtime version in this mo
 */
 export class HtmlValidation {
   private readonly cache = new Map<string, readonly HtmlDiagnostic['kind'][]>();
+  private inertDocument: Document | null = null;
   private readonly records = new WeakMap<readonly HtmlRange[], readonly HtmlDiagnostic[]>();
 
   /**
@@ -55,7 +56,9 @@ export class HtmlValidation {
       const key = JSON.stringify([apiVersion, range.namespace, range.html]);
       let kinds = this.cache.get(key);
       if (!kinds) {
-        kinds = validateTag(range);
+        // A document with no browsing context: its elements never fetch, run or render anything.
+        this.inertDocument ??= activeDocument.implementation.createHTMLDocument('');
+        kinds = validateTag(range, this.inertDocument);
         if (this.cache.size >= this.maxCachedFragments) {
           this.cache.clear();
         }
@@ -80,18 +83,51 @@ function findElement(fragment: DocumentFragment, name: string): Element | null {
   return [...fragment.querySelectorAll('*')].find((element) => element.localName.toLowerCase() === name) ?? null;
 }
 
-function validateTag(range: HtmlRange): HtmlDiagnostic['kind'][] {
+/**
+ * Runs Obsidian's own sanitizer without letting its answer reach the live document.
+ *
+ * `sanitizeHTMLToDom` is `document.importNode(DOMPurify.sanitize(html, ...), true)` (Obsidian 1.15.1): DOMPurify
+ * parses into an inert document, and the import then clones every node into the window's document, where each
+ * `<img src>`, `<video poster>` and the like starts a real request. A diagnostic sweep over a vault fetched every
+ * image of every note that way, and logged `net::ERR_FILE_NOT_FOUND` for each missing one. For the duration of
+ * the synchronous call the import hands DOMPurify's inert fragment back unchanged; the elements and attributes are
+ * the same nodes, so the comparison is unaffected.
+ *
+ * @param html - The fragment to sanitize.
+ * @returns The sanitizer's answer, owned by an inert document.
+ */
+function sanitizeInertly(html: string): DocumentFragment {
+  // eslint-disable-next-line obsidian-dev-toolkit/prefer-active-window -- Obsidian's sanitizer imports into the main window's `document`, whichever window is active.
+  const liveDocument = window.document;
+  const ownImportNode = Object.getOwnPropertyDescriptor(liveDocument, 'importNode');
+  Object.defineProperty(liveDocument, 'importNode', {
+    configurable: true,
+    value: <T extends Node>(node: T): T => node,
+    writable: true
+  });
+  try {
+    return sanitizeHTMLToDom(html);
+  } finally {
+    if (ownImportNode) {
+      Object.defineProperty(liveDocument, 'importNode', ownImportNode);
+    } else {
+      Reflect.deleteProperty(liveDocument, 'importNode');
+    }
+  }
+}
+
+function validateTag(range: HtmlRange, inertDocument: Document): HtmlDiagnostic['kind'][] {
   const name = ensureNonNullable(range.tagName);
   const wrappers = range.namespace === 'svg' && name !== 'svg'
     ? ['svg']
     : (range.namespace === 'mathml' && name !== 'math' ? ['math'] : WRAPPERS.get(name) ?? []);
   const html = `${wrappers.map((tag) => `<${tag}>`).join('') + range.html}</${name}>${[...wrappers].reverse().map((tag) => `</${tag}>`).join('')}`;
-  // Parse the original in an inert template's document; nothing is attached or executed.
-  const sanitized = sanitizeHTMLToDom(html);
-  const template = sanitized.ownerDocument.win.createEl('template');
-  const parser = template.content.ownerDocument.createRange();
-  parser.selectNodeContents(template.content);
-  // eslint-disable-next-line no-unsanitized/method -- The original must remain unsanitized for comparison; parsing stays in an inert template document and the result is never attached.
+  const sanitized = sanitizeInertly(html);
+  // Parse the original in a document with no browsing context; nothing is attached, loaded or executed.
+  const parser = inertDocument.createRange();
+  // The body context is the one a template's content gave the parse.
+  parser.selectNodeContents(inertDocument.body);
+  // eslint-disable-next-line no-unsanitized/method -- The original must remain unsanitized for comparison; parsing stays in an inert document and the result is never attached.
   const original = findElement(parser.createContextualFragment(html), name);
   const kept = findElement(sanitized, name);
   const kinds: HtmlDiagnostic['kind'][] = [];
