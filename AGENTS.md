@@ -9,6 +9,18 @@ Open issues through the [issue forms](https://github.com/mnaoumov/obsidian-advan
 
 Filing from the CLI or the API (`gh issue create --body`, or an AI agent filing for you) skips the form, and `gh issue create --template` cannot load an issue form. In that case, open the matching form in [`.github/ISSUE_TEMPLATE/`](https://github.com/mnaoumov/obsidian-advanced-metadata-cache/tree/HEAD/.github/ISSUE_TEMPLATE), copy every field as a `### <label>` heading in the form's order, and fill in each one. Always state the plugin version, the Obsidian version and your operating system.
 
+## The documentation site is the demo vault
+
+`https://mnaoumov.dev/obsidian-advanced-metadata-cache/` is built from `demo-vault/` by `npm run docs:build`
+(`buildPluginDocsSite` from `@mnaoumov/obsidian-dev-toolkit/docs-site/plugin-docs-site`, configured in
+`scripts/docs-site-config.ts`), and deployed by `.github/workflows/build-pages.yml` on each release or a dispatch on
+`main`. A numbered vault-root note becomes `guides/<slug>/` with its number dropped (`16 Block metadata.md` is
+`guides/block-metadata/`), `00 Start.md` is the home page, and other notes are pages under `vault/`. Renaming a
+numbered note therefore moves its URL, which the README, other plugins and release notes link to. The generated pages
+under `docs/src/content/docs/` are gitignored. A note the site cannot carry, such as `Materials/13 External links/Typo.md`
+whose misspelled host fails the site's link check, sets `obsidian-dev-toolkit: docs-site: publish: false` in its
+frontmatter. `docs/api.md`, `docs/html.md` and `docs/storage.md` sit outside `docs/src` and are not on the site.
+
 ## Every index is a module, and a module is a component
 
 `src/modules/` holds one folder per index. Each is declared to `ModulesComponent`

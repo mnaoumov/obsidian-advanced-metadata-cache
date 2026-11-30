@@ -138,7 +138,6 @@ export class SharedHeadingStorage implements IndexStorage {
  */
 export function mergeHeadingObservations(observations: readonly HeadingObservation[]): Record<string, NoteHeadingTimes> {
   const groups = new Map<string, HeadingObservation[]>();
-  // eslint-disable-next-line unicorn/prefer-group-by -- Obsidian's supported ES2022 hosts do not provide Map.groupBy.
   for (const observation of observations) {
     const group = groups.get(observation.path) ?? [];
     group.push(observation);
