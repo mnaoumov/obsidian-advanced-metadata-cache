@@ -1,5 +1,11 @@
 import type { MarkdownCodeBlockProcessorRegistrar } from '@mnaoumov/obsidian-lib/markdown-code-block-processor-registrar';
 import type {
+  Cm5EditorConfiguration,
+  Cm5Mode,
+  Cm5ModeFactory,
+  CodeMirrorModule
+} from '@obsidian-typings/obsidian-public-latest';
+import type {
   App as AppOriginal,
   MarkdownPostProcessorContext
 } from 'obsidian';
@@ -47,8 +53,22 @@ describe('BlockMetadataComponent', () => {
   let component: BlockMetadataComponent;
   let markdownCodeBlockProcessorRegistrar: MarkdownCodeBlockProcessorRegistrar;
 
+  let codeMirrorModes: CodeMirrorModule['modes'];
+  let getMode: ReturnType<typeof vi.fn<(config: Cm5EditorConfiguration, modeSpec: string) => Cm5Mode<unknown>>>;
+
   beforeEach(() => {
     vi.clearAllMocks();
+    // `obsidian-test-mocks` has no `window.CodeMirror`, so the mode registry the highlighting child writes is supplied
+    // here. `strictProxy` is not used: reading an unregistered mode as `undefined` is what the base component does.
+    codeMirrorModes = {};
+    getMode = vi.fn<(config: Cm5EditorConfiguration, modeSpec: string) => Cm5Mode<unknown>>(() => castTo<Cm5Mode<unknown>>({}));
+    window.CodeMirror = castTo<CodeMirrorModule>({
+      defineMode: (name: string, modeFactory: Cm5ModeFactory<unknown>): void => {
+        codeMirrorModes[name] = modeFactory;
+      },
+      getMode,
+      modes: codeMirrorModes
+    });
     app = App.createConfigured__();
     blockMetadataIndex = new BlockMetadataIndex();
     codeBlockLanguages = new CodeBlockLanguages();
@@ -199,6 +219,16 @@ describe('BlockMetadataComponent', () => {
 
     component.unload();
     expect(codeBlockLanguages.getRegisteredLanguages()).toEqual([]);
+  });
+
+  it('should highlight the fence as YAML in the editor while it is on', async () => {
+    await load();
+    const config = castTo<Cm5EditorConfiguration>({ indentUnit: 2 });
+    codeMirrorModes['advanced-metadata-cache']?.(config);
+    expect(getMode).toHaveBeenCalledWith(config, 'yaml');
+
+    component.unload();
+    expect(Object.hasOwn(codeMirrorModes, 'advanced-metadata-cache')).toBe(false);
   });
 
   it('should clear the index and release waiters when switched off', async () => {

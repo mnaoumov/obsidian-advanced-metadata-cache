@@ -8,6 +8,8 @@
  * - The code block processor lives exactly as long as the module: switching it off removes it from Obsidian's
  *   language map, so the fence renders as a code block again, and switching it on again registers it afresh, which
  *   would throw if the first registration had outlived the module.
+ * - Source mode highlights the fence as YAML while the module is on, through the CodeMirror 5 mode registry, and the
+ *   mode is gone once the module is off.
  */
 
 import dedent from 'dedent';
@@ -40,6 +42,16 @@ interface ProcessorResult {
   readonly hasCodeBlock: boolean;
   readonly hasPanel: boolean;
   readonly isRegistered: boolean;
+}
+
+/**
+ * The CodeMirror token classes Source mode gave the fence's key and quoted value.
+ */
+interface TokenResult {
+  readonly error: null | string;
+  readonly hasMode: boolean;
+  readonly keyClasses: readonly string[];
+  readonly quotedValueClasses: readonly string[];
 }
 
 const LANGUAGE = 'advanced-metadata-cache';
@@ -157,7 +169,101 @@ describe('Block metadata panel', () => {
     expect(switchOnAgain.error).toBeNull();
     expect(await renderFence()).toEqual({ hasCodeBlock: false, hasPanel: true, isRegistered: true });
   }, SCENARIO_TIMEOUT_IN_MS);
+
+  it('highlights the fence as YAML in Source mode while the module is on, and not once it is off', async () => {
+    const switchOn = await applyPluginSettings({ isBlockMetadataModuleEnabled: true });
+    expect(switchOn.error).toBeNull();
+    const whileOn = await readSourceModeTokens();
+
+    const switchOff = await applyPluginSettings({ isBlockMetadataModuleEnabled: false });
+    expect(switchOff.error).toBeNull();
+    const whileOff = await readSourceModeTokens();
+
+    expect(whileOn).toEqual({
+      error: null,
+      hasMode: true,
+      keyClasses: expect.arrayContaining(['cm-atom']) as unknown,
+      quotedValueClasses: expect.arrayContaining(['cm-string']) as unknown
+    });
+    expect(whileOff).toEqual({
+      error: null,
+      hasMode: false,
+      keyClasses: expect.not.arrayContaining(['cm-atom']) as unknown,
+      quotedValueClasses: expect.not.arrayContaining(['cm-string']) as unknown
+    });
+  }, SCENARIO_TIMEOUT_IN_MS);
 });
+
+/**
+ * Opens the fixture in Source mode and reads the CodeMirror token classes of the fence's key and quoted value.
+ *
+ * @returns The token classes, and whether the CodeMirror 5 mode registry holds the language.
+ */
+async function readSourceModeTokens(): Promise<TokenResult> {
+  return evalInObsidian({
+    async callback({
+      app,
+      LANGUAGE: language,
+      lib: { waitUntil },
+      NOTE_CONTENT: noteContent,
+      POLL_IN_MS: pollMs,
+      RENDER_WAIT_IN_MS: renderWaitMs
+    }): Promise<TokenResult> {
+      const notePath = 'block-metadata-panel/tokens.md';
+      const existingFile = app.vault.getFileByPath(notePath);
+      if (existingFile) {
+        await app.fileManager.trashFile(existingFile);
+      }
+      if (!app.vault.getFolderByPath('block-metadata-panel')) {
+        await app.vault.createFolder('block-metadata-panel');
+      }
+      const file = await app.vault.create(notePath, noteContent);
+      const leaf = app.workspace.getLeaf('tab');
+
+      function findLineEl(prefix: string): Element | null {
+        return [...leaf.view.containerEl.querySelectorAll(':scope .cm-content .cm-line')].find((lineEl) => lineEl.textContent.startsWith(prefix)) ?? null;
+      }
+
+      function readClasses(prefix: string, text: string): string[] {
+        const spanEls = [...(findLineEl(prefix)?.querySelectorAll('span') ?? [])].filter((spanEl) => spanEl.textContent.includes(text));
+        return [...new Set(spanEls.flatMap((spanEl) => [...spanEl.classList]))].sort();
+      }
+
+      try {
+        await leaf.setViewState({ state: { file: file.path, mode: 'source', source: true }, type: 'markdown' });
+        await waitUntil({
+          intervalInMilliseconds: pollMs,
+          message: 'the fence lines to render in Source mode',
+          predicate: () => findLineEl('related:') !== null,
+          timeoutInMilliseconds: renderWaitMs
+        });
+        // Tokenizing is incremental; one more frame lets the fence's lines be styled.
+        await new Promise<void>((resolve) => {
+          requestAnimationFrame(() => {
+            resolve();
+          });
+        });
+        return {
+          error: null,
+          hasMode: Object.hasOwn(window.CodeMirror.modes, language),
+          keyClasses: readClasses('status:', 'status'),
+          quotedValueClasses: readClasses('related:', 'The target')
+        };
+      } catch (error) {
+        return { error: String(error), hasMode: false, keyClasses: [], quotedValueClasses: [] };
+      } finally {
+        leaf.detach();
+      }
+    },
+    input: {
+      LANGUAGE,
+      NOTE_CONTENT,
+      POLL_IN_MS,
+      RENDER_WAIT_IN_MS
+    },
+    vaultPath: getTemporaryVault().path
+  });
+}
 
 /**
  * Renders the fixture's fence through Obsidian's own renderer, as Reading view does.
