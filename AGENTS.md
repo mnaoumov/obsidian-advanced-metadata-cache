@@ -472,6 +472,13 @@ index uses, rather than asking the index, which may not be built when Obsidian r
 `a.internal-link` whose own click handler calls `openLinkText`, because Reading view and Live Preview route link clicks
 differently. `block-metadata-panel.desktop.integration.test.ts` pins all three views and the off/on cycle.
 
+**In the editor the fence highlights as YAML**, through `BlockMetadataSyntaxHighlightingComponent`, a child of
+`BlockMetadataComponent` built on `obsidian-lib`'s `SyntaxHighlightingComponent`: it defines the language in the
+CodeMirror 5 mode registry as the `yaml` mode, which is what Obsidian's editor resolves a fence's language through, and
+removes it when the module goes off. No Prism grammar is registered, because no view shows the raw fence through Prism:
+Reading view and Live Preview render the panel. The panel suite pins the YAML token classes in Source mode and their
+absence with the module off.
+
 ## The `external-links` module: text extraction through the shared reader
 
 Obsidian's metadata cache lists no external link at all: the worker leaves `[x](https://...)` out of `links`, and a

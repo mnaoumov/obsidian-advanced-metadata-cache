@@ -24,6 +24,7 @@ import {
   findBlockMetadata,
   hasCodeSection
 } from './block-metadata-parser.ts';
+import { BlockMetadataSyntaxHighlightingComponent } from './block-metadata-syntax-highlighting-component.ts';
 
 interface BlockMetadataComponentConstructorParams {
   readonly app: App;
@@ -48,6 +49,9 @@ interface BlockMetadataComponentConstructorParams {
  * block processor is registered with this component as its lifetime owner, so switching the module off removes it
  * and switching it on again registers it afresh; a processor owned by the plugin would outlive the module, and the
  * next registration of the language would throw.
+ *
+ * While it is on, a child highlights the fence as YAML in the editor (Source mode, and Live Preview while the cursor is
+ * inside it), through the CodeMirror 5 mode registry; unloading the child removes the mode again.
  */
 export class BlockMetadataComponent extends LayoutReadyComponent {
   /**
@@ -85,6 +89,7 @@ export class BlockMetadataComponent extends LayoutReadyComponent {
       language: BLOCK_METADATA_LANGUAGE,
       lifetimeOwner: this
     });
+    this.addChild(new BlockMetadataSyntaxHighlightingComponent());
   }
 
   public override onunload(): void {
