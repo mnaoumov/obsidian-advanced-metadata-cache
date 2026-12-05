@@ -29,9 +29,9 @@ vi.mock('@mnaoumov/obsidian-lib/metadata-cache', async (importOriginal) => ({
   ensureMetadataCacheReady: hoisted.ensureMetadataCacheReady
 }));
 
-/* eslint-disable import-x/first, import-x/imports-first -- vi.mock must precede imports. */
+/* eslint-disable import-x/first -- vi.mock must precede imports. */
 import { ExternalLinkIndexComponent } from './external-link-index-component.ts';
-/* eslint-enable import-x/first, import-x/imports-first -- End of the mocked imports. */
+/* eslint-enable import-x/first -- End of the mocked imports. */
 
 describe('ExternalLinkIndexComponent', () => {
   let app: App;

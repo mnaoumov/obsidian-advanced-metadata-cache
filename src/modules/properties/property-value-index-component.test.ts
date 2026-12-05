@@ -33,12 +33,12 @@ vi.mock('@mnaoumov/obsidian-lib/metadata-cache', () => ({
   ensureMetadataCacheReady: hoisted.ensureMetadataCacheReady
 }));
 
-/* eslint-disable import-x/first, import-x/imports-first -- vi.mock must precede imports. */
+/* eslint-disable import-x/first -- vi.mock must precede imports. */
 import {
   PropertyValueIndexComponent,
   SAVE_DEBOUNCE_IN_MILLISECONDS
 } from './property-value-index-component.ts';
-/* eslint-enable import-x/first, import-x/imports-first -- End of the mocked imports. */
+/* eslint-enable import-x/first -- End of the mocked imports. */
 
 /**
  * The part of the settings component both read: its settings, and the event a settings change fires.

@@ -41,13 +41,13 @@ vi.mock('./visible-lines.ts', () => ({
   getVisibleLineRange: hoisted.getVisibleLineRange
 }));
 
-/* eslint-disable import-x/first, import-x/imports-first -- vi.mock must precede imports. */
+/* eslint-disable import-x/first -- vi.mock must precede imports. */
 import {
   HeadingTimesComponent,
   SAVE_DEBOUNCE_IN_MILLISECONDS,
   SEEN_POLL_INTERVAL_IN_MILLISECONDS
 } from './heading-times-component.ts';
-/* eslint-enable import-x/first, import-x/imports-first -- End of the mocked imports. */
+/* eslint-enable import-x/first -- End of the mocked imports. */
 
 const DATA_FILE_PATH = 'heading-times.json';
 const NOW = 1_000_000;

@@ -53,9 +53,9 @@ vi.mock('./patches/metadata-cache-get-link-suggestions-patch-component.ts', () =
   }
 }));
 
-/* eslint-disable import-x/first, import-x/imports-first -- vi.mock must precede imports. */
+/* eslint-disable import-x/first -- vi.mock must precede imports. */
 import { NameIndexComponent } from './name-index-component.ts';
-/* eslint-enable import-x/first, import-x/imports-first -- End of the mocked imports. */
+/* eslint-enable import-x/first -- End of the mocked imports. */
 
 describe('NameIndexComponent', () => {
   let app: App;

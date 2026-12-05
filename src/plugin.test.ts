@@ -139,9 +139,9 @@ vi.mock('./modules/headings/heading-times-component.ts', () => ({
   }
 }));
 
-// eslint-disable-next-line import-x/first, import-x/imports-first -- vi.mock must precede imports.
+// eslint-disable-next-line import-x/first -- vi.mock must precede imports.
 import { isPluginDataPath } from './persistence/storage-paths.ts';
-// eslint-disable-next-line import-x/first, import-x/imports-first -- vi.mock must precede imports.
+// eslint-disable-next-line import-x/first -- vi.mock must precede imports.
 import { Plugin } from './plugin.ts';
 
 interface ApiModuleGetters {

@@ -60,12 +60,12 @@ vi.mock('./unlinked-mentions-core-plugin-component.ts', () => ({
   }
 }));
 
-/* eslint-disable import-x/first, import-x/imports-first -- vi.mock must precede imports. */
+/* eslint-disable import-x/first -- vi.mock must precede imports. */
 import {
   SAVE_DEBOUNCE_IN_MILLISECONDS,
   UnlinkedMentionsComponent
 } from './unlinked-mentions-component.ts';
-/* eslint-enable import-x/first, import-x/imports-first -- End of the mocked imports. */
+/* eslint-enable import-x/first -- End of the mocked imports. */
 
 const DATA_FILE_PATH = 'unlinked-mentions.json';
 describe('UnlinkedMentionsComponent', () => {

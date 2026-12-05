@@ -24,12 +24,12 @@ vi.mock('@mnaoumov/obsidian-lib/metadata-cache', async (importOriginal) => ({
   })
 }));
 
-/* eslint-disable import-x/first, import-x/imports-first -- vi.mock must precede imports. */
+/* eslint-disable import-x/first -- vi.mock must precede imports. */
 import {
   STARTUP_BATCH_SIZE,
   UnparsedFrontmatterReporterComponent
 } from './unparsed-frontmatter-reporter-component.ts';
-/* eslint-enable import-x/first, import-x/imports-first -- End of the mocked imports. */
+/* eslint-enable import-x/first -- End of the mocked imports. */
 
 const BROKEN = '---\ntitle: 759/21777/26\nctime: 1\nctime: 2\n---\n# Case\n';
 const BROKEN_DIFFERENTLY = '---\ntitle: 759/21777/26\naliases: [a\n---\n# Case\n';

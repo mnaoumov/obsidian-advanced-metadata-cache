@@ -28,9 +28,9 @@ vi.mock('./backlink-component-recompute-unlinked-patch-component.ts', () => ({
   }
 }));
 
-/* eslint-disable import-x/first, import-x/imports-first -- vi.mock must precede imports. */
+/* eslint-disable import-x/first -- vi.mock must precede imports. */
 import { UnlinkedMentionsCorePluginComponent } from './unlinked-mentions-core-plugin-component.ts';
-/* eslint-enable import-x/first, import-x/imports-first -- End of the mocked imports. */
+/* eslint-enable import-x/first -- End of the mocked imports. */
 
 interface UnlinkedMentionsCorePluginComponentInternals {
   readonly createPanePatchComponent: (backlinkComponent: BacklinkComponent) => Component;

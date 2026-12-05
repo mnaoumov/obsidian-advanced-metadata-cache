@@ -36,9 +36,9 @@ vi.mock('@mnaoumov/obsidian-lib/metadata-cache', async (importOriginal) => ({
   ensureMetadataCacheReady: hoisted.ensureMetadataCacheReady
 }));
 
-/* eslint-disable import-x/first, import-x/imports-first -- vi.mock must precede imports. */
+/* eslint-disable import-x/first -- vi.mock must precede imports. */
 import { CodeBlockLinksComponent } from './code-block-links-component.ts';
-/* eslint-enable import-x/first, import-x/imports-first -- End of the mocked imports. */
+/* eslint-enable import-x/first -- End of the mocked imports. */
 
 /**
  * The mock's private resolver, which stands in for Obsidian's link resolution queue.

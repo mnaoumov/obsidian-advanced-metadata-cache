@@ -39,9 +39,9 @@ vi.mock('@mnaoumov/obsidian-lib/metadata-cache', async (importOriginal) => ({
   ensureMetadataCacheReady: hoisted.ensureMetadataCacheReady
 }));
 
-/* eslint-disable import-x/first, import-x/imports-first -- vi.mock must precede imports. */
+/* eslint-disable import-x/first -- vi.mock must precede imports. */
 import { BlockMetadataComponent } from './block-metadata-component.ts';
-/* eslint-enable import-x/first, import-x/imports-first -- End of the mocked imports. */
+/* eslint-enable import-x/first -- End of the mocked imports. */
 
 const NOTE = '# Tasks\n\n```advanced-metadata-cache\nstatus: done\n```\n\nBody\n';
 const OTHER_NOTE = '# Tasks\n\n```advanced-metadata-cache\nstatus: open\n```\n';
