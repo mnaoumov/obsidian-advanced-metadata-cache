@@ -149,7 +149,17 @@ interface PropertyPersistencePlugin {
  * One of Obsidian's own property widgets, as far as this suite renders it.
  */
 interface PropertyWidget {
-  readonly render?: (containerEl: HTMLElement, value: unknown, context: PropertyWidgetContext) => unknown;
+  readonly render?: (containerEl: HTMLElement, value: unknown, context: PropertyWidgetContext) => PropertyWidgetComponent;
+}
+
+/**
+ * What a property widget's `render` returns, as far as this suite reads it.
+ *
+ * Obsidian 1.16's desktop `date` widget is a segmented control with no `<input>`, and keeps the date it shows
+ * in `value`. Earlier versions, and the mobile widget, show it in a native `<input>`.
+ */
+interface PropertyWidgetComponent {
+  readonly value?: unknown;
 }
 interface PropertyWidgetContext {
   readonly app: unknown;
@@ -423,7 +433,7 @@ async function runNamedDatesScenario(): Promise<NamedDatesResult> {
 
         for (const value of [2019, '2019-05']) {
           const containerEl = createDiv();
-          dateWidget?.render?.(containerEl, value, {
+          const widgetComponent = dateWidget?.render?.(containerEl, value, {
             app,
             blur(): void {
               // Nothing to blur in a detached element.
@@ -434,7 +444,11 @@ async function runNamedDatesScenario(): Promise<NamedDatesResult> {
             },
             sourcePath: unquotedYearFile?.path ?? ''
           });
-          dateWidgetShows[String(value)] = containerEl.querySelector('input')?.value ?? null;
+          // A native `<input>` where there is one (desktop before 1.16, mobile); else the 1.16 segmented control's
+          // `value`, which holds the date it shows. Before 1.16 that field held the raw value, so the input goes first.
+          const inputValue = containerEl.querySelector('input')?.value;
+          const componentValue = widgetComponent?.value;
+          dateWidgetShows[String(value)] = inputValue ?? (typeof componentValue === 'string' ? componentValue : null);
         }
 
         return {
