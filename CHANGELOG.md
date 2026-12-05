@@ -1,5 +1,29 @@
 # CHANGELOG
 
+## 2.8.0
+
+This release has 2 new features, 2 fixes and 7 documentation changes. 8 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
+
+### New
+
+- **block-metadata:** highlight the metadata fence as YAML in the editor
+- **block-metadata:** render metadata fences as a folded properties panel
+
+### Fixed
+
+- **html:** validate tags without fetching their images
+- **headings:** save heading history on the 5 s debounce while synchronizing
+
+### Documentation
+
+- write command names as one code span, never bold
+- **readme:** add the missing comma to the Debugging section
+- write the remaining command names as code
+- write command names as one code span
+- write bare command names as code
+- link the documentation site from the README
+- build the documentation site from the demo vault
+
 ## 2.7.2
 
 This release has 1 improvement and 3 documentation changes. 3 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
