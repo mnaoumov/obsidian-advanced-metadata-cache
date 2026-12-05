@@ -1,4 +1,6 @@
 import { dev } from '@mnaoumov/obsidian-dev-toolkit/bundlers/esbuild';
 import { wrapCliTask } from '@mnaoumov/typescript-dev-toolkit/cli-utils';
 
-await wrapCliTask(() => dev());
+await wrapCliTask(async () => {
+  await dev();
+});
