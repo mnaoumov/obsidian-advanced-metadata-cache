@@ -86,7 +86,11 @@
     "Наумов",
     "Олександр",
     "Олена",
-    "Сміт"
+    "Сміт",
+    "dprint",
+    "edgedriver",
+    "esbuild",
+    "geckodriver"
   ],
   "ignoreWords": [],
   "import": [],
