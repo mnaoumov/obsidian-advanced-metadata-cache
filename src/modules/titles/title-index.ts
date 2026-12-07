@@ -22,7 +22,11 @@
  * nobody wrote down: a person note keeps only its name parts, and every other order and form is built
  * here. A part may hold several forms keyed by language (`{Наумов: [ru, uk], Naumov: [en]}`), and a
  * pattern then runs once per language with no fallback between them, so no name mixing two languages
- * is ever built.
+ * is ever built. A note may also name its own title properties, in a list under the configured key
+ * (`aliasProperties: [documentId, obj.key]`), so a value written once as a property also names the note.
+ *
+ * Every property is read by PATH: a key holding a dot is read as it stands when the note has it, and
+ * otherwise each dot steps into a nested mapping, so `obj.key` reads `obj: {key: alpha}`.
  */
 
 import type { ReadonlyPluginSettings } from '@mnaoumov/obsidian-lib/components/plugin-settings-component';
@@ -39,6 +43,12 @@ import type { PluginSettings } from '../../plugin-settings.ts';
  * Where a note's titles are read from.
  */
 export interface TitleSources {
+  /**
+   * The frontmatter key under which a note lists its own title properties, or an empty string when notes
+   * cannot list any.
+   */
+  readonly aliasPropertiesPropertyName: string;
+
   /**
    * The name patterns, each a list of the properties whose values are joined into one name.
    */
@@ -124,7 +134,7 @@ export class TitleIndex {
   public getTitles(file: TFile): readonly string[] {
     const sources = this.getTitleSources();
 
-    if (sources.propertyNames.length === 0 && sources.namePatterns.length === 0) {
+    if (sources.propertyNames.length === 0 && sources.namePatterns.length === 0 && !sources.aliasPropertiesPropertyName) {
       return [];
     }
 
@@ -155,7 +165,10 @@ export class TitleIndex {
    * @returns The configured title properties and name patterns; both empty while the module is off.
    */
   public getTitleSources(): TitleSources {
+    const settings = this.pluginSettingsComponent.settings;
+
     return {
+      aliasPropertiesPropertyName: settings.isTitlesModuleEnabled ? settings.aliasPropertiesPropertyName.trim() : '',
       namePatterns: this.getTitleNamePatterns(),
       propertyNames: this.getTitlePropertyNames()
     };
@@ -200,7 +213,7 @@ export class TitleIndex {
  * @returns The built names, joined with single spaces, possibly with repeats; {@link readTitles} drops them.
  */
 export function buildNames(frontmatter: FrontMatterCache, namePattern: readonly string[]): string[] {
-  const parts = namePattern.map((propertyName) => readNamePart(frontmatter[propertyName]));
+  const parts = namePattern.map((propertyName) => readNamePart(getPropertyValue(frontmatter, propertyName)));
   const languages = new Set<string>();
 
   for (const part of parts) {
@@ -231,6 +244,39 @@ export function buildNames(frontmatter: FrontMatterCache, namePattern: readonly 
   }
 
   return names;
+}
+
+/**
+ * Reads one property of a note's frontmatter by its path.
+ *
+ * A key that exists as written wins, so a property literally named `a.b` keeps working. Otherwise each
+ * dot steps into a nested mapping: `obj.key` reads `alpha` out of `obj: {key: alpha}`. A step into a
+ * list, a scalar or a missing key reads nothing.
+ *
+ * @param frontmatter - The note's frontmatter.
+ * @param propertyPath - The property's name, or its dotted path.
+ * @returns The value, or `undefined` when the note has none there.
+ */
+export function getPropertyValue(frontmatter: FrontMatterCache, propertyPath: string): unknown {
+  if (Object.hasOwn(frontmatter, propertyPath)) {
+    return frontmatter[propertyPath];
+  }
+
+  if (!propertyPath.includes('.')) {
+    return undefined;
+  }
+
+  let value: unknown = frontmatter;
+
+  for (const segment of propertyPath.split('.')) {
+    if (typeof value !== 'object' || value === null || Array.isArray(value) || !Object.hasOwn(value, segment)) {
+      return undefined;
+    }
+
+    value = (value as Record<string, unknown>)[segment];
+  }
+
+  return value;
 }
 
 /**
@@ -266,7 +312,7 @@ export function parseNamePatterns(lines: readonly string[]): string[][] {
  * @param frontmatter - The note's frontmatter, or nothing when it has none.
  * @param sources - The properties whose values count as titles, and the name patterns.
  * @returns The titles, trimmed: the title properties' values in the order the properties were given, then
- *   each pattern's names in the order the patterns were given, with repeats dropped case-insensitively.
+ *   the values of the properties the note lists under its own key, then each pattern's names in the order the patterns were given, with repeats dropped case-insensitively.
  */
 export function readTitles(frontmatter: FrontMatterCache | undefined, sources: TitleSources): string[] {
   if (!frontmatter) {
@@ -285,12 +331,22 @@ export function readTitles(frontmatter: FrontMatterCache | undefined, sources: T
     titles.push(title);
   }
 
-  for (const propertyName of sources.propertyNames) {
-    const rawValue: unknown = frontmatter[propertyName];
+  const definedFrontmatter = frontmatter;
+
+  function addPropertyValues(propertyPath: string): void {
+    const rawValue = getPropertyValue(definedFrontmatter, propertyPath);
 
     for (const rawTitle of Array.isArray(rawValue) ? rawValue : [rawValue]) {
       add(toTitle(rawTitle));
     }
+  }
+
+  for (const propertyName of sources.propertyNames) {
+    addPropertyValues(propertyName);
+  }
+
+  for (const propertyPath of readAliasProperties(frontmatter, sources.aliasPropertiesPropertyName)) {
+    addPropertyValues(propertyPath);
   }
 
   for (const namePattern of sources.namePatterns) {
@@ -349,6 +405,37 @@ function normalizePropertyNames(settings: ReadonlyPluginSettings<PluginSettings>
   }
 
   return propertyNames;
+}
+
+/**
+ * Reads the property paths a note lists as its own title properties.
+ *
+ * @param frontmatter - The note's frontmatter.
+ * @param aliasPropertiesPropertyName - The key the list is read from; empty when notes cannot list any.
+ * @returns The listed paths, trimmed, in their order, without blanks, repeats and the key itself, whose
+ *   values are property names rather than names of the note.
+ */
+function readAliasProperties(frontmatter: FrontMatterCache, aliasPropertiesPropertyName: string): string[] {
+  if (!aliasPropertiesPropertyName) {
+    return [];
+  }
+
+  const rawValue: unknown = frontmatter[aliasPropertiesPropertyName];
+  const propertyPaths: string[] = [];
+
+  for (const rawPropertyPath of Array.isArray(rawValue) ? rawValue : [rawValue]) {
+    if (typeof rawPropertyPath !== 'string') {
+      continue;
+    }
+
+    const propertyPath = rawPropertyPath.trim();
+
+    if (propertyPath && propertyPath !== aliasPropertiesPropertyName && !propertyPaths.includes(propertyPath)) {
+      propertyPaths.push(propertyPath);
+    }
+  }
+
+  return propertyPaths;
 }
 
 /**

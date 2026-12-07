@@ -223,6 +223,19 @@ export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
         visible: () => this.pluginSettingsComponent.settings.isTitlesModuleEnabled
       }),
       this.settingEx({
+        desc: 'The frontmatter key under which a note lists its own properties whose values name it: with `aliasProperties: [documentId, obj.key]`, a note carrying `documentId: 12345` and `obj: {key: alpha}` is also named `12345` and `alpha`, so a value is written once, as a property, and not copied into `aliases`. A dot steps into a nested property. Leave it empty to stop notes listing their own.',
+        name: 'Note alias properties key',
+        render: (setting) => {
+          setting.addText((text) => {
+            this.bind({
+              propertyName: 'aliasPropertiesPropertyName',
+              valueComponent: text
+            });
+          });
+        },
+        visible: () => this.pluginSettingsComponent.settings.isTitlesModuleEnabled
+      }),
+      this.settingEx({
         desc: 'Names built from name parts, one pattern per line, its properties separated by commas: `lastName, firstName` names a note with `lastName: Smith` and `firstName: John` as `Smith John`. A missing part is skipped. A part may hold several forms, as a list, or keyed by the form with its languages as the value - `{Наумов: [ru, uk], Naumov: [en]}` - and then each pattern is built once per language, never mixing two.',
         name: 'Name patterns',
         render: (setting) => {

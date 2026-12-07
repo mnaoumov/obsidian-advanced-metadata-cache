@@ -2,6 +2,17 @@ import { DEFAULT_PLUGIN_DATA_FOLDER } from './persistence/storage-paths.ts';
 
 export class PluginSettings {
   /**
+   * The frontmatter key under which a note lists its own properties whose values name it:
+   * `aliasProperties: [documentId, obj.key]` names the note by its `documentId` and by `obj.key`, so a
+   * value is written once, as a property, rather than copied into `aliases` as well.
+   *
+   * A separate key rather than references inside `aliases` (`$documentId`), because `aliases` would then
+   * show the literal `$documentId` wherever this plugin is off. An empty value turns the source off. It is
+   * read only while {@link PluginSettings.isTitlesModuleEnabled} is on.
+   */
+  public aliasPropertiesPropertyName = 'aliasProperties';
+
+  /**
    * The code block languages whose content is markdown, so the links and embeds written inside count like any
    * other: exact names, or patterns in which `*` stands for any run of characters (`ad-*`), matched
    * case-sensitively over the whole language. Other plugins add theirs through the API.
