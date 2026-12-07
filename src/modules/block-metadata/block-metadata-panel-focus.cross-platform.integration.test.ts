@@ -87,7 +87,7 @@ describe('Block metadata panel focus', () => {
           await leaf.setViewState({ active: true, state: { file: file.path, mode: 'source', source: false }, type: 'markdown' });
           const view = leaf.view;
           if (!(view instanceof obsidianModule.MarkdownView)) {
-            throw new Error('The leaf holds no markdown view');
+            throw new TypeError('The leaf holds no markdown view');
           }
           await waitUntil({
             intervalInMilliseconds: pollMs,
