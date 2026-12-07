@@ -474,7 +474,12 @@ throws. So the processor goes through `obsidian-lib`'s `PluginMarkdownCodeBlockP
 `BlockMetadataComponent` as its `lifetimeOwner`: switching the module off removes it from Obsidian's language map, and
 the fence is a plain code block again. Never register it through the plugin: it would outlive the module, and the next
 switch-on would throw. The panel parses the fence's own `source` with `parseBlockMetadataProperties`, the reader the
-index uses, rather than asking the index, which may not be built when Obsidian renders. Which values are links is
+index uses, rather than asking the index, which may not be built when Obsidian renders. The folded line is
+`getBlockMetadataSummaryText`: with `blockMetadataSummaryPropertyNames` empty (the default) or none of its entries in
+the fence, it names the properties; otherwise it shows the matching values (`created 2020-05-01 · +3 more`), as plain
+text, so a press on it still only folds. The setting is read at each render, so its row re-renders the open Reading
+views through `rerenderPreviews` with the language; Live Preview widgets pick it up at their next render. It never falls
+back to the `headings` module's recorded times: a value shown in the panel is one written in the fence. Which values are links is
 `block-metadata-links.ts`, a port of the function Obsidian 1.16's Properties panel runs for a `text` value and each list
 pill (wikilink, markdown link, bare URL with no space, e-mail address; an embed is none), so the panel reads like note
 properties: re-port it from `obsidian-unminified` rather than inventing a rule. A link to a note is an `a.internal-link`

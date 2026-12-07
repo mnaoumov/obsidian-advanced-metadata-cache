@@ -5,6 +5,8 @@
  *
  * - A metadata fence renders as the folded panel in Reading view and in Live Preview, with a quoted wikilink as a
  *   link, and Source mode keeps the code block.
+ * - With `blockMetadataSummaryPropertyNames` set, the folded line shows the chosen values in both views, a link by its
+ *   text.
  * - A markdown link and a bare URL render as the Properties panel renders them, an external link opens through
  *   `window.open`, and a quoted wikilink or markdown link to a note in the fence resolves as a link of the note.
  * - The code block processor lives exactly as long as the module: switching it off removes it from Obsidian's
@@ -57,6 +59,14 @@ interface ProcessorResult {
 }
 
 /**
+ * The folded line in Reading view, then in Live Preview.
+ */
+interface SummaryResult {
+  readonly error: null | string;
+  readonly summaries: readonly (null | string)[];
+}
+
+/**
  * The CodeMirror token classes Source mode gave the fence's key and quoted value.
  */
 interface TokenResult {
@@ -89,7 +99,7 @@ const SCENARIO_TIMEOUT_IN_MS = 120_000;
 describe('Block metadata panel', () => {
   afterAll(async () => {
     // The vault is shared with every other suite in this project, and the module is off by default.
-    await applyPluginSettings({ isBlockMetadataModuleEnabled: false });
+    await applyPluginSettings({ blockMetadataSummaryPropertyNames: [], isBlockMetadataModuleEnabled: false });
   }, SCENARIO_TIMEOUT_IN_MS);
 
   it('renders a fence as a folded panel in Reading view and Live Preview, and not in Source mode', async () => {
@@ -166,6 +176,65 @@ describe('Block metadata panel', () => {
       readingSummary: 'Metadata: status, related',
       sourceModePanelCount: 0
     });
+  }, SCENARIO_TIMEOUT_IN_MS);
+
+  it('shows the values of the chosen properties in the folded line, in Reading view and Live Preview', async () => {
+    const switchOn = await applyPluginSettings({ blockMetadataSummaryPropertyNames: ['related', 'missing'], isBlockMetadataModuleEnabled: true });
+    expect(switchOn.error).toBeNull();
+
+    try {
+      const result = await evalInObsidian({
+        async callback({
+          app,
+          lib: { waitUntil },
+          NOTE_CONTENT: noteContent,
+          NOTE_PATH: notePath,
+          POLL_IN_MS: pollMs,
+          RENDER_WAIT_IN_MS: renderWaitMs,
+          SUMMARY_SELECTOR: summarySelector
+        }): Promise<SummaryResult> {
+          const folderPath = notePath.slice(0, notePath.lastIndexOf('/'));
+          const existingFolder = app.vault.getAbstractFileByPath(folderPath);
+          if (existingFolder) {
+            await app.fileManager.trashFile(existingFolder);
+          }
+          await app.vault.createFolder(folderPath);
+          const file = await app.vault.create(notePath, noteContent);
+          const leaf = app.workspace.getLeaf('tab');
+          const summaries: (null | string)[] = [];
+
+          try {
+            for (const mode of ['preview', 'source']) {
+              await leaf.setViewState({ state: { file: file.path, mode, source: false }, type: 'markdown' });
+              await waitUntil({
+                intervalInMilliseconds: pollMs,
+                message: `the panel to render in ${mode} mode`,
+                predicate: () => leaf.view.containerEl.querySelector(summarySelector) !== null,
+                timeoutInMilliseconds: renderWaitMs
+              });
+              summaries.push(leaf.view.containerEl.querySelector(summarySelector)?.textContent ?? null);
+            }
+            return { error: null, summaries };
+          } catch (error) {
+            return { error: String(error), summaries };
+          } finally {
+            leaf.detach();
+          }
+        },
+        input: {
+          NOTE_CONTENT,
+          NOTE_PATH,
+          POLL_IN_MS,
+          RENDER_WAIT_IN_MS,
+          SUMMARY_SELECTOR
+        },
+        vaultPath: getTemporaryVault().path
+      });
+
+      expect(result).toEqual({ error: null, summaries: ['related The target · +1 more', 'related The target · +1 more'] });
+    } finally {
+      await applyPluginSettings({ blockMetadataSummaryPropertyNames: [] });
+    }
   }, SCENARIO_TIMEOUT_IN_MS);
 
   it('renders external and markdown links as the Properties panel does, and opens an external one in a new window', async () => {

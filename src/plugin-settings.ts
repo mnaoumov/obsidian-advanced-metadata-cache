@@ -13,6 +13,17 @@ export class PluginSettings {
   public aliasPropertiesPropertyName = 'aliasProperties';
 
   /**
+   * The properties of a metadata fence whose VALUES the folded line of its panel shows, as `created 2020-05-01 ·
+   * updated 2026-12-01 · +3 more`: exact names, or patterns in which `*` stands for any run of characters, matched
+   * case-sensitively over the whole name, the same way {@link PluginSettings.datePropertyNames} is matched. Shown in
+   * the order of the entries, and in the fence's order within one entry.
+   *
+   * Empty by default, which keeps the line naming the properties (`Metadata: status, due`). Read by the
+   * `Block metadata` module only, when a panel renders.
+   */
+  public blockMetadataSummaryPropertyNames: string[] = [];
+
+  /**
    * The code block languages whose content is markdown, so the links and embeds written inside count like any
    * other: exact names, or patterns in which `*` stands for any run of characters (`ad-*`), matched
    * case-sensitively over the whole language. Other plugins add theirs through the API.

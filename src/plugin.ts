@@ -228,7 +228,14 @@ export class Plugin extends PluginBase {
           moduleId: 'non-markdown'
         },
         {
-          createComponent: (): BlockMetadataComponent => new BlockMetadataComponent({ app: this.app, blockMetadataIndex, codeBlockLanguages, markdownCodeBlockProcessorRegistrar }),
+          createComponent: (): BlockMetadataComponent =>
+            new BlockMetadataComponent({
+              app: this.app,
+              blockMetadataIndex,
+              codeBlockLanguages,
+              markdownCodeBlockProcessorRegistrar,
+              pluginSettingsComponent
+            }),
           getIsEnabled: (settings): boolean => settings.isBlockMetadataModuleEnabled,
           moduleId: 'block-metadata'
         }
