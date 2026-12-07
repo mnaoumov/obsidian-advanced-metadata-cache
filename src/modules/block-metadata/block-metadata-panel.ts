@@ -5,22 +5,26 @@
  * place of the code block Obsidian would show. Source mode is untouched: Obsidian runs no code block processor there.
  *
  * The panel is folded by default, so a fence costs one line on a narrow screen; its summary names the properties it
- * holds. Unfolded, each property is a row: a scalar is its text, a list is its members, and a string that is exactly
- * one wikilink is a link that opens like any other. Anything else (a mapping, a list inside a list) is shown as JSON.
- * A fence whose YAML does not read as a mapping shows the error instead, the same one the API reports.
+ * holds. Unfolded, each property is a row: a scalar is its text, a list is its members, and a string that is wholly one
+ * link (a wikilink, a markdown link, a bare URL or an e-mail address, read the way Obsidian's Properties panel reads
+ * them, see `block-metadata-links.ts`) is a link that opens like any other. Anything else (a mapping, a list inside a
+ * list) is shown as JSON. A fence whose YAML does not read as a mapping shows the error instead, the same one the API
+ * reports.
  */
 
 import type { App } from 'obsidian';
 
 import { appendCodeBlock } from '@mnaoumov/obsidian-lib/html-element';
 import { invokeAsyncSafely } from '@mnaoumov/typescript-lib/async';
-import {
-  getMandatoryNamedGroup,
-  getOptionalNamedGroup
-} from '@mnaoumov/typescript-lib/reg-exp';
 import { ensureNonNullable } from '@mnaoumov/typescript-lib/type-guards';
-import { Keymap } from 'obsidian';
+import {
+  getLinkpath,
+  Keymap
+} from 'obsidian';
 
+import type { BlockMetadataLink } from './block-metadata-links.ts';
+
+import { parseBlockMetadataLink } from './block-metadata-links.ts';
 import { parseBlockMetadataProperties } from './block-metadata-parser.ts';
 
 /**
@@ -52,13 +56,6 @@ export interface RenderBlockMetadataPanelParams {
    */
   readonly sourcePath: string;
 }
-
-interface ParsedWikilink {
-  readonly displayText: string;
-  readonly linktext: string;
-}
-
-const WIKILINK_REG_EXP = /^\[\[(?<Linktext>[^\]|]+)(?:\|(?<Alias>[^\]]*))?\]\]$/;
 
 /**
  * Renders a metadata fence as a properties panel.
@@ -92,32 +89,38 @@ export function renderBlockMetadataPanel(params: RenderBlockMetadataPanelParams)
   }
 }
 
-function parseWikilink(value: string): null | ParsedWikilink {
-  const match = WIKILINK_REG_EXP.exec(value.trim());
-  if (!match) {
-    return null;
-  }
+function renderExternalLink(parentEl: HTMLElement, link: BlockMetadataLink): void {
+  const linkEl = parentEl.createEl('a', {
+    attr: { 'data-href': link.href, 'rel': 'noopener nofollow', 'target': '_blank' },
+    cls: 'external-link',
+    href: link.href,
+    text: link.text
+  });
 
-  const linktext = getMandatoryNamedGroup(match, 'Linktext').trim();
-  // An empty alias (`[[Target|]]`) shows the link text, as Obsidian does.
-  const alias = getOptionalNamedGroup(match, 'Alias')?.trim() ?? '';
-  return { displayText: alias || linktext, linktext };
+  linkEl.addEventListener('click', (clickEvent) => {
+    // Reading view has its own handler for `a.external-link`; stopping here keeps the link from opening twice.
+    clickEvent.preventDefault();
+    clickEvent.stopPropagation();
+    // The Properties panel opens an external link exactly this way.
+    window.open(link.href, '_blank');
+  });
 }
 
-function renderLink(params: RenderBlockMetadataPanelParams, parentEl: HTMLElement, wikilink: ParsedWikilink): void {
+function renderInternalLink(params: RenderBlockMetadataPanelParams, parentEl: HTMLElement, link: BlockMetadataLink): void {
   const linkEl = parentEl.createEl('a', {
-    attr: { 'data-href': wikilink.linktext },
+    attr: { 'data-href': link.href },
     cls: 'internal-link',
-    href: wikilink.linktext,
-    text: wikilink.displayText
+    href: link.href,
+    text: link.text
   });
+  linkEl.toggleClass('is-unresolved', params.app.metadataCache.getFirstLinkpathDest(getLinkpath(link.href), params.sourcePath) === null);
 
   linkEl.addEventListener('click', (clickEvent) => {
     // Obsidian's own link handlers differ between Reading view and Live Preview; this one opens the link in both.
     clickEvent.preventDefault();
     clickEvent.stopPropagation();
     invokeAsyncSafely(async () => {
-      await params.app.workspace.openLinkText(wikilink.linktext, params.sourcePath, Keymap.isModEvent(clickEvent));
+      await params.app.workspace.openLinkText(link.href, params.sourcePath, Keymap.isModEvent(clickEvent));
     });
   });
 }
@@ -128,9 +131,11 @@ function renderScalar(params: RenderBlockMetadataPanelParams, parentEl: HTMLElem
   }
 
   if (typeof value === 'string') {
-    const wikilink = parseWikilink(value);
-    if (wikilink) {
-      renderLink(params, parentEl, wikilink);
+    const link = parseBlockMetadataLink(value);
+    if (link?.kind === 'internal') {
+      renderInternalLink(params, parentEl, link);
+    } else if (link?.kind === 'external') {
+      renderExternalLink(parentEl, link);
     } else {
       parentEl.appendText(value);
     }

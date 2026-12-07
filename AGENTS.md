@@ -468,9 +468,14 @@ throws. So the processor goes through `obsidian-lib`'s `PluginMarkdownCodeBlockP
 `BlockMetadataComponent` as its `lifetimeOwner`: switching the module off removes it from Obsidian's language map, and
 the fence is a plain code block again. Never register it through the plugin: it would outlive the module, and the next
 switch-on would throw. The panel parses the fence's own `source` with `parseBlockMetadataProperties`, the reader the
-index uses, rather than asking the index, which may not be built when Obsidian renders. A quoted wikilink is an
-`a.internal-link` whose own click handler calls `openLinkText`, because Reading view and Live Preview route link clicks
-differently. `block-metadata-panel.desktop.integration.test.ts` pins all three views and the off/on cycle.
+index uses, rather than asking the index, which may not be built when Obsidian renders. Which values are links is
+`block-metadata-links.ts`, a port of the function Obsidian 1.16's Properties panel runs for a `text` value and each list
+pill (wikilink, markdown link, bare URL with no space, e-mail address; an embed is none), so the panel reads like note
+properties: re-port it from `obsidian-unminified` rather than inventing a rule. A link to a note is an `a.internal-link`
+whose own click handler calls `openLinkText`, because Reading view and Live Preview route link clicks differently; an
+external one is an `a.external-link` opened with `window.open(href, '_blank')`, as the Properties panel does, with
+propagation stopped so Reading view's own handler does not open it twice. A quoted markdown link to a note in the fence
+reaches `resolvedLinks` through `code-block-links` like a wikilink; the desktop suite pins that. `block-metadata-panel.desktop.integration.test.ts` pins all three views and the off/on cycle.
 
 **In the editor the fence highlights as YAML**, through `BlockMetadataSyntaxHighlightingComponent`, a child of
 `BlockMetadataComponent` built on `obsidian-lib`'s `SyntaxHighlightingComponent`: it defines the language in the

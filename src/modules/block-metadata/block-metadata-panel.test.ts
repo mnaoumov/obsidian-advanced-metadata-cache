@@ -1,6 +1,7 @@
 import type { App as AppOriginal } from 'obsidian';
 
 import { castTo } from '@mnaoumov/typescript-lib/object-utils';
+import dedent from 'dedent';
 import { App } from 'obsidian-test-mocks/obsidian';
 import {
   beforeEach,
@@ -97,6 +98,59 @@ describe('renderBlockMetadataPanel', () => {
     const linkTexts = [...getValueEl('links').querySelectorAll('a')].map((linkEl) => linkEl.textContent);
     expect(linkTexts).toEqual(['Alpha', 'B', 'Charlie']);
     expect(getValueEl('links').querySelectorAll(`.${BLOCK_METADATA_PANEL_CLASS}-list-item`)).toHaveLength(4);
+  });
+
+  it('should render markdown links and bare URLs as Obsidian renders them in a property', () => {
+    render(dedent`
+      site: "[Example](https://example.com/page)"
+      note: "[The note](Notes/Target%20note.md)"
+      bare: https://example.com/bare
+      mail: someone@example.com
+      links:
+        - "[Example](https://example.com/page)"
+        - https://example.com/bare
+        - "[The note](Notes/Target%20note.md)"\n
+    `);
+
+    const siteEl = getValueEl('site').querySelector('a');
+    expect(siteEl?.classList.contains('external-link')).toBe(true);
+    expect(siteEl?.textContent).toBe('Example');
+    expect(siteEl?.getAttribute('href')).toBe('https://example.com/page');
+    expect(siteEl?.getAttribute('target')).toBe('_blank');
+
+    const noteEl = getValueEl('note').querySelector('a');
+    expect(noteEl?.classList.contains('internal-link')).toBe(true);
+    expect(noteEl?.textContent).toBe('The note');
+    expect(noteEl?.dataset['href']).toBe('Notes/Target note.md');
+
+    expect(getValueEl('bare').querySelector('a.external-link')?.textContent).toBe('https://example.com/bare');
+    expect(getValueEl('mail').querySelector('a.external-link')?.getAttribute('href')).toBe('mailto:someone@example.com');
+
+    const listClasses = [...getValueEl('links').querySelectorAll('a')].map((linkEl) => linkEl.className);
+    expect(listClasses).toEqual(['external-link', 'external-link', 'internal-link is-unresolved']);
+  });
+
+  it('should open an external link in a new window, and not through the workspace', () => {
+    const openLinkText = vi.spyOn(app.workspace, 'openLinkText').mockResolvedValue();
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    render('site: "[Example](https://example.com/page)"\n');
+
+    const clickEvent = new MouseEvent('click', { bubbles: true, cancelable: true });
+    getValueEl('site').querySelector('a')?.dispatchEvent(clickEvent);
+
+    expect(clickEvent.defaultPrevented).toBe(true);
+    expect(open).toHaveBeenCalledWith('https://example.com/page', '_blank');
+    expect(openLinkText).not.toHaveBeenCalled();
+    open.mockRestore();
+  });
+
+  it('should open a markdown link to a note through the workspace', () => {
+    const openLinkText = vi.spyOn(app.workspace, 'openLinkText').mockResolvedValue();
+    render('note: "[The note](Notes/Target%20note.md)"\n');
+
+    getValueEl('note').querySelector('a')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+
+    expect(openLinkText).toHaveBeenCalledWith('Notes/Target note.md', 'Source.md', false);
   });
 
   function getSummary(): null | string {
