@@ -25,6 +25,9 @@ import {
   vi
 } from 'vitest';
 
+import type { PluginSettingsComponent } from '../../plugin-settings-component.ts';
+
+import { PluginSettings } from '../../plugin-settings.ts';
 import { CodeBlockLanguages } from '../code-block-links/code-block-languages.ts';
 import { BlockMetadataIndex } from './block-metadata-index.ts';
 
@@ -52,6 +55,7 @@ describe('BlockMetadataComponent', () => {
   let codeBlockLanguages: CodeBlockLanguages;
   let component: BlockMetadataComponent;
   let markdownCodeBlockProcessorRegistrar: MarkdownCodeBlockProcessorRegistrar;
+  let settings: PluginSettings;
 
   let codeMirrorModes: CodeMirrorModule['modes'];
   let getMode: ReturnType<typeof vi.fn<(config: Cm5EditorConfiguration, modeSpec: string) => Cm5Mode<unknown>>>;
@@ -75,7 +79,14 @@ describe('BlockMetadataComponent', () => {
     markdownCodeBlockProcessorRegistrar = {
       registerMarkdownCodeBlockProcessor: vi.fn<MarkdownCodeBlockProcessorRegistrar['registerMarkdownCodeBlockProcessor']>(() => noop)
     };
-    component = new BlockMetadataComponent({ app: castTo<AppOriginal>(app), blockMetadataIndex, codeBlockLanguages, markdownCodeBlockProcessorRegistrar });
+    settings = new PluginSettings();
+    component = new BlockMetadataComponent({
+      app: castTo<AppOriginal>(app),
+      blockMetadataIndex,
+      codeBlockLanguages,
+      markdownCodeBlockProcessorRegistrar,
+      pluginSettingsComponent: castTo<PluginSettingsComponent>({ settings })
+    });
   });
 
   it('should register a code block processor owned by itself that renders the panel', async () => {
@@ -90,6 +101,11 @@ describe('BlockMetadataComponent', () => {
     const el = createDiv();
     await params.handler('status: done\n', el, castTo<MarkdownPostProcessorContext>({ sourcePath: 'Alpha.md' }));
     expect(el.querySelector('.advanced-metadata-cache-block-metadata-summary')?.textContent).toBe('Metadata: status');
+
+    // The setting is read at each render, so a change applies to the next one.
+    settings.blockMetadataSummaryPropertyNames = ['status'];
+    await params.handler('status: done\npriority: 2\n', el, castTo<MarkdownPostProcessorContext>({ sourcePath: 'Alpha.md' }));
+    expect(el.querySelector('.advanced-metadata-cache-block-metadata-summary')?.textContent).toBe('status done · +1 more');
   });
 
   it('should build from the notes holding code sections, and tell listeners once it is built', async () => {

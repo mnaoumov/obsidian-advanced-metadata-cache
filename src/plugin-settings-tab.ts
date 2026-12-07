@@ -1,13 +1,18 @@
 import type { PluginSettingsTabBaseConstructorParams } from '@mnaoumov/obsidian-lib/plugin/plugin-settings-tab';
 import type { SettingDefinitionItem } from 'obsidian';
 
+import { rerenderPreviews } from '@mnaoumov/obsidian-lib/markdown-view';
 import { PluginSettingsTabBase } from '@mnaoumov/obsidian-lib/plugin/plugin-settings-tab';
-import { convertAsyncToSync } from '@mnaoumov/typescript-lib/async';
+import {
+  convertAsyncToSync,
+  invokeAsyncSafely
+} from '@mnaoumov/typescript-lib/async';
 import { Notice } from 'obsidian';
 
 import type { PluginDataSync } from './persistence/plugin-data-sync.ts';
 import type { PluginSettings } from './plugin-settings.ts';
 
+import { BLOCK_METADATA_LANGUAGE } from './modules/block-metadata/block-metadata-parser.ts';
 import { parseNamePatterns } from './modules/titles/title-index.ts';
 
 interface PluginSettingsTabConstructorParams extends PluginSettingsTabBaseConstructorParams<PluginSettings> {
@@ -44,13 +49,34 @@ export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
         name: 'Block metadata module',
         render: (setting) => {
           setting.addToggle((toggle) => {
-            // No `onChanged` refresh: no other row depends on this module.
             this.bind({
+              onChanged: () => {
+                this.refresh();
+              },
               propertyName: 'isBlockMetadataModuleEnabled',
               valueComponent: toggle
             });
           });
         }
+      }),
+      this.settingEx({
+        desc: 'The properties whose values the folded line of a block metadata panel shows, one per line, such as `created` and `updated`: the line then reads `created 2020-05-01 · updated 2026-12-01 · +3 more`. An exact name, or a pattern in which `*` stands for anything: `*Date` matches `dueDate` and `startDate`. Case-sensitive. Empty by default, which keeps the line naming the properties.',
+        name: 'Values in the folded line',
+        render: (setting) => {
+          setting.addMultipleText((multipleText) => {
+            this.bind({
+              onChanged: () => {
+                // A panel reads the setting when it renders, so the ones already on screen are rendered again.
+                invokeAsyncSafely(async () => {
+                  await rerenderPreviews({ app: this.app, language: BLOCK_METADATA_LANGUAGE });
+                });
+              },
+              propertyName: 'blockMetadataSummaryPropertyNames',
+              valueComponent: multipleText
+            });
+          });
+        },
+        visible: () => this.pluginSettingsComponent.settings.isBlockMetadataModuleEnabled
       }),
       this.settingEx({
         desc: 'Whether links and embeds written inside code blocks of the languages listed below count like any other link: in backlinks, outgoing links, the graph, and the updates a rename makes. Obsidian skips everything inside a code block, which is wrong for a block a plugin renders as a note, such as an `ad-note` admonition. Only notes with such a block are read. When off, those links are ignored as before.',

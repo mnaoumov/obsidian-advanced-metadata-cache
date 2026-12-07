@@ -25,6 +25,21 @@ import type { PluginSettings } from './plugin-settings.ts';
 
 import { PluginSettingsTab } from './plugin-settings-tab.ts';
 
+interface RerenderPreviewsParams {
+  readonly language?: null | string;
+}
+
+const hoisted = vi.hoisted(() => ({
+  rerenderPreviews: vi.fn<(params: RerenderPreviewsParams) => Promise<void>>(async () => {
+    // Nothing to render in the test.
+  })
+}));
+
+vi.mock('@mnaoumov/obsidian-lib/markdown-view', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@mnaoumov/obsidian-lib/markdown-view')>()),
+  rerenderPreviews: hoisted.rerenderPreviews
+}));
+
 interface Harness {
   readonly bindParams: Map<string, unknown>;
   readonly containerEl: HTMLElement;
@@ -57,9 +72,11 @@ function createHarness(
 ): Harness {
   const settings = {
     aliasPropertiesPropertyName: 'aliasProperties',
+    blockMetadataSummaryPropertyNames: [],
     codeBlockLinkLanguages: [],
     datePropertyNames: ['date', '*Date'],
     isBacklinksModuleEnabled,
+    isBlockMetadataModuleEnabled: isBacklinksModuleEnabled,
     isCodeBlockLinksModuleEnabled: isBacklinksModuleEnabled,
     isHeadingsModuleEnabled: false,
     isNamesModuleEnabled,
@@ -84,9 +101,11 @@ function createHarness(
       inputValues: settings,
       validationMessages: {
         aliasPropertiesPropertyName: '',
+        blockMetadataSummaryPropertyNames: '',
         codeBlockLinkLanguages: '',
         datePropertyNames: '',
         isBacklinksModuleEnabled: '',
+        isBlockMetadataModuleEnabled: '',
         isCodeBlockLinksModuleEnabled: '',
         isHeadingsModuleEnabled: '',
         isNamesModuleEnabled: '',
@@ -170,6 +189,7 @@ describe('PluginSettingsTab', () => {
     expect(harness.definitions.map((definition) => 'name' in definition ? definition.name : '')).toStrictEqual([
       'Backlinks module',
       'Block metadata module',
+      'Values in the folded line',
       'Code block links module',
       'Code block languages',
       'External links module',
@@ -197,6 +217,7 @@ describe('PluginSettingsTab', () => {
     expect(harness.propertyNames).toStrictEqual([
       'isBacklinksModuleEnabled',
       'isBlockMetadataModuleEnabled',
+      'blockMetadataSummaryPropertyNames',
       'isCodeBlockLinksModuleEnabled',
       'codeBlockLinkLanguages',
       'isExternalLinksModuleEnabled',
@@ -225,13 +246,13 @@ describe('PluginSettingsTab', () => {
   it('should show the options belonging to a module that is on', () => {
     const harness = createHarness(true, true, true);
 
-    expect(harness.definitions.map((definition) => checkIsVisible(definition))).toStrictEqual([true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true]);
+    expect(harness.definitions.map((definition) => checkIsVisible(definition))).toStrictEqual([true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true]);
   });
 
   it('should hide the options belonging to a module that is off, leaving every module toggle visible', () => {
     const harness = createHarness(false);
 
-    expect(harness.definitions.map((definition) => checkIsVisible(definition))).toStrictEqual([true, true, true, false, true, true, true, true, true, true, false, false, true, true, false, false, false, false, true, false, false, true, false, true, true]);
+    expect(harness.definitions.map((definition) => checkIsVisible(definition))).toStrictEqual([true, true, false, true, false, true, true, true, true, true, true, false, false, true, true, false, false, false, false, true, false, false, true, false, true, true]);
   });
 
   it('should hide the titles-in-autocomplete toggle until BOTH modules it needs are on', () => {
@@ -240,9 +261,9 @@ describe('PluginSettingsTab', () => {
 
     // It reads a title through the `Titles` module and puts it in the `Names` module's array, so
     // either one being off leaves it inert - and an inert toggle is worse than an absent one.
-    expect(checkIsVisible(titlesOnly.definitions[17])).toBe(false);
-    expect(checkIsVisible(namesOnly.definitions[17])).toBe(false);
-    expect(checkIsVisible(createHarness(true, true, true).definitions[17])).toBe(true);
+    expect(checkIsVisible(titlesOnly.definitions[18])).toBe(false);
+    expect(checkIsVisible(namesOnly.definitions[18])).toBe(false);
+    expect(checkIsVisible(createHarness(true, true, true).definitions[18])).toBe(true);
   });
 
   it('should re-render the tab when the backlinks module toggle changes, so the hidden rows follow it', async () => {
@@ -252,6 +273,27 @@ describe('PluginSettingsTab', () => {
     await harness.triggerModuleToggleChange('isBacklinksModuleEnabled');
 
     expect(refreshSpy).toHaveBeenCalledOnce();
+  });
+
+  it('should re-render the tab when the block metadata module toggle changes, so its folded-line row follows it', async () => {
+    const harness = createHarness(true);
+    const refreshSpy = vi.spyOn(harness.tab, 'refresh').mockImplementation(() => undefined);
+
+    await harness.triggerModuleToggleChange('isBlockMetadataModuleEnabled');
+
+    expect(refreshSpy).toHaveBeenCalledOnce();
+  });
+
+  it('should render the block metadata panels on screen again when the folded-line values change', async () => {
+    const harness = createHarness(true);
+    hoisted.rerenderPreviews.mockClear();
+
+    await harness.triggerModuleToggleChange('blockMetadataSummaryPropertyNames');
+    await vi.waitFor(() => {
+      expect(hoisted.rerenderPreviews).toHaveBeenCalledOnce();
+    });
+
+    expect(hoisted.rerenderPreviews.mock.calls[0]?.[0].language).toBe('advanced-metadata-cache');
   });
 
   it('should re-render the tab when the code block links module toggle changes', async () => {

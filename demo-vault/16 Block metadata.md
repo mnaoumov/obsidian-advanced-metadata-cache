@@ -32,6 +32,8 @@ Other plugins read the blocks through the API: one note's blocks, every block na
 
 While the module is on, Reading view and Live Preview show the block as a compact panel, folded to one line that names its properties. Click that line to unfold the properties; a value that is wholly one link (a wikilink, a markdown link, a bare URL or an e-mail address) shows and opens as it would in the note's own Properties panel: a link to a note opens the note, a web link opens in the browser. Source mode shows the YAML, highlighted as YAML, and that is where you edit it. With the module off, the block is an ordinary code block again.
 
+To see some values without unfolding, list those properties in the **Values in the folded line** setting, for example `created` and `updated`. The folded line then reads `created 2020-05-01 · updated 2026-12-01 · +3 more`: each listed property the block holds, by name and value, then how many others it has. A link shows its text, and a list its members. An entry can be a pattern such as `*Date`, matched the way **Date properties** matches. A block holding none of the listed properties keeps the line that names its properties. The setting is empty by default.
+
 ## What it costs
 
 The module reads only notes that contain code blocks, once when it starts, in the background. After that it reads the text Obsidian hands over with each edit. Nothing is kept on disk. It is **off by default**, like most modules.

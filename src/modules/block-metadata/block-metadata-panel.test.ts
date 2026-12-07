@@ -13,6 +13,7 @@ import {
 
 import {
   BLOCK_METADATA_PANEL_CLASS,
+  getBlockMetadataSummaryText,
   renderBlockMetadataPanel
 } from './block-metadata-panel.ts';
 import { NOT_A_MAPPING_ERROR } from './block-metadata-parser.ts';
@@ -163,6 +164,13 @@ describe('renderBlockMetadataPanel', () => {
     expect(openLinkText).toHaveBeenCalledWith('Notes/Target note.md', 'Source.md', false);
   });
 
+  it('should show the values of the chosen properties in the folded line', () => {
+    render('created: 2020-05-01\nupdated: 2026-12-01\nstatus: done\n', ['created', 'updated']);
+
+    expect(getSummary()).toBe('created 2020-05-01 · updated 2026-12-01 · +1 more');
+    expect(getValues()).toEqual({ created: '2020-05-01', status: 'done', updated: '2026-12-01' });
+  });
+
   function getSummary(): null | string {
     return el.querySelector(`.${BLOCK_METADATA_PANEL_CLASS}-summary`)?.textContent ?? null;
   }
@@ -183,7 +191,51 @@ describe('renderBlockMetadataPanel', () => {
     return values;
   }
 
-  function render(source: string): void {
-    renderBlockMetadataPanel({ app: castTo<AppOriginal>(app), el, source, sourcePath: 'Source.md' });
+  function render(source: string, summaryPropertyNames: readonly string[] = []): void {
+    renderBlockMetadataPanel({ app: castTo<AppOriginal>(app), el, source, sourcePath: 'Source.md', summaryPropertyNames });
   }
+});
+
+describe('getBlockMetadataSummaryText', () => {
+  it('should name the properties when none is chosen', () => {
+    expect(getBlockMetadataSummaryText({ due: '2026-12-01', status: 'open' }, [])).toBe('Metadata: due, status');
+    expect(getBlockMetadataSummaryText({}, ['created'])).toBe('Metadata: empty');
+  });
+
+  it('should name the properties when no chosen property is in the fence', () => {
+    expect(getBlockMetadataSummaryText({ status: 'open' }, ['created', ' '])).toBe('Metadata: status');
+  });
+
+  it('should show the chosen properties in the order of the entries, then count the rest', () => {
+    expect(getBlockMetadataSummaryText({ a: 1, created: '2020-05-01', status: 'done', updated: '2026-12-01' }, ['updated', 'created']))
+      .toBe('updated 2026-12-01 · created 2020-05-01 · +2 more');
+  });
+
+  it('should leave out the count when every property is shown', () => {
+    expect(getBlockMetadataSummaryText({ created: '2020-05-01' }, ['created'])).toBe('created 2020-05-01');
+  });
+
+  it('should match patterns, in the fence order within one entry, showing each property once', () => {
+    expect(getBlockMetadataSummaryText({ dueDate: '2026-12-01', startDate: '2026-11-01', status: 'open' }, ['*Date', 'startDate', 'status']))
+      .toBe('dueDate 2026-12-01 · startDate 2026-11-01 · status open');
+  });
+
+  it('should match case-sensitively', () => {
+    expect(getBlockMetadataSummaryText({ Created: '2020-05-01' }, ['created'])).toBe('Metadata: Created');
+  });
+
+  it('should show a link by its text, a list by its members, and a mapping as JSON', () => {
+    expect(getBlockMetadataSummaryText({
+      flag: true,
+      links: ['[[Alpha]]', '[Bravo](https://example.com)', null, 2],
+      nested: { a: 1 },
+      related: '[[Notes/Target|The target]]'
+    }, ['related', 'links', 'nested', 'flag'])).toBe('related The target · links Alpha, Bravo, 2 · nested {"a":1} · flag true');
+  });
+
+  it('should leave out and count a chosen property with an empty value', () => {
+    expect(getBlockMetadataSummaryText({ created: null, status: 'open', tags: [], updated: '2026-12-01' }, ['created', 'tags', 'updated']))
+      .toBe('updated 2026-12-01 · +3 more');
+    expect(getBlockMetadataSummaryText({ created: null, title: '' }, ['created', 'title'])).toBe('Metadata: created, title');
+  });
 });

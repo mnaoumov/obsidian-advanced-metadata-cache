@@ -14,6 +14,7 @@ import {
 import { ensureMetadataCacheReady } from '@mnaoumov/obsidian-lib/metadata-cache';
 import { noop } from '@mnaoumov/typescript-lib/function';
 
+import type { PluginSettingsComponent } from '../../plugin-settings-component.ts';
 import type { CodeBlockLanguages } from '../code-block-links/code-block-languages.ts';
 import type { BlockMetadataIndex } from './block-metadata-index.ts';
 
@@ -31,6 +32,7 @@ interface BlockMetadataComponentConstructorParams {
   readonly blockMetadataIndex: BlockMetadataIndex;
   readonly codeBlockLanguages: CodeBlockLanguages;
   readonly markdownCodeBlockProcessorRegistrar: MarkdownCodeBlockProcessorRegistrar;
+  readonly pluginSettingsComponent: PluginSettingsComponent;
 }
 
 /**
@@ -66,6 +68,7 @@ export class BlockMetadataComponent extends LayoutReadyComponent {
   private readonly codeBlockLanguages: CodeBlockLanguages;
   private isBuiltValue = false;
   private readonly markdownCodeBlockProcessorRegistrar: MarkdownCodeBlockProcessorRegistrar;
+  private readonly pluginSettingsComponent: PluginSettingsComponent;
   private resolveBuiltPromise: () => void = noop;
 
   public constructor(params: BlockMetadataComponentConstructorParams) {
@@ -74,6 +77,7 @@ export class BlockMetadataComponent extends LayoutReadyComponent {
     this.blockMetadataIndex = params.blockMetadataIndex;
     this.codeBlockLanguages = params.codeBlockLanguages;
     this.markdownCodeBlockProcessorRegistrar = params.markdownCodeBlockProcessorRegistrar;
+    this.pluginSettingsComponent = params.pluginSettingsComponent;
     this.builtPromise = new Promise<void>((resolve) => {
       this.resolveBuiltPromise = resolve;
     });
@@ -84,7 +88,13 @@ export class BlockMetadataComponent extends LayoutReadyComponent {
     this.register(this.codeBlockLanguages.register(BLOCK_METADATA_LANGUAGE));
     this.markdownCodeBlockProcessorRegistrar.registerMarkdownCodeBlockProcessor({
       handler: (source, el, context): void => {
-        renderBlockMetadataPanel({ app: this.app, el, source, sourcePath: context.sourcePath });
+        renderBlockMetadataPanel({
+          app: this.app,
+          el,
+          source,
+          sourcePath: context.sourcePath,
+          summaryPropertyNames: this.pluginSettingsComponent.settings.blockMetadataSummaryPropertyNames
+        });
       },
       language: BLOCK_METADATA_LANGUAGE,
       lifetimeOwner: this
