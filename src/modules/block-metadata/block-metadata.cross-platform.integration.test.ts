@@ -137,10 +137,12 @@ const OTHER_CONTENT = dedent`
 
 const API_WAIT_IN_MS = 5000;
 /*
- * Every wait is for work already in flight, so they are generous, not budgets. Their SUM has to stay under the
- * transport's per-command cap, since this closure holds one Runtime.evaluate open for the whole scenario.
+ * Every wait is for work already in flight, so they are generous, not budgets. Each phase of the scenario is its own
+ * closure, because everything one closure awaits shares the transport's 30 s per-eval cap: with the three index waits in
+ * one closure they had to stay at 7 s each, which a release preflight running the Android leg on a loaded machine
+ * outlasted. One phase now holds at most the API wait and one index wait.
  */
-const INDEX_WAIT_IN_MS = 7000;
+const INDEX_WAIT_IN_MS = 20_000;
 const POLL_IN_MS = 100;
 const SCENARIO_TIMEOUT_IN_MS = 120_000;
 
@@ -190,11 +192,112 @@ describe('Block metadata module', () => {
 });
 
 /**
- * Creates the fixture notes, reads them, edits, renames and deletes, and reads again.
+ * The change made after the first read: an edit plus a rename, or a delete.
+ */
+type ChangePhase = 'delete' | 'edit';
+
+/**
+ * What a change phase answered.
+ */
+interface ChangePhaseResult {
+  readonly error: null | string;
+  readonly openPaths: string[];
+}
+
+/**
+ * What the first phase of the scenario answered.
+ */
+interface CreatePhaseResult {
+  readonly beforeEdits: string[];
+  readonly blocks: BlockMetadata[];
+  readonly error: null | string;
+  readonly linkingPaths: string[];
+  readonly sectionTypes: string[];
+}
+
+/**
+ * Edits the plan and renames the other note, or trashes the renamed note, then waits for the index and reads it.
+ *
+ * @param phase - Which change to make.
+ * @returns The paths of the notes holding `status: open` afterwards, or the error.
+ */
+async function runChangePhase(phase: ChangePhase): Promise<ChangePhaseResult> {
+  return evalInObsidian({
+    async callback({
+      app,
+      FOLDER_PATH: folderPath,
+      INDEX_WAIT_IN_MS: indexWaitMs,
+      lib: { waitUntil },
+      OTHER_PATH: otherPath,
+      PHASE: currentPhase,
+      PLAN_CONTENT: planContent,
+      PLAN_PATH: planPath,
+      POLL_IN_MS: pollMs,
+      RENAMED_PATH: renamedPath
+    }) {
+      const records = (window as PluginApiRegistryHolder).__obsidianLib?.pluginApiRegistry?.value?.records;
+      const record = (records?.['advanced-metadata-cache'] ?? []).find((candidate) => !candidate.isRevoked);
+      if (!record) {
+        return { error: 'No live API record', openPaths: [] };
+      }
+
+      const api = record.api;
+      function getOpenPaths(): string[] {
+        return (api.getBlockMetadataWithProperty('status', 'open') ?? []).map((match) => match.path).filter((path) => path.startsWith(`${folderPath}/`));
+      }
+
+      try {
+        if (currentPhase === 'edit') {
+          const planFile = app.vault.getFileByPath(planPath);
+          const otherFile = app.vault.getFileByPath(otherPath);
+          if (!planFile || !otherFile) {
+            return { error: 'The fixture notes are missing', openPaths: [] };
+          }
+
+          await app.vault.modify(planFile, planContent.replace('status: open', 'status: done'));
+          await app.fileManager.renameFile(otherFile, renamedPath);
+        } else {
+          const renamedFile = app.vault.getFileByPath(renamedPath);
+          if (!renamedFile) {
+            return { error: 'The renamed note is missing', openPaths: [] };
+          }
+
+          await app.fileManager.trashFile(renamedFile);
+        }
+
+        const expectedOpenPaths = currentPhase === 'edit' ? [renamedPath] : [];
+        await waitUntil({
+          intervalInMilliseconds: pollMs,
+          message: `the ${currentPhase} to reach the index`,
+          predicate: () => JSON.stringify(getOpenPaths()) === JSON.stringify(expectedOpenPaths),
+          timeoutInMilliseconds: indexWaitMs
+        });
+
+        return { error: null, openPaths: getOpenPaths() };
+      } catch (error) {
+        return { error: String(error), openPaths: [] };
+      }
+    },
+    input: {
+      FOLDER_PATH,
+      INDEX_WAIT_IN_MS,
+      OTHER_PATH,
+      PHASE: phase,
+      PLAN_CONTENT,
+      PLAN_PATH,
+      POLL_IN_MS,
+      RENAMED_PATH
+    },
+    vaultPath: getTemporaryVault().path
+  });
+}
+
+/**
+ * Creates the fixture notes and reads them once indexed.
  *
  * @returns What Obsidian and the plugin answered.
  */
-async function runScenario(): Promise<BlockMetadataResult> {
+async function runCreatePhase(): Promise<CreatePhaseResult> {
   return evalInObsidian({
     async callback({
       API_WAIT_IN_MS: apiWaitMs,
@@ -207,10 +310,9 @@ async function runScenario(): Promise<BlockMetadataResult> {
       PLAN_CONTENT: planContent,
       PLAN_PATH: planPath,
       POLL_IN_MS: pollMs,
-      RENAMED_PATH: renamedPath,
       TARGET_PATH: targetPath
     }) {
-      const empty: BlockMetadataResult = { afterEdits: [], beforeEdits: [], blocks: [], error: null, linkingPaths: [], sectionTypes: [] };
+      const empty: CreatePhaseResult = { beforeEdits: [], blocks: [], error: null, linkingPaths: [], sectionTypes: [] };
 
       const existingFolder = app.vault.getAbstractFileByPath(folderPath);
       if (existingFolder) {
@@ -245,7 +347,7 @@ async function runScenario(): Promise<BlockMetadataResult> {
         await app.vault.createFolder(folderPath);
         const planFile = await app.vault.create(planPath, planContent);
         const targetFile = await app.vault.create(targetPath, 'Target');
-        const otherFile = await app.vault.create(otherPath, otherContent);
+        await app.vault.create(otherPath, otherContent);
         function getLinkingPaths(): string[] {
           return app.metadataCache.getBacklinksForFile(targetFile).keys();
         }
@@ -259,30 +361,7 @@ async function runScenario(): Promise<BlockMetadataResult> {
 
         const sectionTypes = (app.metadataCache.getFileCache(planFile)?.sections ?? []).map((section) => section.type);
         const blocks = api.getBlockMetadata(planPath) ?? [];
-        const beforeEdits = getOpenPaths(api);
-        const linkingPaths = getLinkingPaths();
-
-        await app.vault.modify(planFile, planContent.replace('status: open', 'status: done'));
-        await app.fileManager.renameFile(otherFile, renamedPath);
-
-        await waitUntil({
-          intervalInMilliseconds: pollMs,
-          message: 'the edit and the rename to reach the index',
-          predicate: () => JSON.stringify(getOpenPaths(api)) === JSON.stringify([renamedPath]),
-          timeoutInMilliseconds: indexWaitMs
-        });
-
-        const afterEdits = getOpenPaths(api);
-
-        await app.fileManager.trashFile(otherFile);
-        await waitUntil({
-          intervalInMilliseconds: pollMs,
-          message: 'the delete to reach the index',
-          predicate: () => getOpenPaths(api).length === 0,
-          timeoutInMilliseconds: indexWaitMs
-        });
-
-        return { afterEdits, beforeEdits, blocks, error: null, linkingPaths, sectionTypes };
+        return { beforeEdits: getOpenPaths(api), blocks, error: null, linkingPaths: getLinkingPaths(), sectionTypes };
       } catch (error) {
         return { ...empty, error: String(error) };
       }
@@ -296,9 +375,28 @@ async function runScenario(): Promise<BlockMetadataResult> {
       PLAN_CONTENT,
       PLAN_PATH,
       POLL_IN_MS,
-      RENAMED_PATH,
       TARGET_PATH
     },
     vaultPath: getTemporaryVault().path
   });
+}
+
+/**
+ * Creates the fixture notes, reads them, edits, renames and deletes, and reads again, one closure per phase.
+ *
+ * @returns What Obsidian and the plugin answered.
+ */
+async function runScenario(): Promise<BlockMetadataResult> {
+  const created = await runCreatePhase();
+  if (created.error !== null) {
+    return { ...created, afterEdits: [] };
+  }
+
+  const edited = await runChangePhase('edit');
+  if (edited.error !== null) {
+    return { ...created, afterEdits: [], error: edited.error };
+  }
+
+  const deleted = await runChangePhase('delete');
+  return deleted.error === null ? { ...created, afterEdits: edited.openPaths } : { ...created, afterEdits: edited.openPaths, error: deleted.error };
 }
