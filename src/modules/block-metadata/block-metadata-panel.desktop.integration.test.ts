@@ -5,6 +5,8 @@
  *
  * - A metadata fence renders as the folded panel in Reading view and in Live Preview, with a quoted wikilink as a
  *   link, and Source mode keeps the code block.
+ * - A markdown link and a bare URL render as the Properties panel renders them, an external link opens through
+ *   `window.open`, and a quoted wikilink or markdown link to a note in the fence resolves as a link of the note.
  * - The code block processor lives exactly as long as the module: switching it off removes it from Obsidian's
  *   language map, so the fence renders as a code block again, and switching it on again registers it afresh, which
  *   would throw if the first registration had outlived the module.
@@ -23,6 +25,16 @@ import {
 } from 'vitest';
 
 import { applyPluginSettings } from '../../../scripts/helpers/names-module.ts';
+
+/**
+ * What the links note rendered, opened and resolved.
+ */
+interface LinksResult {
+  readonly error: null | string;
+  readonly links: readonly string[];
+  readonly openedUrls: readonly string[];
+  readonly resolvedTargets: readonly string[];
+}
 
 /**
  * What one look at the note answered.
@@ -55,6 +67,7 @@ interface TokenResult {
 }
 
 const LANGUAGE = 'advanced-metadata-cache';
+const LINKS_FOLDER_PATH = 'block-metadata-panel-links';
 const PANEL_SELECTOR = '.advanced-metadata-cache-block-metadata';
 const SUMMARY_SELECTOR = '.advanced-metadata-cache-block-metadata-summary';
 const NOTE_PATH = 'block-metadata-panel/note.md';
@@ -152,6 +165,101 @@ describe('Block metadata panel', () => {
       livePreviewSummary: 'Metadata: status, related',
       readingSummary: 'Metadata: status, related',
       sourceModePanelCount: 0
+    });
+  }, SCENARIO_TIMEOUT_IN_MS);
+
+  it('renders external and markdown links as the Properties panel does, and opens an external one in a new window', async () => {
+    const switchOn = await applyPluginSettings({ isBlockMetadataModuleEnabled: true });
+    expect(switchOn.error).toBeNull();
+
+    const result = await evalInObsidian({
+      async callback({
+        app,
+        lib: { waitUntil },
+        LINKS_FOLDER_PATH: folderPath,
+        PANEL_SELECTOR: panelSelector,
+        POLL_IN_MS: pollMs,
+        RENDER_WAIT_IN_MS: renderWaitMs
+      }): Promise<LinksResult> {
+        const existingFolder = app.vault.getAbstractFileByPath(folderPath);
+        if (existingFolder) {
+          await app.fileManager.trashFile(existingFolder);
+        }
+        await app.vault.createFolder(folderPath);
+        await app.vault.create(`${folderPath}/wiki target.md`, 'Wiki target.\n');
+        await app.vault.create(`${folderPath}/markdown target.md`, 'Markdown target.\n');
+        const content = [
+          '```advanced-metadata-cache',
+          'site: "[Example](https://example.com/page)"',
+          'bare: https://example.com/bare',
+          'wiki: "[[wiki target]]"',
+          'note: "[Markdown target](markdown%20target.md)"',
+          '```',
+          ''
+        ].join('\n');
+        const file = await app.vault.create(`${folderPath}/note.md`, content);
+        const leaf = app.workspace.getLeaf('tab');
+        const originalOpen = window.open.bind(window);
+        const openedUrls: string[] = [];
+        window.open = (url?: string | URL): null => {
+          openedUrls.push(String(url));
+          return null;
+        };
+
+        try {
+          await leaf.setViewState({ state: { file: file.path, mode: 'preview' }, type: 'markdown' });
+          await waitUntil({
+            intervalInMilliseconds: pollMs,
+            message: 'the panel to render its links',
+            predicate: () => leaf.view.containerEl.querySelectorAll(`${panelSelector} a`).length === 4,
+            timeoutInMilliseconds: renderWaitMs
+          });
+          const linkEls = [...leaf.view.containerEl.querySelectorAll<HTMLAnchorElement>(`${panelSelector} a`)];
+          const links = linkEls.map((linkEl) => `${linkEl.className}: ${linkEl.textContent}`);
+          linkEls[0]?.click();
+
+          // Whether the fence's links count as links is `code-block-links`' answer, through Obsidian's own worker.
+          function isResolved(target: string): boolean {
+            return (app.metadataCache.resolvedLinks[file.path]?.[target] ?? 0) > 0;
+          }
+          try {
+            await waitUntil({
+              intervalInMilliseconds: pollMs,
+              message: 'the fence links to resolve',
+              predicate: () => isResolved(`${folderPath}/wiki target.md`) && isResolved(`${folderPath}/markdown target.md`),
+              timeoutInMilliseconds: renderWaitMs
+            });
+          } catch {
+            // The assertion below reports which link did not resolve.
+          }
+          const resolvedTargets = Object.keys(app.metadataCache.resolvedLinks[file.path] ?? {}).sort();
+          return { error: null, links, openedUrls, resolvedTargets };
+        } catch (error) {
+          return { error: String(error), links: [], openedUrls, resolvedTargets: [] };
+        } finally {
+          window.open = originalOpen;
+          leaf.detach();
+        }
+      },
+      input: {
+        LINKS_FOLDER_PATH,
+        PANEL_SELECTOR,
+        POLL_IN_MS,
+        RENDER_WAIT_IN_MS
+      },
+      vaultPath: getTemporaryVault().path
+    });
+
+    expect(result).toEqual({
+      error: null,
+      links: [
+        'external-link: Example',
+        'external-link: https://example.com/bare',
+        'internal-link: wiki target',
+        'internal-link: Markdown target'
+      ],
+      openedUrls: ['https://example.com/page'],
+      resolvedTargets: [`${LINKS_FOLDER_PATH}/markdown target.md`, `${LINKS_FOLDER_PATH}/wiki target.md`]
     });
   }, SCENARIO_TIMEOUT_IN_MS);
 
