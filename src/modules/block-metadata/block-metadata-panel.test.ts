@@ -36,6 +36,16 @@ describe('renderBlockMetadataPanel', () => {
     expect(getValues()).toEqual({ empty: '', flag: 'true', priority: '2', status: 'done' });
   });
 
+  it('should cancel a press on the folded line, so focus stays in the editor around the panel', () => {
+    render('status: done\n');
+
+    const summaryEl = el.querySelector(`.${BLOCK_METADATA_PANEL_CLASS}-summary`);
+    const mouseEvent = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    summaryEl?.dispatchEvent(mouseEvent);
+
+    expect(mouseEvent.defaultPrevented).toBe(true);
+  });
+
   it('should replace what the element held', () => {
     el.createSpan({ text: 'old' });
     render('a: 1\n');
