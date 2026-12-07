@@ -17,9 +17,18 @@ import { SCREENSHOT_AVD_NAME } from './helpers/screenshot-avd.ts';
  * run does. Folding them into the standard projects would rewrite ten PNGs on
  * every run and dirty the tree mid-release.
  */
-const DESKTOP_CAPTURE_TEST_FILES = 'src/**/*.desktop-capture.integration.test.ts';
+const DESKTOP_CAPTURE_TEST_FILES = 'src/screenshots.desktop-capture.integration.test.ts';
 const ANDROID_CAPTURE_TEST_FILES = 'src/**/*.android-capture.integration.test.ts';
 
+/**
+ * The README's demo films, which write PNG frames into `demo-films/` for `encode-demo-films`
+ * (`npm run capture:films`).
+ *
+ * They share the `*.desktop-capture.` suffix with the desktop store shots, so each of the two desktop
+ * capture projects names its files: refreshing the screenshots must not re-record the film, and the other
+ * way round.
+ */
+const FILMS_CAPTURE_DESKTOP_TEST_FILES = 'src/captures/*.desktop-capture.integration.test.ts';
 const APPIUM_URL = 'http://localhost:4723';
 
 /**
@@ -84,6 +93,15 @@ export const config = defineObsidianPluginVitestConfig({
           hookTimeout: CAPTURE_HOOK_TIMEOUT_IN_MILLISECONDS,
           include: [DESKTOP_CAPTURE_TEST_FILES],
           name: 'capture-screenshots:desktop',
+          testTimeout: CAPTURE_HOOK_TIMEOUT_IN_MILLISECONDS
+        }
+      },
+      {
+        test: {
+          ...context.desktop,
+          hookTimeout: CAPTURE_HOOK_TIMEOUT_IN_MILLISECONDS,
+          include: [FILMS_CAPTURE_DESKTOP_TEST_FILES],
+          name: 'capture-films:desktop',
           testTimeout: CAPTURE_HOOK_TIMEOUT_IN_MILLISECONDS
         }
       },
