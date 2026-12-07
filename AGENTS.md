@@ -476,6 +476,10 @@ whose own click handler calls `openLinkText`, because Reading view and Live Prev
 external one is an `a.external-link` opened with `window.open(href, '_blank')`, as the Properties panel does, with
 propagation stopped so Reading view's own handler does not open it twice. A quoted markdown link to a note in the fence
 reaches `resolvedLinks` through `code-block-links` like a wikilink; the desktop suite pins that. `block-metadata-panel.desktop.integration.test.ts` pins all three views and the off/on cycle.
+The summary's `mousedown` is cancelled (`keepFocusOnPress`): a `<summary>` is focusable, so a press on it took focus out
+of the Live Preview editor, and on a phone that closes the on-screen keyboard. The `click` still folds and unfolds it.
+`block-metadata-panel-focus.cross-platform.integration.test.ts` pins that the contenteditable keeps focus through an
+open and a close, with a real touch tap on Android; it fails without the cancel.
 
 **In the editor the fence highlights as YAML**, through `BlockMetadataSyntaxHighlightingComponent`, a child of
 `BlockMetadataComponent` built on `obsidian-lib`'s `SyntaxHighlightingComponent`: it defines the language in the
