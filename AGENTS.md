@@ -131,7 +131,13 @@ as they stand; `titleNamePatterns` (default empty) build names nobody wrote down
 (`{Наумов: [ru, uk], Naumov: [en]}`). `buildNames` runs a pattern once per language its parts list,
 plain values in every run, and SKIPS a part with nothing in that language rather than borrowing another
 language's form: that no-fallback rule is the owner's, so a mixed-language name is a bug, not an edge.
-The memo and the names component key on `getTitleSourcesKey`, so editing either list rebuilds. The
+A third source is per note: the note lists its own properties under the `aliasPropertiesPropertyName`
+key (default `aliasProperties`), so a document number stays a property yet names the note. A separate
+key, never `$documentId` inside `aliases`, so the note degrades cleanly without the plugin; nothing is
+written into the cached `aliases` either, and since Obsidian never resolves `[[alias]]` links, the reach
+is a title's: names, Quick switcher, opt-in autocomplete. Every property of every source is read by
+`getPropertyValue`: a literal key with a dot wins, else each dot steps into a nested mapping.
+The memo and the names component key on `getTitleSourcesKey`, so editing any source rebuilds. The
 patterns are deliberately NOT an API member: consumers get the names through `getTitles`.
 
 **A note whose frontmatter does not parse is REPORTED, never repaired.** Obsidian's worker keeps the block's `yaml`

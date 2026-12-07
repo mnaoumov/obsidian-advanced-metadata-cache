@@ -147,6 +147,107 @@ describe('TitleIndex', () => {
     });
   });
 
+  describe('property paths', () => {
+    it('should step into a nested mapping by a dotted path', () => {
+      settings.titlePropertyNames = ['obj.key'];
+      const file = createNote('Alpha.md', '---\nobj:\n  key: alpha\n---\n');
+
+      expect(readTitles(file)).toEqual(['alpha']);
+    });
+
+    it('should prefer a key that holds the dot as written', () => {
+      settings.titlePropertyNames = ['obj.key'];
+      const file = createNote('Alpha.md', '---\nobj.key: literal\nobj:\n  key: nested\n---\n');
+
+      expect(readTitles(file)).toEqual(['literal']);
+    });
+
+    it('should read nothing through a list, a scalar or a missing step', () => {
+      settings.titlePropertyNames = ['list.key', 'scalar.key', 'obj.missing'];
+      const file = createNote('Alpha.md', '---\nlist:\n  - key: a\nscalar: b\nobj:\n  key: c\n---\n');
+
+      expect(readTitles(file)).toEqual([]);
+    });
+
+    it('should read a nested name part', () => {
+      settings.titlePropertyNames = [];
+      settings.titleNamePatterns = [['name.last', 'name.first']];
+      const file = createNote('Alpha.md', '---\nname:\n  first: John\n  last: Smith\n---\n');
+
+      expect(readTitles(file)).toEqual(['Smith John']);
+    });
+  });
+
+  describe('alias properties listed by the note', () => {
+    beforeEach(() => {
+      settings.titlePropertyNames = [];
+    });
+
+    it('should name a note by the values of the properties it lists', () => {
+      const file = createNote(
+        'Alpha.md',
+        dedent`
+          ---
+          documentId: 12345
+          obj:
+            key: alpha
+          aliasProperties:
+            - documentId
+            - obj.key
+          ---
+        `
+      );
+
+      expect(readTitles(file)).toEqual(['12345', 'alpha']);
+    });
+
+    it('should read a single listed property written without a list', () => {
+      const file = createNote('Alpha.md', '---\ndocumentId: "007"\naliasProperties: documentId\n---\n');
+
+      expect(readTitles(file)).toEqual(['007']);
+    });
+
+    it('should give one name per item of a listed list-valued property', () => {
+      const file = createNote('Alpha.md', '---\ncodes:\n  - A1\n  - B2\naliasProperties: [codes]\n---\n');
+
+      expect(readTitles(file)).toEqual(['A1', 'B2']);
+    });
+
+    it('should follow the configured title properties, dropping a repeat', () => {
+      settings.titlePropertyNames = ['title'];
+      const file = createNote('Alpha.md', '---\ntitle: Same\nother: same\nnumber: 42\naliasProperties: [other, number]\n---\n');
+
+      expect(readTitles(file)).toEqual(['Same', '42']);
+    });
+
+    it('should skip blanks, repeats, non-strings, missing properties and the key itself', () => {
+      const file = createNote('Alpha.md', '---\ndocumentId: 1\naliasProperties: [" documentId ", documentId, "", 5, missing, aliasProperties]\n---\n');
+
+      expect(readTitles(file)).toEqual(['1']);
+    });
+
+    it('should read the list under the configured key', () => {
+      settings.aliasPropertiesPropertyName = 'nameProperties';
+      const file = createNote('Alpha.md', '---\ndocumentId: 1\ncode: 2\naliasProperties: [documentId]\nnameProperties: [code]\n---\n');
+
+      expect(readTitles(file)).toEqual(['2']);
+    });
+
+    it('should read no list when the key is empty', () => {
+      settings.aliasPropertiesPropertyName = '  ';
+      const file = createNote('Alpha.md', '---\ndocumentId: 1\naliasProperties: [documentId]\n---\n');
+
+      expect(titleIndex.getTitleSources().aliasPropertiesPropertyName).toBe('');
+      expect(readTitles(file)).toEqual([]);
+    });
+
+    it('should read no list while the module is off', () => {
+      settings.isTitlesModuleEnabled = false;
+
+      expect(titleIndex.getTitleSources().aliasPropertiesPropertyName).toBe('');
+    });
+  });
+
   describe('name patterns', () => {
     beforeEach(() => {
       settings.titlePropertyNames = [];

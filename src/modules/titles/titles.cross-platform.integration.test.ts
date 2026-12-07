@@ -68,6 +68,29 @@ interface ObsidianLibStateBag {
 }
 
 /**
+ * The note the person scenario creates, and the names it asks about.
+ */
+interface PersonQuery {
+  /**
+   * A name the note must NOT answer to.
+   */
+  readonly absentName: string;
+  readonly content: string;
+
+  /**
+   * A name the note must answer to, asked in another case than it was written.
+   */
+  readonly name: string;
+  readonly path: string;
+
+  /**
+   * The name whose presence in the index says the note was indexed.
+   */
+  readonly readyName: string;
+  readonly switcherName: string;
+}
+
+/**
  * What the person scenario answered.
  */
 interface PersonResult {
@@ -175,6 +198,32 @@ const PERSON_CONTENT = dedent`
     Helen: [en]
   ---\n
 `;
+const PERSON_QUERY: PersonQuery = {
+  absentName: 'Helen Коваленко',
+  content: PERSON_CONTENT,
+  name: 'олена коваленко',
+  path: PERSON_PATH,
+  readyName: 'Helen Kovalenko',
+  switcherName: 'Helen Kovalenko'
+};
+const ALIAS_PROPERTIES_PATH = 'titles-alias-properties.md';
+const ALIAS_PROPERTIES_QUERY: PersonQuery = {
+  absentName: 'documentId',
+  content: dedent`
+    ---
+    documentId: 98765432
+    obj:
+      key: Titles Computed Alias Alpha
+    aliasProperties:
+      - documentId
+      - obj.key
+    ---\n
+  `,
+  name: 'titles computed alias alpha',
+  path: ALIAS_PROPERTIES_PATH,
+  readyName: '98765432',
+  switcherName: 'Titles Computed Alias Alpha'
+};
 
 /*
  * Every wait is for work already in flight - the plugin loaded before this suite ran, and the note
@@ -271,6 +320,17 @@ describe('Titles module', () => {
     expect(result.pathsByBuiltName).toEqual([PERSON_PATH]);
     expect(result.pathsByMixedName).toEqual([]);
     expect(result.switcherByBuiltName).toEqual([{ alias: 'Helen Kovalenko', path: PERSON_PATH }]);
+  }, SCENARIO_TIMEOUT_IN_MS);
+
+  it('names a note by the values of the properties it lists under aliasProperties, nested ones included', async () => {
+    const result = await runPersonScenario(ALIAS_PROPERTIES_QUERY);
+
+    expect(result.error).toBeNull();
+    // Obsidian parses the unquoted id as a number; it names the note as the text that was typed.
+    expect(result.titles).toEqual(['98765432', 'Titles Computed Alias Alpha']);
+    expect(result.pathsByBuiltName).toEqual([ALIAS_PROPERTIES_PATH]);
+    expect(result.pathsByMixedName).toEqual([]);
+    expect(result.switcherByBuiltName).toEqual([{ alias: 'Titles Computed Alias Alpha', path: ALIAS_PROPERTIES_PATH }]);
   }, SCENARIO_TIMEOUT_IN_MS);
 
   it('reports a note whose frontmatter does not parse, which Obsidian leaves without titles', async () => {
@@ -385,16 +445,15 @@ async function runBrokenFrontmatterScenario(): Promise<BrokenFrontmatterResult> 
  *
  * @returns What the plugin answered.
  */
-async function runPersonScenario(): Promise<PersonResult> {
+async function runPersonScenario(personQuery: PersonQuery = PERSON_QUERY): Promise<PersonResult> {
   return evalInObsidian({
     async callback({
       app,
       FRONTMATTER_WAIT_IN_MS: frontmatterWaitMs,
       INDEX_WAIT_IN_MS: indexWaitMs,
       lib: { waitUntil },
-      PERSON_CONTENT: personContent,
-      PERSON_PATH: personPath,
-      POLL_IN_MS: pollMs
+      POLL_IN_MS: pollMs,
+      QUERY: { absentName, content: personContent, name, path: personPath, readyName, switcherName }
     }) {
       const empty: PersonResult = { error: null, pathsByBuiltName: [], pathsByMixedName: [], switcherByBuiltName: [], titles: [] };
       const records = (window as PluginApiRegistryHolder).__obsidianLib?.pluginApiRegistry?.value?.records;
@@ -436,22 +495,22 @@ async function runPersonScenario(): Promise<PersonResult> {
         await waitUntil({
           intervalInMilliseconds: pollMs,
           message: 'Obsidian to parse the person note`s frontmatter',
-          predicate: () => app.metadataCache.getCache(personPath)?.frontmatter?.['firstName'] !== undefined,
+          predicate: () => app.metadataCache.getCache(personPath)?.frontmatter !== undefined,
           timeoutInMilliseconds: frontmatterWaitMs
         });
 
         await waitUntil({
           intervalInMilliseconds: pollMs,
           message: 'the name index to pick up the built names',
-          predicate: () => (api.getPathsByName('Helen Kovalenko') ?? []).includes(personPath),
+          predicate: () => (api.getPathsByName(readyName) ?? []).includes(personPath),
           timeoutInMilliseconds: indexWaitMs
         });
 
         return {
           error: null,
-          pathsByBuiltName: api.getPathsByName('олена коваленко') ?? [],
-          pathsByMixedName: api.getPathsByName('Helen Коваленко') ?? [],
-          switcherByBuiltName: readSwitcherEntries('Helen Kovalenko'),
+          pathsByBuiltName: api.getPathsByName(name) ?? [],
+          pathsByMixedName: api.getPathsByName(absentName) ?? [],
+          switcherByBuiltName: readSwitcherEntries(switcherName),
           titles: api.getTitles(personPath)
         };
       } catch (error) {
@@ -461,9 +520,8 @@ async function runPersonScenario(): Promise<PersonResult> {
     input: {
       FRONTMATTER_WAIT_IN_MS,
       INDEX_WAIT_IN_MS,
-      PERSON_CONTENT,
-      PERSON_PATH,
-      POLL_IN_MS
+      POLL_IN_MS,
+      QUERY: personQuery
     },
     vaultPath: getTemporaryVault().path
   });

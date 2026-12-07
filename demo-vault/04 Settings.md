@@ -32,6 +32,8 @@ Open **Settings -> Community plugins -> `Advanced Metadata Cache`** to configure
   - when on, the **Titles** module reads the frontmatter properties listed below as names for the note carrying them, alongside its own name and its `aliases`. Nothing is indexed up front - the properties are read per note, on demand - so a plugin that asks about one note pays for one note. Off by default, like every module added after the one this plugin was created for. [06 Titles](<./06 Titles.md>) demonstrates it.
 - `titlePropertyNames`
   - the properties the **Titles** module reads, one per line. Defaults to `title` alone. Other plugins can read this same list through the plugin API, so a vault that uses a different property names it here once rather than once per plugin.
+- `aliasPropertiesPropertyName`
+  - the frontmatter key under which a note lists its own properties whose values name it, such as `aliasProperties: [documentId, obj.key]`. A dot steps into a nested property. Defaults to `aliasProperties`; leave it empty to stop notes listing their own. Read by the **Titles** module only. [06 Titles](<./06 Titles.md#names-a-note-lists-for-itself>) demonstrates it.
 - `titleNamePatterns`
   - the name patterns the **Titles** module builds names from, one per line, each a list of properties separated by commas, such as `lastName, firstName`. The parts present are joined with a space, and a part holding forms keyed by language builds one name per language, never mixing two. Empty by default. [06 Titles](<./06 Titles.md#names-built-from-name-parts>) demonstrates it.
 - `shouldOfferTitlesInLinkSuggestions`

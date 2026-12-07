@@ -143,6 +143,44 @@ Manual equivalent: edit **Name patterns** in **Settings -> Community plugins -> 
 
 Obsidian's **Properties** view cannot edit a nested value like these; edit them in Source mode, or with a plugin that edits nested properties.
 
+## Names a note lists for itself
+
+Some values are a note's names only for that note: a document number, a case number, a short name. Copying them into `aliases` writes each one twice. Instead, a note can list its own properties whose values name it, under `aliasProperties`. [Signed contract](<./Topics/Signed contract.md>) does that:
+
+```yaml
+---
+documentId: 2026-0042
+counterparty:
+  shortName: Acme Supplies
+aliasProperties:
+  - documentId
+  - counterparty.shortName
+---
+```
+
+A dot steps into a nested property, so `counterparty.shortName` reads `Acme Supplies`. A list-valued property gives one name per item, and a number is read as the text you typed. The `aliases` property is left alone, so with this plugin off nothing shows a placeholder such as `$documentId`.
+
+```code-button
+---
+caption: Read the titles of "Signed contract"
+---
+await require('/demoSetup.ts').changeSettings(app, { isTitlesModuleEnabled: true });
+await require('/demoSetup.ts').showTitlesFor(app, 'Topics/Signed contract.md');
+```
+
+```code-button
+---
+caption: What does "2026-0042" name?
+---
+await require('/demoSetup.ts').showNamesFor(app, '2026-0042', { isTitlesModuleEnabled: true });
+```
+
+Like every title, these names find the note in the Quick switcher, and they reach the `[[` autocomplete when **Offer titles in the `[[` autocomplete** is on. As for an alias, Obsidian does not resolve a bare `[[2026-0042]]` link; the autocomplete writes `[[Topics/Signed contract|2026-0042]]`.
+
+Manual equivalent: the key is **Note alias properties key** in **Settings -> Community plugins -> `Advanced Metadata Cache`**, `aliasProperties` by default. Clear it to stop notes listing their own.
+
+The same dotted paths work in **Title properties** and **Name patterns** too.
+
 ## If you also use Front Matter Title
 
 [Front Matter Title](https://github.com/snezhig/obsidian-front-matter-title) does the opposite thing: it takes a note and *shows* you its title, in the file explorer, the tabs and the graph. This module takes a title and *finds* you the note.
