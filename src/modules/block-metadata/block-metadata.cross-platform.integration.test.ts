@@ -352,12 +352,19 @@ async function runCreatePhase(): Promise<CreatePhaseResult> {
           return app.metadataCache.getBacklinksForFile(targetFile).keys();
         }
 
-        await waitUntil({
-          intervalInMilliseconds: pollMs,
-          message: 'the new notes to be indexed',
-          predicate: () => getOpenPaths(api).length === 2 && (api.getBlockMetadata(planPath) ?? []).length === 4 && getLinkingPaths().length === 1,
-          timeoutInMilliseconds: indexWaitMs
-        });
+        try {
+          await waitUntil({
+            intervalInMilliseconds: pollMs,
+            message: 'the new notes to be indexed',
+            predicate: () => getOpenPaths(api).length === 2 && (api.getBlockMetadata(planPath) ?? []).length === 4 && getLinkingPaths().length === 1,
+            timeoutInMilliseconds: indexWaitMs
+          });
+        } catch (error) {
+          // Say which of the three halves never arrived, so a failure is diagnosable from the report alone.
+          const blockCount = String(api.getBlockMetadata(planPath)?.length ?? 'null');
+          const state = `open paths ${JSON.stringify(getOpenPaths(api))}, plan blocks ${blockCount}, linking paths ${JSON.stringify(getLinkingPaths())}`;
+          return { ...empty, error: `${String(error)} (${state})` };
+        }
 
         const sectionTypes = (app.metadataCache.getFileCache(planFile)?.sections ?? []).map((section) => section.type);
         const blocks = api.getBlockMetadata(planPath) ?? [];
