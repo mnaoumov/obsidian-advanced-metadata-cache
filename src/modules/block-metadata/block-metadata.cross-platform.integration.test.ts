@@ -349,7 +349,8 @@ async function runCreatePhase(): Promise<CreatePhaseResult> {
         const targetFile = await app.vault.create(targetPath, 'Target');
         await app.vault.create(otherPath, otherContent);
         function getLinkingPaths(): string[] {
-          return app.metadataCache.getBacklinksForFile(targetFile).keys();
+          // Only this suite's notes: the vault is shared, and `block-metadata-panel`'s note links `[[target]]` too.
+          return app.metadataCache.getBacklinksForFile(targetFile).keys().filter((path) => path.startsWith(`${folderPath}/`));
         }
 
         try {
