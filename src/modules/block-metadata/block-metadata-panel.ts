@@ -69,6 +69,7 @@ export function renderBlockMetadataPanel(params: RenderBlockMetadataPanelParams)
   const { error, properties } = parseBlockMetadataProperties(params.source);
   const detailsEl = el.createEl('details', { cls: BLOCK_METADATA_PANEL_CLASS });
   const summaryEl = detailsEl.createEl('summary', { cls: `${BLOCK_METADATA_PANEL_CLASS}-summary` });
+  keepFocusOnPress(summaryEl);
 
   if (properties === null) {
     detailsEl.addClass(`${BLOCK_METADATA_PANEL_CLASS}-invalid`);
@@ -87,6 +88,19 @@ export function renderBlockMetadataPanel(params: RenderBlockMetadataPanelParams)
     const valueEl = rowEl.createSpan({ cls: `${BLOCK_METADATA_PANEL_CLASS}-value` });
     renderValue(params, valueEl, properties[name]);
   }
+}
+
+/**
+ * Stops a press on the summary from moving focus to it. A `<summary>` is focusable, so a press on it takes focus away
+ * from the Live Preview editor around the panel, and on a phone the on-screen keyboard closes with it. Cancelling the
+ * `mousedown` keeps focus where it was; the `click` that follows still folds and unfolds the panel.
+ *
+ * @param summaryEl - The panel's summary.
+ */
+function keepFocusOnPress(summaryEl: HTMLElement): void {
+  summaryEl.addEventListener('mousedown', (mouseEvent) => {
+    mouseEvent.preventDefault();
+  });
 }
 
 function renderExternalLink(parentEl: HTMLElement, link: BlockMetadataLink): void {
