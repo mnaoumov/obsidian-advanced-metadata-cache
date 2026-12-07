@@ -1,5 +1,23 @@
 # CHANGELOG
 
+## 2.9.0
+
+This release has 2 new features, 1 fix and 2 documentation changes. 6 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
+
+### New
+
+- **titles:** computed aliases from properties a note lists under aliasProperties
+- **block-metadata:** render markdown links and bare URLs as note properties do
+
+### Fixed
+
+- **block-metadata:** keep the on-screen keyboard up when the panel is tapped open in Live Preview (<https://github.com/mnaoumov/obsidian-advanced-metadata-cache/issues/3>)
+
+### Documentation
+
+- highlight block-metadata fences as YAML and admonitions as Markdown on the site
+- write each hotkey as one code span
+
 ## 2.8.0
 
 This release has 2 new features, 2 fixes and 7 documentation changes. 8 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
