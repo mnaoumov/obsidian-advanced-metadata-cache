@@ -1,6 +1,43 @@
 # The `Advanced Metadata Cache` API
 
-This is the reference for plugin developers. The README's [For plugin developers](../README.md#for-plugin-developers) section says how to get the API handle; this note says what each member answers.
+This is the reference for plugin developers: how to get the API handle, then what each member answers.
+
+## Getting the API
+
+This plugin makes two core calls faster for every plugin that makes them, and publishes an API, declared in [api.d.ts](../api.d.ts), for what core has no call for. The member-by-member reference is the rest of this note.
+
+`app.metadataCache.getBacklinksForFile(file)` (the **Backlinks** module) and `app.metadataCache.getLinkSuggestions()` (the **Names** module) keep Obsidian's own signature and answer what Obsidian would, so there is nothing to do to use them.
+
+Everything else (the safe, original and reverse-lookup variants of those two calls, titles, heading times, notes by property value or date, unlinked mentions, link texts, notes by tag, external links, HTML candidates and diagnostics, and the code block languages whose links count) is `AdvancedMetadataCacheApi`:
+
+```ts
+import { watchPluginApi } from '@mnaoumov/obsidian-lib/plugin/plugin-api';
+
+import type { AdvancedMetadataCacheApi } from './api.d.ts';
+
+import { ADVANCED_METADATA_CACHE_API_CONTRACT } from './api-contract.ts';
+
+const apiRef = watchPluginApi<AdvancedMetadataCacheApi>({
+  apiVersionRange: '^1.3',
+  app: this.app,
+  component: this,
+  contract: ADVANCED_METADATA_CACHE_API_CONTRACT,
+  pluginId: 'advanced-metadata-cache'
+});
+
+// `value` is always current and never stale: `null` while this plugin is not loaded, and non-`null`
+// on its own once it is.
+const api = apiRef.value;
+if (api) {
+  console.log(api.getTitles('Notes/Some note.md')); // ['The Real Name']
+}
+```
+
+The handle comes from the `@mnaoumov/obsidian-lib` plugin registry; [Cross-plugin APIs](https://mnaoumov.dev/obsidian-lib/guides/cross-plugin-apis/) covers `watchPluginApi` and the registry from the library's side.
+
+If you would rather not depend on `@mnaoumov/obsidian-lib` for the handle, the registry is a documented wire protocol you can read directly — see [Plugin API protocol](https://mnaoumov.dev/obsidian-lib/guides/plugin-api-protocol/).
+
+## Where the API is declared
 
 Everything this plugin offers another plugin is declared in one hand-written file, [api.d.ts](../api.d.ts) at the repository root. It imports from `obsidian` and nothing else, so you can copy it into your own code or reference it where it sits, with no build-time dependency on this repository.
 
