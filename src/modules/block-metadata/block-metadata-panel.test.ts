@@ -37,6 +37,34 @@ describe('renderBlockMetadataPanel', () => {
     expect(getValues()).toEqual({ empty: '', flag: 'true', priority: '2', status: 'done' });
   });
 
+  it('should start unfolded when told the panel was left so, and report each fold and unfold', () => {
+    const onOpenChange = vi.fn<(isOpen: boolean) => void>();
+    renderBlockMetadataPanel({
+      app: castTo<AppOriginal>(app),
+      el,
+      isOpen: true,
+      onOpenChange,
+      source: 'status: done\n',
+      sourcePath: 'Source.md',
+      summaryPropertyNames: []
+    });
+
+    const detailsEl = el.querySelector('details');
+    expect(detailsEl?.open).toBe(true);
+
+    onOpenChange.mockClear();
+    if (!detailsEl) {
+      throw new Error('No panel');
+    }
+    detailsEl.open = false;
+    detailsEl.dispatchEvent(new Event('toggle'));
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+
+    detailsEl.open = true;
+    detailsEl.dispatchEvent(new Event('toggle'));
+    expect(onOpenChange).toHaveBeenLastCalledWith(true);
+  });
+
   it('should cancel a press on the folded line, so focus stays in the editor around the panel', () => {
     render('status: done\n');
 

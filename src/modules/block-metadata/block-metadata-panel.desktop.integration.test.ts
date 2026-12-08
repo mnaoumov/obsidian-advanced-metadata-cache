@@ -5,6 +5,7 @@
  *
  * - A metadata fence renders as the folded panel in Reading view and in Live Preview, with a quoted wikilink as a
  *   link, and Source mode keeps the code block.
+ * - A panel the user unfolded is still unfolded after opening another note in the same tab and going back.
  * - With `blockMetadataSummaryPropertyNames` set, the folded line shows the chosen values in both views, a link by its
  *   text.
  * - A markdown link and a bare URL render as the Properties panel renders them, an external link opens through
@@ -27,6 +28,14 @@ import {
 } from 'vitest';
 
 import { applyPluginSettings } from '../../../scripts/helpers/names-module.ts';
+
+/**
+ * Whether the panel was unfolded at each look: first sight and after going back, in Reading view then Live Preview.
+ */
+interface FoldResult {
+  readonly error: null | string;
+  readonly openStates: readonly (boolean | null)[];
+}
 
 /**
  * What the links note rendered, opened and resolved.
@@ -176,6 +185,102 @@ describe('Block metadata panel', () => {
       readingSummary: 'Metadata: status, related',
       sourceModePanelCount: 0
     });
+  }, SCENARIO_TIMEOUT_IN_MS);
+
+  it('keeps a panel unfolded after navigating away and back, in Reading view and Live Preview', async () => {
+    const switchOn = await applyPluginSettings({ isBlockMetadataModuleEnabled: true });
+    expect(switchOn.error).toBeNull();
+
+    const result = await evalInObsidian({
+      async callback({
+        app,
+        lib: { waitUntil },
+        NOTE_CONTENT: noteContent,
+        NOTE_PATH: notePath,
+        PANEL_SELECTOR: panelSelector,
+        POLL_IN_MS: pollMs,
+        RENDER_WAIT_IN_MS: renderWaitMs,
+        SUMMARY_SELECTOR: summarySelector
+      }): Promise<FoldResult> {
+        const folderPath = notePath.slice(0, notePath.lastIndexOf('/'));
+        const existingFolder = app.vault.getAbstractFileByPath(folderPath);
+        if (existingFolder) {
+          await app.fileManager.trashFile(existingFolder);
+        }
+        await app.vault.createFolder(folderPath);
+        const file = await app.vault.create(notePath, noteContent);
+        const otherFile = await app.vault.create(`${folderPath}/other.md`, 'Other.\n');
+        const leaf = app.workspace.getLeaf('tab');
+        const openStates: (boolean | null)[] = [];
+
+        function getPanel(): HTMLDetailsElement | null {
+          return leaf.view.containerEl.querySelector<HTMLDetailsElement>(panelSelector);
+        }
+
+        async function waitForPanel(message: string): Promise<HTMLDetailsElement> {
+          await waitUntil({
+            intervalInMilliseconds: pollMs,
+            message,
+            predicate: () => getPanel() !== null && leaf.view.containerEl.querySelector(summarySelector) !== null,
+            timeoutInMilliseconds: renderWaitMs
+          });
+          const panelEl = getPanel();
+          if (!panelEl) {
+            throw new Error(message);
+          }
+          return panelEl;
+        }
+
+        try {
+          for (const mode of ['preview', 'source']) {
+            await leaf.setViewState({ state: { file: file.path, mode, source: false }, type: 'markdown' });
+            const panelEl = await waitForPanel(`the panel to render in ${mode} mode`);
+            openStates.push(panelEl.open);
+            if (!panelEl.open) {
+              panelEl.querySelector<HTMLElement>(summarySelector)?.click();
+            }
+            // The `toggle` event is queued, so let it fire before navigating away.
+            await waitUntil({
+              intervalInMilliseconds: pollMs,
+              message: 'the panel to unfold',
+              predicate: () => getPanel()?.open === true,
+              timeoutInMilliseconds: renderWaitMs
+            });
+            await new Promise<void>((resolve) => {
+              setTimeout(resolve, pollMs);
+            });
+
+            await leaf.openFile(otherFile);
+            await waitUntil({
+              intervalInMilliseconds: pollMs,
+              message: 'the other note to open',
+              predicate: () => getPanel() === null,
+              timeoutInMilliseconds: renderWaitMs
+            });
+            await leaf.history.back();
+            const panelAfterBackEl = await waitForPanel(`the panel to render again in ${mode} mode`);
+            openStates.push(panelAfterBackEl.open);
+          }
+          return { error: null, openStates };
+        } catch (error) {
+          return { error: String(error), openStates };
+        } finally {
+          leaf.detach();
+        }
+      },
+      input: {
+        NOTE_CONTENT,
+        NOTE_PATH,
+        PANEL_SELECTOR,
+        POLL_IN_MS,
+        RENDER_WAIT_IN_MS,
+        SUMMARY_SELECTOR
+      },
+      vaultPath: getTemporaryVault().path
+    });
+
+    // Folded at first sight, unfolded after back; Live Preview then starts unfolded, since the fence is the same.
+    expect(result).toEqual({ error: null, openStates: [false, true, true, true] });
   }, SCENARIO_TIMEOUT_IN_MS);
 
   it('shows the values of the chosen properties in the folded line, in Reading view and Live Preview', async () => {
