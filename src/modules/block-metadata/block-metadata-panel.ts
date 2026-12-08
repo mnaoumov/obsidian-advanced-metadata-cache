@@ -4,7 +4,8 @@
  * Renders a metadata fence in Reading view and Live Preview as a compact, foldable, read-only properties panel, in
  * place of the code block Obsidian would show. Source mode is untouched: Obsidian runs no code block processor there.
  *
- * The panel is folded by default, so a fence costs one line on a narrow screen; its summary names the properties it
+ * The panel is folded by default, so a fence costs one line on a narrow screen, and comes back unfolded when the caller
+ * says the user left it so (see `block-metadata-fold-state.ts`); its summary names the properties it
  * holds, or, for the properties the user chose in the settings, shows their values (see
  * {@link getBlockMetadataSummaryText}). Unfolded, each property is a row: a scalar is its text, a list is its members, and a string that is wholly one
  * link (a wikilink, a markdown link, a bare URL or an e-mail address, read the way Obsidian's Properties panel reads
@@ -49,6 +50,16 @@ export interface RenderBlockMetadataPanelParams {
    * The element Obsidian handed the code block processor.
    */
   readonly el: HTMLElement;
+
+  /**
+   * Whether the panel starts unfolded, because the user left it so.
+   */
+  readonly isOpen?: boolean;
+
+  /**
+   * Called each time the panel is folded or unfolded, with whether it is now unfolded.
+   */
+  readonly onOpenChange?: (isOpen: boolean) => void;
 
   /**
    * The fence's content, as Obsidian handed it to the processor.
@@ -124,6 +135,11 @@ export function renderBlockMetadataPanel(params: RenderBlockMetadataPanelParams)
 
   const { error, properties } = parseBlockMetadataProperties(params.source);
   const detailsEl = el.createEl('details', { cls: BLOCK_METADATA_PANEL_CLASS });
+  detailsEl.open = params.isOpen ?? false;
+  // The `toggle` that setting the initial state queues reports that same state again, which is harmless.
+  detailsEl.addEventListener('toggle', () => {
+    params.onOpenChange?.(detailsEl.open);
+  });
   const summaryEl = detailsEl.createEl('summary', { cls: `${BLOCK_METADATA_PANEL_CLASS}-summary` });
   keepFocusOnPress(summaryEl);
 

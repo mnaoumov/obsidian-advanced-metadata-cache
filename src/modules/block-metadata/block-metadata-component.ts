@@ -19,6 +19,7 @@ import type { CodeBlockLanguages } from '../code-block-links/code-block-language
 import type { BlockMetadataIndex } from './block-metadata-index.ts';
 
 import { isPluginDataPath } from '../../persistence/storage-paths.ts';
+import { BlockMetadataFoldState } from './block-metadata-fold-state.ts';
 import { renderBlockMetadataPanel } from './block-metadata-panel.ts';
 import {
   BLOCK_METADATA_LANGUAGE,
@@ -52,6 +53,9 @@ interface BlockMetadataComponentConstructorParams {
  * and switching it on again registers it afresh; a processor owned by the plugin would outlive the module, and the
  * next registration of the language would throw.
  *
+ * Each panel comes back the way it was left, folded or not, whenever it is rendered again; that state is kept in memory
+ * per note and fence, carried on rename and dropped on delete or when the module goes off.
+ *
  * While it is on, a child highlights the fence as YAML in the editor (Source mode, and Live Preview while the cursor is
  * inside it), through the CodeMirror 5 mode registry; unloading the child removes the mode again.
  */
@@ -66,6 +70,7 @@ export class BlockMetadataComponent extends LayoutReadyComponent {
   private readonly blockMetadataIndex: BlockMetadataIndex;
   private readonly builtPromise: Promise<void>;
   private readonly codeBlockLanguages: CodeBlockLanguages;
+  private readonly foldState = new BlockMetadataFoldState();
   private isBuiltValue = false;
   private readonly markdownCodeBlockProcessorRegistrar: MarkdownCodeBlockProcessorRegistrar;
   private readonly pluginSettingsComponent: PluginSettingsComponent;
@@ -85,12 +90,23 @@ export class BlockMetadataComponent extends LayoutReadyComponent {
 
   public override onload(): void {
     super.onload();
+    // Registered at once rather than on layout ready: a panel can be unfolded before the build starts.
+    this.registerEvent(this.app.vault.on('delete', (abstractFile) => {
+      this.foldState.deletePath(abstractFile.path, isFolder(abstractFile));
+    }));
+    this.registerEvent(this.app.vault.on('rename', (abstractFile, oldPath) => {
+      this.foldState.renamePath(oldPath, abstractFile.path, isFolder(abstractFile));
+    }));
     this.register(this.codeBlockLanguages.register(BLOCK_METADATA_LANGUAGE));
     this.markdownCodeBlockProcessorRegistrar.registerMarkdownCodeBlockProcessor({
       handler: (source, el, context): void => {
         renderBlockMetadataPanel({
           app: this.app,
           el,
+          isOpen: this.foldState.isOpen(context.sourcePath, source),
+          onOpenChange: (isOpen): void => {
+            this.foldState.setOpen(context.sourcePath, source, isOpen);
+          },
           source,
           sourcePath: context.sourcePath,
           summaryPropertyNames: this.pluginSettingsComponent.settings.blockMetadataSummaryPropertyNames
@@ -104,6 +120,7 @@ export class BlockMetadataComponent extends LayoutReadyComponent {
 
   public override onunload(): void {
     this.blockMetadataIndex.clear();
+    this.foldState.clear();
     // A caller still waiting is answered by the API, which answers `null` while the module is off.
     this.resolveBuiltPromise();
     super.onunload();

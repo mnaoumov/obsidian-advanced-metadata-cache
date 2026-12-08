@@ -487,6 +487,13 @@ whose own click handler calls `openLinkText`, because Reading view and Live Prev
 external one is an `a.external-link` opened with `window.open(href, '_blank')`, as the Properties panel does, with
 propagation stopped so Reading view's own handler does not open it twice. A quoted markdown link to a note in the fence
 reaches `resolvedLinks` through `code-block-links` like a wikilink; the desktop suite pins that. `block-metadata-panel.desktop.integration.test.ts` pins all three views and the off/on cycle.
+**A panel comes back the way it was left.** `BlockMetadataFoldState` (`block-metadata-fold-state.ts`), owned by the
+component, records the unfolded fences keyed by note path and the fence's own text: a line number moves with every
+edit above it, the text does not, so two identical fences in one note share a state (a stated limit) and editing a
+fence forgets it. Only unfolded fences are stored, since folded is the default; rename carries, delete and unload drop,
+and nothing is persisted, because the ask (discussion 6) was back and forward, which memory covers. The panel reads it
+through `isOpen` and reports the `<details>` `toggle` through `onOpenChange`; the desktop panel suite pins unfold, open
+another note, back.
 The summary's `mousedown` is cancelled (`keepFocusOnPress`): a `<summary>` is focusable, so a press on it took focus out
 of the Live Preview editor, and on a phone that closes the on-screen keyboard. The `click` still folds and unfolds it.
 `block-metadata-panel-focus.cross-platform.integration.test.ts` pins that the contenteditable keeps focus through an
