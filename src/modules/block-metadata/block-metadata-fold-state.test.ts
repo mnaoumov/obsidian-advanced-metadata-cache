@@ -42,6 +42,29 @@ describe('BlockMetadataFoldState', () => {
     expect(foldState.isOpen('folder-other/c.md', 'z: 3\n')).toBe(true);
   });
 
+  it('should keep every unfolded fence of a note until the last one is folded', () => {
+    const foldState = new BlockMetadataFoldState();
+    foldState.setOpen('a.md', 'x: 1\n', true);
+    foldState.setOpen('a.md', 'y: 2\n', true);
+
+    foldState.setOpen('a.md', 'x: 1\n', false);
+    expect(foldState.isOpen('a.md', 'x: 1\n')).toBe(false);
+    expect(foldState.isOpen('a.md', 'y: 2\n')).toBe(true);
+
+    foldState.setOpen('a.md', 'y: 2\n', false);
+    expect(foldState.isOpen('a.md', 'y: 2\n')).toBe(false);
+  });
+
+  it('should rename nothing for a note that has no unfolded fence', () => {
+    const foldState = new BlockMetadataFoldState();
+    foldState.setOpen('b.md', 'x: 1\n', true);
+
+    foldState.renamePath('a.md', 'renamed.md', false);
+
+    expect(foldState.isOpen('renamed.md', 'x: 1\n')).toBe(false);
+    expect(foldState.isOpen('b.md', 'x: 1\n')).toBe(true);
+  });
+
   it('should forget a deleted note, the notes under a deleted folder, and everything on clear', () => {
     const foldState = new BlockMetadataFoldState();
     foldState.setOpen('a.md', 'x: 1\n', true);

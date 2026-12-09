@@ -33,7 +33,7 @@ export class BlockMetadataFoldState {
    * @param isFolderPath - Whether it is a folder's.
    */
   public deletePath(path: string, isFolderPath: boolean): void {
-    for (const notePath of this.getPaths(path, isFolderPath)) {
+    for (const [notePath] of this.getEntries(path, isFolderPath)) {
       this.openSourcesByPath.delete(notePath);
     }
   }
@@ -57,12 +57,7 @@ export class BlockMetadataFoldState {
    * @param isFolderPath - Whether it is a folder's.
    */
   public renamePath(oldPath: string, newPath: string, isFolderPath: boolean): void {
-    for (const notePath of this.getPaths(oldPath, isFolderPath)) {
-      const sources = this.openSourcesByPath.get(notePath);
-      if (!sources) {
-        continue;
-      }
-
+    for (const [notePath, sources] of this.getEntries(oldPath, isFolderPath)) {
       this.openSourcesByPath.delete(notePath);
       this.openSourcesByPath.set(newPath + notePath.slice(oldPath.length), sources);
     }
@@ -96,12 +91,8 @@ export class BlockMetadataFoldState {
     }
   }
 
-  private getPaths(path: string, isFolderPath: boolean): string[] {
-    if (!isFolderPath) {
-      return this.openSourcesByPath.has(path) ? [path] : [];
-    }
-
+  private getEntries(path: string, isFolderPath: boolean): [string, Set<string>][] {
     const prefix = `${path}/`;
-    return [...this.openSourcesByPath.keys()].filter((notePath) => notePath.startsWith(prefix));
+    return [...this.openSourcesByPath].filter(([notePath]) => isFolderPath ? notePath.startsWith(prefix) : notePath === path);
   }
 }

@@ -82,6 +82,7 @@ describe('findHeadingLine', () => {
 
     expect(findHeadingLine({ headingText: 'Notes', lineEnd: 3, lineStart: 2, noteLines })).toBe(2);
     expect(findHeadingLine({ headingText: 'Other', lineEnd: 3, lineStart: 2, noteLines })).toBe(2);
+    expect(findHeadingLine({ headingText: 'Notes', lineEnd: 9, lineStart: 5, noteLines })).toBe(5);
   });
 });
 
@@ -122,6 +123,37 @@ describe('createHeadingTimesLineEl and updateHeadingTimesLineEl', () => {
     expect(lineEl.querySelector(`.${HEADING_TIMES_LINE_CLASS}-time`)).not.toBe(rowEl);
     expect(lineEl.querySelector('summary')?.textContent).toBe('created 1 ago · modified unknown · seen 9 ago');
     expect(detailsEl?.open).toBe(true);
+  });
+
+  it('should keep a press on the folded line from taking focus, and a click from reaching the heading', () => {
+    const lineEl = createHeadingTimesLineEl({ doc: document, headingText: 'Notes', line: 3, path: 'Note.md' });
+    const parentEl = createDiv();
+    parentEl.append(lineEl);
+    let parentClickCount = 0;
+    parentEl.addEventListener('click', () => {
+      parentClickCount++;
+    });
+    const summaryEl = lineEl.querySelector('summary');
+
+    const mousedownEvent = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    summaryEl?.dispatchEvent(mousedownEvent);
+    lineEl.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(mousedownEvent.defaultPrevented).toBe(true);
+    expect(parentClickCount).toBe(0);
+  });
+
+  it('should read an element without a recorded heading as an empty target', () => {
+    expect(getHeadingTimesLineTarget(createSpan())).toEqual({ headingText: '', line: 0, path: '' });
+  });
+
+  it('should only mark an element that has no folded line', () => {
+    const lineEl = createSpan();
+
+    updateHeadingTimesLineEl(lineEl, heading('Notes', 3, { created: 1 }), FORMATTER);
+
+    expect(lineEl.classList.contains(`${HEADING_TIMES_LINE_CLASS}-empty`)).toBe(false);
+    expect(lineEl.childElementCount).toBe(0);
   });
 
   it('should hide the line for a heading with no recorded times', () => {

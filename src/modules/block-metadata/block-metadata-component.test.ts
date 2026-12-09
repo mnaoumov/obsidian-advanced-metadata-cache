@@ -109,6 +109,23 @@ describe('BlockMetadataComponent', () => {
     expect(el.querySelector('.advanced-metadata-cache-block-metadata-summary')?.textContent).toBe('status done · +1 more');
   });
 
+  it('should render a panel unfolded again after the user unfolded it', async () => {
+    await load();
+    const params = ensureNonNullable(vi.mocked(markdownCodeBlockProcessorRegistrar.registerMarkdownCodeBlockProcessor).mock.calls[0])[0];
+    const context = castTo<MarkdownPostProcessorContext>({ sourcePath: 'Alpha.md' });
+
+    const el = createDiv();
+    await params.handler('status: done\n', el, context);
+    const detailsEl = ensureNonNullable(el.querySelector('details'));
+    expect(detailsEl.open).toBe(false);
+    detailsEl.open = true;
+    detailsEl.dispatchEvent(new Event('toggle'));
+
+    const reRenderedEl = createDiv();
+    await params.handler('status: done\n', reRenderedEl, context);
+    expect(reRenderedEl.querySelector('details')?.open).toBe(true);
+  });
+
   it('should build from the notes holding code sections, and tell listeners once it is built', async () => {
     createFile('Alpha.md', NOTE);
     createFile('Bravo.md', 'No code here');
