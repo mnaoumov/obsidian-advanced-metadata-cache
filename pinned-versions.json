@@ -10,6 +10,20 @@
     "that is actually present in the declared section; the script reports either mismatch."
   ],
   "pins": {
+    "@codemirror/state": {
+      "section": "devDependencies",
+      "why": "Must match Obsidian's exact peer dependency so consumers use one CodeMirror instance; obsidian declares it as an exact version, so a caret range floats past it and npm refuses the tree.",
+      "check": "node -p \"require('obsidian/package.json').peerDependencies['@codemirror/state']\"",
+      "expect": "6.7.6",
+      "manualCheck": "Move the pin with each obsidian bump to the version its peerDependencies name."
+    },
+    "@codemirror/view": {
+      "section": "devDependencies",
+      "why": "Must match Obsidian's exact peer dependency so consumers use one CodeMirror instance; obsidian declares it as an exact version, so a caret range floats past it and npm refuses the tree.",
+      "check": "node -p \"require('obsidian/package.json').peerDependencies['@codemirror/view']\"",
+      "expect": "6.43.13",
+      "manualCheck": "Move the pin with each obsidian bump to the version its peerDependencies name."
+    },
     "@microsoft/eslint-plugin-sdl": {
       "section": "overrides",
       "why": "Scoped override: forces eslint-plugin-n ^17.24.0 under @microsoft/eslint-plugin-sdl only, to clear GHSA-g3hv-75wg-m249 (minimatch ReDoS, >=7.0.0 <11.0.1). sdl 1.1.0 (its latest, reached through obsidian-dev-toolkit -> eslint-plugin-obsidianmd) pins eslint-plugin-n 17.10.3, which depends on minimatch 9. eslint-plugin-n 17.24.0 is the same major and depends on no minimatch at all. Dev-only: lint tooling, never shipped in main.js.",

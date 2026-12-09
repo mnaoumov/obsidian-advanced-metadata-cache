@@ -96,6 +96,7 @@ describe('bulk-delete cascade cost breakdown', () => {
         EXPECTED_DELETE_TARGET_BACKLINKS: expectedBacklinks,
         INDEX_POLL_IN_MS: pollMs,
         INDEX_WAIT_IN_MS: waitMs,
+        lib: { useVaultConfig },
         PLUGIN_DEBOUNCE_IN_MS: debounceMs,
         PLUGIN_ID: pluginId
       }) {
@@ -130,7 +131,7 @@ describe('bulk-delete cascade cost breakdown', () => {
          * dot-folder, so the moved copies are not re-indexed — but `none` is the simplest
          * deterministic removal, leaving no residual files.)
          */
-        app.vault.setConfig('trashOption', 'none');
+        const vaultConfigOverride = await useVaultConfig({ values: { trashOption: 'none' } });
 
         // ENABLED: time the synchronous cascade over folder A through the patched getCache.
         let enabledGetCacheCalls = 0;
@@ -187,6 +188,7 @@ describe('bulk-delete cascade cost breakdown', () => {
         metadataCache.getCache = disabledOriginalGetCache;
 
         await app.plugins.enablePlugin(pluginId);
+        await vaultConfigOverride.restore();
 
         return {
           deletedA: filesA.length,

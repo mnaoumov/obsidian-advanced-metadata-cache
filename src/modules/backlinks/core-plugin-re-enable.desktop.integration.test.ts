@@ -49,8 +49,13 @@ async function runStep(step: Step): Promise<StepResult> {
       STEP: currentStep
     }): Promise<StepResult> {
       const stateKey = 'coreBacklinksReEnableBacklinkComponentPrototypeState';
+      // The state lives under this repo's namespace object, never as a top-level `window` property.
+      const namespace = (Reflect.get(window, '__advancedMetadataCache') as Record<string, unknown> | undefined) ?? {};
+      Reflect.set(window, '__advancedMetadataCache', namespace);
+      namespace['testFixtures'] ??= {};
+      const testFixtures = namespace['testFixtures'] as Record<string, unknown>;
       function readState(): BacklinkComponentPrototypeState | null {
-        return (Reflect.get(window, stateKey) as BacklinkComponentPrototypeState | undefined) ?? null;
+        return (testFixtures[stateKey] as BacklinkComponentPrototypeState | undefined) ?? null;
       }
 
       const corePlugin = app.internalPlugins.getPluginById('backlink');
@@ -101,7 +106,7 @@ async function runStep(step: Step): Promise<StepResult> {
           const newState: BacklinkComponentPrototypeState = {
             prototype: Object.getPrototypeOf(backlinkView.backlink) as Record<string, unknown>
           };
-          Reflect.set(window, stateKey, newState);
+          testFixtures[stateKey] = newState;
           break;
         }
         default: {

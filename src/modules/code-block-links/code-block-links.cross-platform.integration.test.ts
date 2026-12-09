@@ -12,6 +12,8 @@
  * Named `*.cross-platform.integration.test.ts` so the desktop AND android projects both collect it.
  */
 
+import type { VaultConfigOverride } from 'obsidian-integration-testing';
+
 import dedent from 'dedent';
 import { evalInObsidian } from 'obsidian-integration-testing';
 import { getTemporaryVault } from 'obsidian-integration-testing/vitest-global-setup-plugin';
@@ -202,7 +204,7 @@ async function runScenario(): Promise<CodeBlockLinksResult> {
       CHARLIE_PATH: charliePath,
       FOLDER_PATH: folderPath,
       INDEX_WAIT_IN_MS: indexWaitMs,
-      lib: { waitUntil },
+      lib: { useVaultConfig, waitUntil },
       POLL_IN_MS: pollMs,
       SOURCE_CONTENT: sourceContent,
       SOURCE_PATH: sourcePath
@@ -240,6 +242,7 @@ async function runScenario(): Promise<CodeBlockLinksResult> {
         });
       }
 
+      let vaultConfigOverride: null | VaultConfigOverride = null;
       try {
         await waitUntil({
           intervalInMilliseconds: pollMs,
@@ -253,7 +256,7 @@ async function runScenario(): Promise<CodeBlockLinksResult> {
           return { ...empty, error: 'No live API record' };
         }
 
-        app.vault.setConfig('alwaysUpdateLinks', true);
+        vaultConfigOverride = await useVaultConfig({ values: { alwaysUpdateLinks: true } });
         await app.vault.createFolder(folderPath);
         await app.vault.create(alphaPath, '# Alpha\n');
         await app.vault.create(bravoPath, '# Bravo\n');
@@ -314,6 +317,8 @@ async function runScenario(): Promise<CodeBlockLinksResult> {
         };
       } catch (error) {
         return { ...empty, error: String(error) };
+      } finally {
+        await vaultConfigOverride?.restore();
       }
     },
     input: {

@@ -194,7 +194,7 @@ beforeAll(async () => {
   const stagingDurationInMilliseconds = Date.now() - stagingStartedAtInMilliseconds;
 
   await evalInObsidian({
-    async callback({ app, fontSizeInPixels, hubNotePath, lib: { waitUntil }, linkingNoteCount }) {
+    async callback({ app, fontSizeInPixels, hubNotePath, lib: { useVaultConfig, waitUntil }, linkingNoteCount }) {
       /*
        * Under the transport's ~30s per-closure cap, not at it.
        * Read and deliberately left as it is; the desktop twin of this closure carries the same reasoning.
@@ -220,10 +220,9 @@ beforeAll(async () => {
       style.textContent = '.workspace-drawer-vault-switcher, .workspace-drawer-header-switcher { visibility: hidden; }';
       document.head.append(style);
 
-      app.vault.setConfig('baseFontSize', fontSizeInPixels);
+      // Kept for every later capture in this temporary vault, so it is never restored.
+      await useVaultConfig({ values: { baseFontSize: fontSizeInPixels, showInlineTitle: false } });
       app.updateFontSize();
-
-      app.vault.setConfig('showInlineTitle', false);
       app.updateInlineTitleDisplay();
 
       await sleep(SETTLE_DELAY_IN_MILLISECONDS);

@@ -66,6 +66,7 @@ describe('BlockMetadataComponent', () => {
     // here. `strictProxy` is not used: reading an unregistered mode as `undefined` is what the base component does.
     codeMirrorModes = {};
     getMode = vi.fn<(config: Cm5EditorConfiguration, modeSpec: string) => Cm5Mode<unknown>>(() => castTo<Cm5Mode<unknown>>({}));
+    // eslint-disable-next-line typescript-dev-toolkit/no-top-level-global -- Stands in for Obsidian's own `window.CodeMirror`, the standard name the component reads.
     window.CodeMirror = castTo<CodeMirrorModule>({
       defineMode: (name: string, modeFactory: Cm5ModeFactory<unknown>): void => {
         codeMirrorModes[name] = modeFactory;

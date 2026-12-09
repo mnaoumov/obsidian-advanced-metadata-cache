@@ -211,9 +211,7 @@ export class HeadingTimesDisplayComponent extends ComponentEx {
    * @returns The lines' root elements.
    */
   private getLineEls(): HTMLElement[] {
-    return this.app.workspace.getLeavesOfType('markdown').flatMap((leaf) =>
-      [...leaf.view.containerEl.querySelectorAll<HTMLElement>(`.${HEADING_TIMES_LINE_CLASS}`)]
-    );
+    return this.app.workspace.getLeavesOfType('markdown').flatMap((leaf) => [...leaf.view.containerEl.querySelectorAll<HTMLElement>(`.${HEADING_TIMES_LINE_CLASS}`)]);
   }
 
   private refresh(): void {
