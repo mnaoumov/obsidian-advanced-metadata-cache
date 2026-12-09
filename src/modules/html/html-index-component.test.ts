@@ -18,6 +18,8 @@ describe('HTML incremental index', () => {
   it('uses lexical exclusions when a note has no core cache entry yet', async () => {
     const app = App.createConfigured__();
     Object.assign(app.metadataCache, {
+      initialized: true,
+      isCacheClean: (): boolean => true,
       onCleanCache: (callback: () => void): void => {
         callback();
       }
@@ -37,7 +39,10 @@ describe('HTML incremental index', () => {
   it('settles a waiting caller when unloaded before metadata readiness', async () => {
     const app = App.createConfigured__();
     let finish: (() => void) | undefined;
+    let isCacheClean = false;
     Object.assign(app.metadataCache, {
+      initialized: true,
+      isCacheClean: (): boolean => isCacheClean,
       onCleanCache: (callback: () => void): void => {
         finish = callback;
       }
@@ -47,6 +52,7 @@ describe('HTML incremental index', () => {
     app.workspace.setLayoutReady__();
     await setTimeoutAsync(0);
     component.unload();
+    isCacheClean = true;
     finish?.();
     await waitForAllAsyncOperations();
     await component.waitForBuild();
@@ -57,6 +63,8 @@ describe('HTML incremental index', () => {
   it('does not restart a child unloaded during attachment', async () => {
     const app = App.createConfigured__();
     Object.assign(app.metadataCache, {
+      initialized: true,
+      isCacheClean: (): boolean => true,
       onCleanCache: (callback: () => void): void => {
         callback();
       }
@@ -78,6 +86,8 @@ describe('HTML incremental index', () => {
   it('discards a build unloaded during a read', async () => {
     const app = App.createConfigured__();
     Object.assign(app.metadataCache, {
+      initialized: true,
+      isCacheClean: (): boolean => true,
       onCleanCache: (callback: () => void): void => {
         callback();
       }
@@ -99,6 +109,8 @@ describe('HTML incremental index', () => {
   it('restores unchanged notes without reads, isolates answers and follows edit, rename and delete', async () => {
     const app = App.createConfigured__();
     Object.assign(app.metadataCache, {
+      initialized: true,
+      isCacheClean: (): boolean => true,
       onCleanCache: (callback: () => void): void => {
         callback();
       }

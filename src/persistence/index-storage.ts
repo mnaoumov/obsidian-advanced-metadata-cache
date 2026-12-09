@@ -15,6 +15,12 @@ export interface IndexStorage {
    */
   readonly read: () => Promise<null | string>;
   /**
+   * Reads only what changed since the previous read: the shape {@link read} returns, holding just the changed notes,
+   * plus a `removed` list of the paths no longer present. `null` when nothing changed. A storage without it is read
+   * whole.
+   */
+  readonly readChanges?: () => Promise<null | string>;
+  /**
    * Starts a new note incarnation at a reused path.
    */
   readonly reset?: (path: string) => void;
@@ -22,4 +28,9 @@ export interface IndexStorage {
    * Commits an index before resolving.
    */
   readonly write: (json: string) => Promise<void>;
+  /**
+   * Commits only the notes the JSON holds and leaves every other saved note as it is. A storage without it is written
+   * whole.
+   */
+  readonly writeChanges?: (json: string) => Promise<void>;
 }

@@ -105,11 +105,29 @@ export class PluginIndexStorage implements IndexStorage {
     });
   }
 
+  public async readChanges(): Promise<null | string> {
+    return await this.run(async () => {
+      const opened = await this.open();
+      if (!opened.storage.readChanges) {
+        throw new Error(`The ${this.params.kind} index storage cannot read its changes alone.`);
+      }
+      return await opened.storage.readChanges();
+    });
+  }
+
   public reset(path: string): void {
     this.lifecycle.push({ kind: 'reset', path });
   }
 
   public async write(json: string): Promise<void> {
+    await this.commit(json, false);
+  }
+
+  public async writeChanges(json: string): Promise<void> {
+    await this.commit(json, true);
+  }
+
+  private async commit(json: string, isPartial: boolean): Promise<void> {
     const lifecycle = this.lifecycle.splice(0);
     await this.run(async () => {
       try {
@@ -121,7 +139,13 @@ export class PluginIndexStorage implements IndexStorage {
             opened.storage.forget?.(lifecycleEvent.path);
           }
         }
-        await opened.storage.write(json);
+        if (!isPartial) {
+          await opened.storage.write(json);
+        } else if (opened.storage.writeChanges) {
+          await opened.storage.writeChanges(json);
+        } else {
+          throw new Error(`The ${this.params.kind} index storage cannot commit a partial index.`);
+        }
         this.writes++;
         if (this.writes % COMPACT_AFTER_WRITES === 0) {
           await opened.shared?.compact();

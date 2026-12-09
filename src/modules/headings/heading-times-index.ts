@@ -19,6 +19,8 @@ import type {
   TFile
 } from 'obsidian';
 
+import { ensureNonNullable } from '@mnaoumov/typescript-lib/type-guards';
+
 import type { IndexStorage } from '../../persistence/index-storage.ts';
 import type { HeadingTimes } from '../../plugin-api.ts';
 import type { PluginSettingsComponent } from '../../plugin-settings-component.ts';
@@ -61,6 +63,10 @@ interface AdvanceHeadingTimesParams {
   readonly time: number;
 }
 
+interface HeadingTimesChanges extends PersistedHeadingTimes {
+  readonly removed: readonly string[];
+}
+
 interface HeadingTimesIndexConstructorParams {
   readonly app: App;
   readonly getDataFilePath: () => string;
@@ -87,6 +93,16 @@ interface PersistedHeadingTimes {
   readonly version: typeof PERSISTED_VERSION;
 }
 
+/**
+ * What one save writes, captured when it is requested. The notes are shared with the index rather than copied, since a
+ * note is replaced and never changed in place, so a queued request costs a map of references, not a serialization.
+ */
+interface SaveRequest {
+  readonly isPartial: boolean;
+  readonly notes: ReadonlyMap<string, NoteHeadingTimes>;
+  readonly revision: number;
+}
+
 const PERSISTED_VERSION = 1;
 
 /**
@@ -109,6 +125,8 @@ export class HeadingTimesIndex {
     return this.isDirtyValue;
   }
 
+  private activeSave: null | Promise<void> = null;
+  private activeSynchronize: null | Promise<void> = null;
   private readonly app: App;
   private generation = 0;
   private readonly getDataFilePath: () => string;
@@ -116,6 +134,9 @@ export class HeadingTimesIndex {
   private readonly missingPaths = new Set<string>();
   private readonly notes = new Map<string, NoteHeadingTimes>();
   private readonly pathRevisions = new Map<string, number>();
+  private pendingSave: null | Promise<void> = null;
+  private pendingSaveRequest: null | SaveRequest = null;
+  private pendingSynchronize: null | Promise<void> = null;
   private readonly pluginSettingsComponent: PluginSettingsComponent;
   private revision = 0;
   /**
@@ -151,6 +172,7 @@ export class HeadingTimesIndex {
 
    */
   public async close(): Promise<void> {
+    await this.whenSaved();
     await this.storage.close?.();
   }
 
@@ -241,6 +263,11 @@ export class HeadingTimesIndex {
     this.clear();
     const revision = this.revision;
     const generation = this.generation;
+    // A save requested before a clear may still be queued behind the one in flight: read after it, not before.
+    await this.whenSaved();
+    if (generation !== this.generation) {
+      return;
+    }
     const json = await this.storage.read();
     if (json === null || generation !== this.generation) {
       return;
@@ -347,62 +374,28 @@ export class HeadingTimesIndex {
   /**
    * Writes the state to disk.
    *
-   * The JSON is built synchronously, before the first `await`, so a caller may clear the index straight
-   * after calling this and still have the state it held saved.
+   * What is written is captured synchronously, before the first `await`, so a caller may clear the index straight
+   * after calling this and still have the state it held saved. Saves are coalesced: at most one is in flight and one
+   * waits behind it, and a newer request replaces the waiting one, so a commit slower than the save cadence never
+   * queues a copy of the index per request. A storage that commits changes alone is handed only the notes changed
+   * since the last completed save.
+   *
+   * @returns A promise that settles once a save holding this state has been committed.
    */
   public async save(): Promise<void> {
-    const persisted: PersistedHeadingTimes = {
-      notes: Object.fromEntries(this.notes),
-      version: PERSISTED_VERSION
-    };
-    const json = JSON.stringify(persisted);
-    const revision = this.revision;
-    await this.storage.write(json);
-    this.savedRevision = Math.max(this.savedRevision, revision);
-    if (revision === this.revision) {
-      this.isDirtyValue = false;
-    }
+    this.pendingSaveRequest = this.captureSaveRequest();
+    this.pendingSave ??= this.runPendingSave();
+    await this.pendingSave;
   }
 
   /**
-
    * Merges arriving observations without replacing a parse recorded while synchronization awaited I/O.
-
+   *
+   * Coalesced like {@link save}: a request made while one runs waits for one more run, shared by every such request.
    */
   public async synchronize(): Promise<void> {
-    /*
-     * Never saves first. This device's own journal write is a vault change that requests a synchronize, so a
-     * save here wrote every edit about 1 s after the previous write instead of on the component's 5 s
-     * debounce. A path changed since the last save is this device's unsaved word instead: the shared state
-     * cannot know it yet, so it is neither adopted, resurrected nor retired from what was read.
-     */
-    const revision = this.revision;
-    const json = await this.storage.read();
-    if (json === null || revision !== this.revision) {
-      return;
-    }
-    const persisted = parsePersistedHeadingTimes(json);
-    if (!persisted) {
-      return;
-    }
-    for (const [path, observed] of Object.entries(persisted.notes)) {
-      const current = this.notes.get(path);
-      if (current) {
-        this.notes.set(path, mergeHeadingNotes(current, observed));
-      } else if (this.isSaved(path)) {
-        this.notes.set(path, observed);
-      } else {
-        continue;
-      }
-      if (!this.app.vault.getFileByPath(path)) {
-        this.markMissing(path);
-      }
-    }
-    for (const path of this.notes.keys()) {
-      if (!Object.hasOwn(persisted.notes, path) && this.isSaved(path)) {
-        this.notes.delete(path);
-      }
-    }
+    this.pendingSynchronize ??= this.runPendingSynchronize();
+    await this.pendingSynchronize;
   }
 
   /**
@@ -417,6 +410,48 @@ export class HeadingTimesIndex {
   public trackEmpty(path: string, mtime: number): void {
     this.storage.reset?.(path);
     this.set(path, { headings: [], mtime });
+  }
+
+  private applyObserved(path: string, observed: NoteHeadingTimes): void {
+    const current = this.notes.get(path);
+    if (current) {
+      this.notes.set(path, mergeHeadingNotes(current, observed));
+    } else if (this.isSaved(path)) {
+      this.notes.set(path, observed);
+    } else {
+      return;
+    }
+    if (!this.app.vault.getFileByPath(path)) {
+      this.markMissing(path);
+    }
+  }
+
+  private captureSaveRequest(): SaveRequest {
+    const revision = this.revision;
+    if (!this.storage.writeChanges) {
+      return { isPartial: false, notes: new Map(this.notes), revision };
+    }
+    const notes = new Map<string, NoteHeadingTimes>();
+    for (const [path, pathRevision] of this.pathRevisions) {
+      const note = this.notes.get(path);
+      if (note && pathRevision > this.savedRevision) {
+        notes.set(path, note);
+      }
+    }
+    return { isPartial: true, notes, revision };
+  }
+
+  private async commitSave(request: SaveRequest): Promise<void> {
+    const json = JSON.stringify({ notes: Object.fromEntries(request.notes), version: PERSISTED_VERSION } satisfies PersistedHeadingTimes);
+    if (request.isPartial) {
+      await this.storage.writeChanges?.(json);
+    } else {
+      await this.storage.write(json);
+    }
+    this.savedRevision = Math.max(this.savedRevision, request.revision);
+    if (request.revision === this.revision) {
+      this.isDirtyValue = false;
+    }
   }
 
   private getPathsUnder(folderPath: string): string[] {
@@ -434,11 +469,81 @@ export class HeadingTimesIndex {
     return (this.pathRevisions.get(path) ?? 0) <= this.savedRevision;
   }
 
+  /**
+   * Waits for the save in flight, then commits the latest request made meanwhile. A failed save needs no retry of
+   * its own: the saved revision did not move, so the latest request holds every change the failed one did.
+   */
+  private async runPendingSave(): Promise<void> {
+    await settle(this.activeSave);
+    const request = ensureNonNullable(this.pendingSaveRequest);
+    this.pendingSave = null;
+    this.pendingSaveRequest = null;
+    this.activeSave = this.commitSave(request);
+    await this.activeSave;
+  }
+
+  private async runPendingSynchronize(): Promise<void> {
+    await settle(this.activeSynchronize);
+    this.pendingSynchronize = null;
+    this.activeSynchronize = this.synchronizeOnce();
+    await this.activeSynchronize;
+  }
+
   private set(path: string, note: NoteHeadingTimes): void {
     this.revision++;
     this.pathRevisions.set(path, this.revision);
     this.notes.set(path, note);
     this.isDirtyValue = true;
+  }
+
+  /**
+   * Never saves first. This device's own journal write is a vault change that requests a synchronize, so a save here
+   * wrote every edit about 1 s after the previous write instead of on the component's 5 s debounce. A path changed
+   * since the last save is this device's unsaved word instead: the shared state cannot know it yet, so it is neither
+   * adopted, resurrected nor retired from what was read.
+   */
+  private async synchronizeOnce(): Promise<void> {
+    const generation = this.generation;
+    if (this.storage.readChanges) {
+      const json = await this.storage.readChanges();
+      if (json === null || generation !== this.generation) {
+        return;
+      }
+      const changes = parseHeadingTimesChanges(json);
+      if (!changes) {
+        return;
+      }
+      for (const [path, observed] of Object.entries(changes.notes)) {
+        this.applyObserved(path, observed);
+      }
+      for (const path of changes.removed) {
+        if (this.notes.has(path) && this.isSaved(path)) {
+          this.notes.delete(path);
+        }
+      }
+      return;
+    }
+    const revision = this.revision;
+    const json = await this.storage.read();
+    if (json === null || revision !== this.revision || generation !== this.generation) {
+      return;
+    }
+    const persisted = parsePersistedHeadingTimes(json);
+    if (!persisted) {
+      return;
+    }
+    for (const [path, observed] of Object.entries(persisted.notes)) {
+      this.applyObserved(path, observed);
+    }
+    for (const path of this.notes.keys()) {
+      if (!Object.hasOwn(persisted.notes, path) && this.isSaved(path)) {
+        this.notes.delete(path);
+      }
+    }
+  }
+
+  private async whenSaved(): Promise<void> {
+    await settle(this.pendingSave ?? this.activeSave);
   }
 }
 
@@ -508,6 +613,22 @@ export function mergeHeadingNotes(current: NoteHeadingTimes, observed: NoteHeadi
 }
 
 /**
+ * Reads what {@link IndexStorage.readChanges} returned.
+ *
+ * @param json - Its text.
+ * @returns The changed notes and the removed paths, or `null` when the text is not this format.
+ */
+export function parseHeadingTimesChanges(json: string): HeadingTimesChanges | null {
+  const persisted = parsePersistedHeadingTimes(json);
+  if (!persisted) {
+    return null;
+  }
+  const value = JSON.parse(json) as Partial<Record<keyof HeadingTimesChanges, unknown>>;
+  const removed = Array.isArray(value.removed) ? value.removed.filter((path: unknown): path is string => typeof path === 'string') : [];
+  return { ...persisted, removed };
+}
+
+/**
  * Reads the saved file, keeping every note whose entry is well-formed and dropping the rest.
  *
  * @param json - The file's text.
@@ -556,4 +677,17 @@ function isTime(value: unknown): value is null | number {
 
 function mergeTime(left: null | number, right: null | number, merge: (...values: number[]) => number): null | number {
   return left === null ? right : (right === null ? left : merge(left, right));
+}
+
+/**
+ * Waits for an operation whose failure its own caller reports.
+ *
+ * @param promise - The operation, if any.
+ */
+async function settle(promise: null | Promise<void>): Promise<void> {
+  try {
+    await promise;
+  } catch {
+    // Reported to the operation's own caller.
+  }
 }
