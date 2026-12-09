@@ -157,6 +157,7 @@ interface DemoSettingsPatch {
   readonly markdownFileExtensions?: string[];
   readonly shouldAutomaticallyRefreshBacklinkPanels?: boolean;
   readonly shouldOfferTitlesInLinkSuggestions?: boolean;
+  readonly shouldShowHeadingTimes?: boolean;
   readonly shouldShowProgressBarOnLoad?: boolean;
   readonly titleNamePatterns?: string[][];
   readonly titlePropertyNames?: string[];

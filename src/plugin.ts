@@ -187,16 +187,6 @@ export class Plugin extends PluginBase {
           moduleId: 'headings'
         },
         {
-          createComponent: (): HeadingTimesDisplayComponent =>
-            new HeadingTimesDisplayComponent({
-              app: this.app,
-              headingTimesIndex,
-              reconfigurableEditorExtensionComponent: headingTimesEditorExtensionComponent
-            }),
-          getIsEnabled: (settings): boolean => settings.isHeadingsModuleEnabled && settings.shouldShowHeadingTimes,
-          moduleId: 'heading-times-display'
-        },
-        {
           createComponent: (): PropertyValueIndexComponent => new PropertyValueIndexComponent({ app: this.app, pluginSettingsComponent, propertyValueIndex }),
           getIsEnabled: (settings): boolean => settings.isPropertiesModuleEnabled,
           moduleId: 'properties'
@@ -260,6 +250,16 @@ export class Plugin extends PluginBase {
             }),
           getIsEnabled: (settings): boolean => settings.isBlockMetadataModuleEnabled,
           moduleId: 'block-metadata'
+        },
+        {
+          createComponent: (): HeadingTimesDisplayComponent =>
+            new HeadingTimesDisplayComponent({
+              app: this.app,
+              headingTimesIndex,
+              reconfigurableEditorExtensionComponent: headingTimesEditorExtensionComponent
+            }),
+          getIsEnabled: (settings): boolean => settings.isHeadingsModuleEnabled && settings.shouldShowHeadingTimes,
+          moduleId: 'heading-times-display'
         }
       ],
       pluginSettingsComponent

@@ -78,7 +78,7 @@ function createHarness(
     isBacklinksModuleEnabled,
     isBlockMetadataModuleEnabled: isBacklinksModuleEnabled,
     isCodeBlockLinksModuleEnabled: isBacklinksModuleEnabled,
-    isHeadingsModuleEnabled: false,
+    isHeadingsModuleEnabled: isBacklinksModuleEnabled,
     isNamesModuleEnabled,
     isNonMarkdownModuleEnabled: isBacklinksModuleEnabled,
     isPropertiesModuleEnabled: isBacklinksModuleEnabled,
@@ -88,6 +88,7 @@ function createHarness(
     pluginDataFolder: 'Sync/Data',
     shouldAutomaticallyRefreshBacklinkPanels: false,
     shouldOfferTitlesInLinkSuggestions: false,
+    shouldShowHeadingTimes: false,
     shouldShowProgressBarOnLoad: true,
     titleNamePatterns: [],
     titlePropertyNames: ['title']
@@ -117,6 +118,7 @@ function createHarness(
         pluginDataFolder: '',
         shouldAutomaticallyRefreshBacklinkPanels: '',
         shouldOfferTitlesInLinkSuggestions: '',
+        shouldShowHeadingTimes: '',
         shouldShowProgressBarOnLoad: '',
         titleNamePatterns: '',
         titlePropertyNames: ''
@@ -195,6 +197,7 @@ describe('PluginSettingsTab', () => {
       'External links module',
       'HTML module',
       'Headings module',
+      'Show heading times',
       'Link texts module',
       'Names module',
       'Properties module',
@@ -223,6 +226,7 @@ describe('PluginSettingsTab', () => {
       'isExternalLinksModuleEnabled',
       'isHtmlModuleEnabled',
       'isHeadingsModuleEnabled',
+      'shouldShowHeadingTimes',
       'isLinkTextsModuleEnabled',
       'isNamesModuleEnabled',
       'isPropertiesModuleEnabled',
@@ -246,13 +250,13 @@ describe('PluginSettingsTab', () => {
   it('should show the options belonging to a module that is on', () => {
     const harness = createHarness(true, true, true);
 
-    expect(harness.definitions.map((definition) => checkIsVisible(definition))).toStrictEqual([true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true]);
+    expect(harness.definitions.map((definition) => checkIsVisible(definition))).toStrictEqual([true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true]);
   });
 
   it('should hide the options belonging to a module that is off, leaving every module toggle visible', () => {
     const harness = createHarness(false);
 
-    expect(harness.definitions.map((definition) => checkIsVisible(definition))).toStrictEqual([true, true, false, true, false, true, true, true, true, true, true, false, false, true, true, false, false, false, false, true, false, false, true, false, true, true]);
+    expect(harness.definitions.map((definition) => checkIsVisible(definition))).toStrictEqual([true, true, false, true, false, true, true, true, false, true, true, true, false, false, true, true, false, false, false, false, true, false, false, true, false, true, true]);
   });
 
   it('should hide the titles-in-autocomplete toggle until BOTH modules it needs are on', () => {
@@ -261,9 +265,9 @@ describe('PluginSettingsTab', () => {
 
     // It reads a title through the `Titles` module and puts it in the `Names` module's array, so
     // either one being off leaves it inert - and an inert toggle is worse than an absent one.
-    expect(checkIsVisible(titlesOnly.definitions[18])).toBe(false);
-    expect(checkIsVisible(namesOnly.definitions[18])).toBe(false);
-    expect(checkIsVisible(createHarness(true, true, true).definitions[18])).toBe(true);
+    expect(checkIsVisible(titlesOnly.definitions[19])).toBe(false);
+    expect(checkIsVisible(namesOnly.definitions[19])).toBe(false);
+    expect(checkIsVisible(createHarness(true, true, true).definitions[19])).toBe(true);
   });
 
   it('should re-render the tab when the backlinks module toggle changes, so the hidden rows follow it', async () => {
@@ -310,6 +314,15 @@ describe('PluginSettingsTab', () => {
     const refresh = vi.spyOn(harness.tab, 'refresh').mockImplementation(() => undefined);
     await harness.triggerModuleToggleChange('isNonMarkdownModuleEnabled');
     expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it('should re-render the tab when the headings module toggle changes, so the heading times row follows it', async () => {
+    const harness = createHarness(true);
+    const refreshSpy = vi.spyOn(harness.tab, 'refresh').mockImplementation(() => undefined);
+
+    await harness.triggerModuleToggleChange('isHeadingsModuleEnabled');
+
+    expect(refreshSpy).toHaveBeenCalledOnce();
   });
 
   it('should re-render the tab when the names module toggle changes', async () => {

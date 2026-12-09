@@ -27,6 +27,42 @@ import type { HeadingTimesIndex } from './heading-times-index.ts';
 
 import { HEADING_TIMES_LINE_CLASS } from './heading-times-display.ts';
 
+interface TestDecoration {
+  readonly spec: TestWidgetSpec;
+}
+
+interface TestDecorationCursor {
+  readonly value: null | TestDecoration;
+}
+
+interface TestDecorationSet {
+  readonly iter: () => TestDecorationCursor;
+}
+
+interface TestDecorationsValue {
+  readonly decorations: TestDecorationSet;
+}
+
+interface TestEditorFile {
+  readonly path: string;
+}
+
+interface TestEditorInfo {
+  readonly file: null | TestEditorFile;
+}
+
+interface TestEditorInfoField {
+  readonly init: (create: () => unknown) => Extension;
+}
+
+interface TestWidget {
+  readonly ignoreEvent: () => boolean;
+}
+
+interface TestWidgetSpec {
+  readonly widget: TestWidget;
+}
+
 const hoisted = vi.hoisted(() => ({
   rerenderPreviews: vi.fn().mockResolvedValue(undefined)
 }));
@@ -44,8 +80,8 @@ vi.mock('@mnaoumov/obsidian-lib/codemirror/editor-mode-extension', () => ({
 vi.mock('obsidian', async (importOriginal) => {
   const { StateField } = await import('@codemirror/state');
   return {
-    ...await importOriginal<object>(),
-    editorInfoField: StateField.define<{ file: null | { path: string } }>({
+    ...(await importOriginal<object>()),
+    editorInfoField: StateField.define<TestEditorInfo>({
       create: () => ({ file: null }),
       update: (value) => value
     })
@@ -170,7 +206,7 @@ describe('HeadingTimesDisplayComponent', () => {
       strayEl.createEl('details').createEl('summary');
       strayEl.dataset['path'] = 'Missing.md';
 
-      headingTimes = [{ ...headingTimes[0] as HeadingTimes, created: NOW - 2 * HOUR_IN_MILLISECONDS }];
+      headingTimes = [{ ...castTo<HeadingTimes>(headingTimes[0]), created: NOW - 2 * HOUR_IN_MILLISECONDS }];
       vi.advanceTimersByTime(HEADING_TIMES_DISPLAY_REFRESH_INTERVAL_IN_MILLISECONDS);
 
       expect(getSummaries(sectionEl)).toEqual(['created 2 hours ago · modified an hour ago · seen unknown']);
@@ -204,7 +240,7 @@ describe('HeadingTimesDisplayComponent', () => {
 
     it('should let a press on the line fold it rather than move the cursor', () => {
       const view = createEditor('# One\n', 'Note.md');
-      const plugin = view.plugin(castTo<ViewPlugin<{ decorations: { iter: () => { value: { spec: { widget: { ignoreEvent: () => boolean } } } | null } } }>>(getViewPlugin()));
+      const plugin = view.plugin(castTo<ViewPlugin<TestDecorationsValue>>(getViewPlugin()));
       expect(plugin?.decorations.iter().value?.spec.widget.ignoreEvent()).toBe(true);
     });
 
@@ -228,7 +264,7 @@ describe('HeadingTimesDisplayComponent', () => {
     const state = EditorState.create({
       doc,
       extensions: [
-        castTo<{ init: (create: () => unknown) => Extension }>(editorInfoField).init(() => ({ file: path === null ? null : { path } })),
+        castTo<TestEditorInfoField>(editorInfoField).init(() => ({ file: path === null ? null : { path } })),
         getViewPlugin()
       ]
     });

@@ -39,6 +39,26 @@ await require('/demoSetup.ts').editUnderHeading(app, 'Topics/Changelog.md', '1.1
 
 The new entry is **created** just now, and the edited one is **modified** just now, while the others keep what they had. Then scroll the note, wait a couple of seconds, and show the times again: the sections you had on screen are **seen**.
 
+## See them beside each heading
+
+The times can also be shown in the note itself, as a folded line beside each heading, in Reading view and Live Preview. It is off by default:
+
+```code-button
+---
+caption: Show the times beside each heading
+---
+await require('/demoSetup.ts').changeSettings(app, { isHeadingsModuleEnabled: true, shouldShowHeadingTimes: true });
+```
+
+Each heading of [Changelog](<./Topics/Changelog.md>) now carries a line such as `observed: created unknown · modified 2 hours ago · seen a few seconds ago`. Press it to unfold the full dates; hover it for the same in a tooltip. The line is dashed and labelled **observed**, so a time the plugin recorded is never mistaken for a property written in an `advanced-metadata-cache` block ([16 Block metadata](<./16 Block metadata.md>)). It keeps up as you edit, scroll and sync, and nothing of it is written into the note: Source mode shows the note exactly as it is.
+
+```code-button
+---
+caption: Hide the times beside each heading (the default)
+---
+await require('/demoSetup.ts').changeSettings(app, { shouldShowHeadingTimes: false });
+```
+
 ## How a heading is recognized
 
 Obsidian keeps no identity for a heading, so the module works it out by comparing each version of a note with the previous one:
