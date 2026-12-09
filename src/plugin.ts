@@ -106,6 +106,7 @@ export class Plugin extends PluginBase {
     });
     this.addChild(
       new PluginSettingsTabComponent({
+        gitHubRepo: 'mnaoumov/obsidian-advanced-metadata-cache',
         plugin: this,
         pluginSettingsTab
       })
