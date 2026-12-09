@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2.12.0
+
+This release has 1 new feature.
+
+### New
+
+- **headings:** remember unfolded heading times lines across navigation and restart
+
 ## 2.11.0
 
 This release has 2 new features and 1 fix. 3 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
