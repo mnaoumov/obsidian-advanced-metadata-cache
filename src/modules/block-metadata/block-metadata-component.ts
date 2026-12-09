@@ -14,18 +14,16 @@ import {
 import { ensureMetadataCacheReady } from '@mnaoumov/obsidian-lib/metadata-cache';
 import { noop } from '@mnaoumov/typescript-lib/function';
 
+import type { NoteFoldState } from '../../note-fold-state.ts';
 import type { PluginSettingsComponent } from '../../plugin-settings-component.ts';
 import type { CodeBlockLanguages } from '../code-block-links/code-block-languages.ts';
 import type { BlockMetadataIndex } from './block-metadata-index.ts';
 
+import { createOrdinalNoteFoldState } from '../../note-fold-state.ts';
 import {
   isPluginDataPath,
   PLUGIN_ID
 } from '../../persistence/storage-paths.ts';
-import {
-  BlockMetadataFoldState,
-  getFenceOrdinal
-} from './block-metadata-fold-state.ts';
 import { renderBlockMetadataPanel } from './block-metadata-panel.ts';
 import {
   BLOCK_METADATA_LANGUAGE,
@@ -33,6 +31,7 @@ import {
   hasCodeSection
 } from './block-metadata-parser.ts';
 import { BlockMetadataSyntaxHighlightingComponent } from './block-metadata-syntax-highlighting-component.ts';
+import { getFenceOrdinal } from './fence-ordinal.ts';
 
 /**
  * Where the panels' fold state is kept, in the vault's local storage.
@@ -66,7 +65,9 @@ interface BlockMetadataComponentConstructorParams {
  *
  * Each panel comes back the way it was left, folded or not, whenever it is rendered again, also after a restart, as the
  * note's Properties panel does: the state is kept in the vault's local storage per note and fence ordinal, carried on
- * rename, dropped on delete, and kept while the module is off (see {@link BlockMetadataFoldState}).
+ * rename, dropped on delete, and kept while the module is off (see {@link NoteFoldState}). The fence ordinal
+ * (`getFenceOrdinal`) survives editing a fence's YAML or the text around it; adding or removing a metadata fence above
+ * it shifts the ordinals below, as an edit above a folded heading shifts Obsidian's own line-keyed folds.
  *
  * While it is on, a child highlights the fence as YAML in the editor (Source mode, and Live Preview while the cursor is
  * inside it), through the CodeMirror 5 mode registry; unloading the child removes the mode again.
@@ -82,7 +83,7 @@ export class BlockMetadataComponent extends LayoutReadyComponent {
   private readonly blockMetadataIndex: BlockMetadataIndex;
   private readonly builtPromise: Promise<void>;
   private readonly codeBlockLanguages: CodeBlockLanguages;
-  private readonly foldState: BlockMetadataFoldState;
+  private readonly foldState: NoteFoldState<number>;
   private isBuiltValue = false;
   private readonly markdownCodeBlockProcessorRegistrar: MarkdownCodeBlockProcessorRegistrar;
   private readonly pluginSettingsComponent: PluginSettingsComponent;
@@ -95,7 +96,7 @@ export class BlockMetadataComponent extends LayoutReadyComponent {
     this.codeBlockLanguages = params.codeBlockLanguages;
     this.markdownCodeBlockProcessorRegistrar = params.markdownCodeBlockProcessorRegistrar;
     this.pluginSettingsComponent = params.pluginSettingsComponent;
-    this.foldState = new BlockMetadataFoldState({
+    this.foldState = createOrdinalNoteFoldState({
       load: (): unknown => this.app.loadLocalStorage(BLOCK_METADATA_FOLD_STATE_LOCAL_STORAGE_KEY),
       save: (value): void => {
         this.app.saveLocalStorage(BLOCK_METADATA_FOLD_STATE_LOCAL_STORAGE_KEY, value);

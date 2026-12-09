@@ -91,6 +91,7 @@ vi.mock('obsidian', async (importOriginal) => {
 /* eslint-disable import-x/first -- vi.mock must precede imports. */
 import {
   HEADING_TIMES_DISPLAY_REFRESH_INTERVAL_IN_MILLISECONDS,
+  HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY,
   HeadingTimesDisplayComponent
 } from './heading-times-display-component.ts';
 /* eslint-enable import-x/first -- End of the mocked imports. */
@@ -136,6 +137,91 @@ describe('HeadingTimesDisplayComponent', () => {
     containerEl.remove();
     component.unload();
     vi.useRealTimers();
+  });
+
+  describe('fold state', () => {
+    function context(): MarkdownPostProcessorContext {
+      return createContext('Note.md', { lineEnd: 0, lineStart: 0, text: '# One\n\n## Two\n' });
+    }
+
+    function setOpen(sectionEl: HTMLElement, isOpen: boolean): void {
+      const detailsEl = sectionEl.querySelector('details');
+      if (!detailsEl) {
+        throw new Error('No line.');
+      }
+      detailsEl.open = isOpen;
+      detailsEl.dispatchEvent(new Event('toggle'));
+    }
+
+    function isOpenIn(sectionEl: HTMLElement): boolean | null {
+      return sectionEl.querySelector('details')?.open ?? null;
+    }
+
+    it('should bring an unfolded line back unfolded when rendered again, also by a new instance after a restart', () => {
+      component.load();
+      const sectionEl = renderSection('# One', 'One');
+      component.processReadingView(sectionEl, context());
+      expect(isOpenIn(sectionEl)).toBe(false);
+
+      setOpen(sectionEl, true);
+      component.processReadingView(sectionEl, context());
+      expect(isOpenIn(sectionEl)).toBe(true);
+      expect(app.loadLocalStorage(HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY)).toEqual({ 'Note.md': ['One'] });
+
+      component.unload();
+      const restarted = new HeadingTimesDisplayComponent({
+        app: castTo<AppOriginal>(app),
+        headingTimesIndex: strictProxy<HeadingTimesIndex>({ getHeadingTimes: () => headingTimes }),
+        reconfigurableEditorExtensionComponent: strictProxy<ReconfigurableEditorExtensionComponent>({ reconfigure })
+      });
+      restarted.load();
+      const renderedAgainEl = renderSection('# One', 'One');
+      restarted.processReadingView(renderedAgainEl, context());
+      expect(isOpenIn(renderedAgainEl)).toBe(true);
+
+      setOpen(renderedAgainEl, false);
+      expect(app.loadLocalStorage(HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY)).toBeNull();
+      restarted.unload();
+    });
+
+    it('should carry the state on a rename and drop it on a delete', async () => {
+      component.load();
+      const sectionEl = renderSection('# One', 'One');
+      component.processReadingView(sectionEl, context());
+      setOpen(sectionEl, true);
+
+      const file = app.vault.getFileByPath('Note.md');
+      if (!file) {
+        throw new Error('No note.');
+      }
+      await app.vault.rename(file, 'Moved.md');
+      expect(app.loadLocalStorage(HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY)).toEqual({ 'Moved.md': ['One'] });
+
+      await app.vault.delete(file);
+      expect(app.loadLocalStorage(HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY)).toBeNull();
+    });
+
+    it('should prune the state of notes that no longer exist once the layout is ready', () => {
+      app.saveLocalStorage(HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY, { 'Gone.md': ['One'], 'Note.md': ['Two'] });
+      const pruned = new HeadingTimesDisplayComponent({
+        app: castTo<AppOriginal>(app),
+        headingTimesIndex: strictProxy<HeadingTimesIndex>({ getHeadingTimes: () => headingTimes }),
+        reconfigurableEditorExtensionComponent: strictProxy<ReconfigurableEditorExtensionComponent>({ reconfigure })
+      });
+      const unloadedFirst = new HeadingTimesDisplayComponent({
+        app: castTo<AppOriginal>(app),
+        headingTimesIndex: strictProxy<HeadingTimesIndex>({ getHeadingTimes: () => headingTimes }),
+        reconfigurableEditorExtensionComponent: strictProxy<ReconfigurableEditorExtensionComponent>({ reconfigure })
+      });
+      unloadedFirst.load();
+      unloadedFirst.unload();
+      pruned.load();
+      expect(app.loadLocalStorage(HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY)).toEqual({ 'Gone.md': ['One'], 'Note.md': ['Two'] });
+
+      app.workspace.setLayoutReady__();
+      expect(app.loadLocalStorage(HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY)).toEqual({ 'Note.md': ['Two'] });
+      pruned.unload();
+    });
   });
 
   describe('Reading view', () => {

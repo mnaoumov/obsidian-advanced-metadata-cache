@@ -5,7 +5,7 @@
  * place of the code block Obsidian would show. Source mode is untouched: Obsidian runs no code block processor there.
  *
  * The panel is folded by default, so a fence costs one line on a narrow screen, and comes back unfolded when the caller
- * says the user left it so (see `block-metadata-fold-state.ts`); its summary names the properties it
+ * says the user left it so (see `NoteFoldState` in `note-fold-state.ts`); its summary names the properties it
  * holds, or, for the properties the user chose in the settings, shows their values (see
  * {@link getBlockMetadataSummaryText}). Unfolded, each property is a row: a scalar is its text, a list is its members, and a string that is wholly one
  * link (a wikilink, a markdown link, a bare URL or an e-mail address, read the way Obsidian's Properties panel reads

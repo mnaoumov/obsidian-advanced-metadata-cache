@@ -23,7 +23,10 @@ import {
 } from '@codemirror/view';
 import { createLivePreviewOnlyExtension } from '@mnaoumov/obsidian-lib/codemirror/editor-mode-extension';
 import { ComponentEx } from '@mnaoumov/obsidian-lib/components/component-ex';
-import { isMarkdownFile } from '@mnaoumov/obsidian-lib/file-system';
+import {
+  isFolder,
+  isMarkdownFile
+} from '@mnaoumov/obsidian-lib/file-system';
 import { rerenderPreviews } from '@mnaoumov/obsidian-lib/markdown-view';
 import { invokeAsyncSafely } from '@mnaoumov/typescript-lib/async';
 import {
@@ -35,6 +38,7 @@ import {
   moment as moment_
 } from 'obsidian';
 
+import type { NoteFoldState } from '../../note-fold-state.ts';
 import type { HeadingTimes } from '../../plugin-api.ts';
 import type {
   HeadingTimeFormatter,
@@ -42,7 +46,11 @@ import type {
 } from './heading-times-display.ts';
 import type { HeadingTimesIndex } from './heading-times-index.ts';
 
-import { isPluginDataPath } from '../../persistence/storage-paths.ts';
+import { createTextNoteFoldState } from '../../note-fold-state.ts';
+import {
+  isPluginDataPath,
+  PLUGIN_ID
+} from '../../persistence/storage-paths.ts';
 import {
   createHeadingTimesLineEl,
   findHeadingLine,
@@ -72,6 +80,11 @@ export const MOMENT_HEADING_TIME_FORMATTER: HeadingTimeFormatter = {
   formatAbsolute: (time) => moment(time).format('LLL'),
   formatRelative: (time) => moment(time).fromNow()
 };
+
+/**
+ * Where the lines' fold state is kept, in the vault's local storage.
+ */
+export const HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY = `${PLUGIN_ID}:heading-times-unfolded-v1`;
 
 const HEADING_SELECTOR = 'h1, h2, h3, h4, h5, h6';
 
@@ -118,9 +131,17 @@ class HeadingTimesWidget extends WidgetType {
  * attaches them again without rendering, so a list would hold lines that come back. Every line on screen is refreshed
  * on an interval, rewriting only what changed, so a new stamp, a time synced from another device and the relative
  * wording stay current without an event from the index.
+ *
+ * Each line comes back the way it was left, folded or not, whenever it is rendered again, also after a restart, as the
+ * note's Properties panel and the block metadata panels do: the state is kept in the vault's local storage per note
+ * and HEADING TEXT, carried on rename, dropped on delete, and kept while the module is off (see {@link NoteFoldState}).
+ * The text is the key because it is what the times are matched by, and it survives a heading sort and any edit above
+ * the heading, which a line number or a heading ordinal would not. Its limit: headings of the same text in one note
+ * share one state, and renaming a heading folds its line again.
  */
 export class HeadingTimesDisplayComponent extends ComponentEx {
   private readonly app: App;
+  private readonly foldState: NoteFoldState<string>;
   private readonly headingTimesIndex: HeadingTimesIndex;
   private readonly reconfigurableEditorExtensionComponent: ReconfigurableEditorExtensionComponent;
 
@@ -129,6 +150,12 @@ export class HeadingTimesDisplayComponent extends ComponentEx {
     this.app = params.app;
     this.headingTimesIndex = params.headingTimesIndex;
     this.reconfigurableEditorExtensionComponent = params.reconfigurableEditorExtensionComponent;
+    this.foldState = createTextNoteFoldState({
+      load: (): unknown => this.app.loadLocalStorage(HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY),
+      save: (value): void => {
+        this.app.saveLocalStorage(HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY, value);
+      }
+    });
   }
 
   /**
@@ -139,7 +166,14 @@ export class HeadingTimesDisplayComponent extends ComponentEx {
    * @returns The line's root element.
    */
   public createLineEl(doc: Document, target: HeadingTimesLineTarget): HTMLElement {
-    const lineEl = createHeadingTimesLineEl({ doc, ...target });
+    const lineEl = createHeadingTimesLineEl({
+      doc,
+      ...target,
+      isOpen: this.foldState.isOpen(target.path, target.headingText),
+      onOpenChange: (isOpen): void => {
+        this.foldState.setOpen(target.path, target.headingText, isOpen);
+      }
+    });
     this.updateLineEl(lineEl, new Map());
     return lineEl;
   }
@@ -157,6 +191,17 @@ export class HeadingTimesDisplayComponent extends ComponentEx {
 
   public override onload(): void {
     super.onload();
+    this.registerEvent(this.app.vault.on('delete', (abstractFile) => {
+      this.foldState.deletePath(abstractFile.path, isFolder(abstractFile));
+    }));
+    this.registerEvent(this.app.vault.on('rename', (abstractFile, oldPath) => {
+      this.foldState.renamePath(oldPath, abstractFile.path, isFolder(abstractFile));
+    }));
+    this.app.workspace.onLayoutReady(() => {
+      if (this._loaded) {
+        this.foldState.retainExistingPaths((path) => this.app.vault.getFileByPath(path) !== null);
+      }
+    });
     this.reconfigurableEditorExtensionComponent.reconfigure(createHeadingTimesEditorExtension(this));
     this.registerInterval(window.setInterval(() => {
       this.refresh();

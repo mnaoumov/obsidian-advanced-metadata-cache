@@ -125,6 +125,31 @@ describe('createHeadingTimesLineEl and updateHeadingTimesLineEl', () => {
     expect(detailsEl?.open).toBe(true);
   });
 
+  it('should start folded or unfolded as asked, and report each fold and unfold', () => {
+    expect(createHeadingTimesLineEl({ doc: document, headingText: 'Notes', line: 3, path: 'Note.md' }).querySelector('details')?.open)
+      .toBe(false);
+
+    const changes: boolean[] = [];
+    const lineEl = createHeadingTimesLineEl({
+      doc: document,
+      headingText: 'Notes',
+      isOpen: true,
+      line: 3,
+      onOpenChange: (isOpen) => {
+        changes.push(isOpen);
+      },
+      path: 'Note.md'
+    });
+    const detailsEl = lineEl.querySelector('details');
+    expect(detailsEl?.open).toBe(true);
+
+    if (detailsEl) {
+      detailsEl.open = false;
+      detailsEl.dispatchEvent(new Event('toggle'));
+    }
+    expect(changes).toEqual([false]);
+  });
+
   it('should keep a press on the folded line from taking focus, and a click from reaching the heading', () => {
     const lineEl = createHeadingTimesLineEl({ doc: document, headingText: 'Notes', line: 3, path: 'Note.md' });
     const parentEl = createDiv();
