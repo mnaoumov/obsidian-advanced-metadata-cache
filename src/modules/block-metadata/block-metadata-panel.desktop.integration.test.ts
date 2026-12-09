@@ -5,7 +5,8 @@
  *
  * - A metadata fence renders as the folded panel in Reading view and in Live Preview, with a quoted wikilink as a
  *   link, and Source mode keeps the code block.
- * - A panel the user unfolded is still unfolded after opening another note in the same tab and going back.
+ * - A panel the user unfolded is still unfolded after opening another note in the same tab and going back, and after
+ *   its YAML is edited and the module is switched off and on, since the state is in local storage by fence ordinal.
  * - With `blockMetadataSummaryPropertyNames` set, the folded line shows the chosen values in both views, a link by its
  *   text.
  * - A markdown link and a bare URL render as the Properties panel renders them, an external link opens through
@@ -30,7 +31,7 @@ import {
 import { applyPluginSettings } from '../../../scripts/helpers/names-module.ts';
 
 /**
- * Whether the panel was unfolded at each look: first sight and after going back, in Reading view then Live Preview.
+ * Whether the panel was unfolded at each look, in the order the scenario looked.
  */
 interface FoldResult {
   readonly error: null | string;
@@ -65,6 +66,14 @@ interface ProcessorResult {
   readonly hasCodeBlock: boolean;
   readonly hasPanel: boolean;
   readonly isRegistered: boolean;
+}
+
+/**
+ * What the vault's local storage held for the panels once one was unfolded.
+ */
+interface StoredFoldResult {
+  readonly error: null | string;
+  readonly stored: unknown;
 }
 
 /**
@@ -281,6 +290,118 @@ describe('Block metadata panel', () => {
 
     // Folded at first sight, unfolded after back; Live Preview then starts unfolded, since the fence is the same.
     expect(result).toEqual({ error: null, openStates: [false, true, true, true] });
+  }, SCENARIO_TIMEOUT_IN_MS);
+
+  it('keeps a panel unfolded after its YAML is edited and the module is switched off and on, as Properties does', async () => {
+    const switchOn = await applyPluginSettings({ isBlockMetadataModuleEnabled: true });
+    expect(switchOn.error).toBeNull();
+
+    const unfoldResult = await evalInObsidian({
+      async callback({
+        app,
+        lib: { waitUntil },
+        NOTE_CONTENT: noteContent,
+        NOTE_PATH: notePath,
+        PANEL_SELECTOR: panelSelector,
+        POLL_IN_MS: pollMs,
+        RENDER_WAIT_IN_MS: renderWaitMs,
+        SUMMARY_SELECTOR: summarySelector
+      }): Promise<StoredFoldResult> {
+        const folderPath = notePath.slice(0, notePath.lastIndexOf('/'));
+        const existingFolder = app.vault.getAbstractFileByPath(folderPath);
+        if (existingFolder) {
+          await app.fileManager.trashFile(existingFolder);
+        }
+        await app.vault.createFolder(folderPath);
+        const file = await app.vault.create(notePath, noteContent);
+        const leaf = app.workspace.getLeaf('tab');
+        try {
+          await leaf.setViewState({ state: { file: file.path, mode: 'preview', source: false }, type: 'markdown' });
+          await waitUntil({
+            intervalInMilliseconds: pollMs,
+            message: 'the panel to render',
+            predicate: () => leaf.view.containerEl.querySelector(summarySelector) !== null,
+            timeoutInMilliseconds: renderWaitMs
+          });
+          leaf.view.containerEl.querySelector<HTMLElement>(summarySelector)?.click();
+          await waitUntil({
+            intervalInMilliseconds: pollMs,
+            message: 'the panel to unfold and its state to be stored',
+            predicate: () =>
+              leaf.view.containerEl.querySelector<HTMLDetailsElement>(panelSelector)?.open === true
+              && app.loadLocalStorage('advanced-metadata-cache:block-metadata-unfolded-v1') !== null,
+            timeoutInMilliseconds: renderWaitMs
+          });
+          return { error: null, stored: app.loadLocalStorage('advanced-metadata-cache:block-metadata-unfolded-v1') };
+        } catch (error) {
+          return { error: String(error), stored: null };
+        } finally {
+          leaf.detach();
+        }
+      },
+      input: {
+        NOTE_CONTENT,
+        NOTE_PATH,
+        PANEL_SELECTOR,
+        POLL_IN_MS,
+        RENDER_WAIT_IN_MS,
+        SUMMARY_SELECTOR
+      },
+      vaultPath: getTemporaryVault().path
+    });
+    expect(unfoldResult).toEqual({ error: null, stored: { [NOTE_PATH]: [0] } });
+
+    // A new module lifetime reads the state from local storage, as a restart does.
+    const switchOff = await applyPluginSettings({ isBlockMetadataModuleEnabled: false });
+    expect(switchOff.error).toBeNull();
+    const switchOnAgain = await applyPluginSettings({ isBlockMetadataModuleEnabled: true });
+    expect(switchOnAgain.error).toBeNull();
+
+    const openStates = await evalInObsidian({
+      async callback({
+        app,
+        lib: { waitUntil },
+        NOTE_PATH: notePath,
+        PANEL_SELECTOR: panelSelector,
+        POLL_IN_MS: pollMs,
+        RENDER_WAIT_IN_MS: renderWaitMs,
+        SUMMARY_SELECTOR: summarySelector
+      }): Promise<FoldResult> {
+        const file = app.vault.getFileByPath(notePath);
+        if (!file) {
+          return { error: 'the note is missing', openStates: [] };
+        }
+        await app.vault.process(file, (text) => text.replace('status: open\n', 'status: done\npriority: 2\n'));
+        const leaf = app.workspace.getLeaf('tab');
+        const openStatesValue: (boolean | null)[] = [];
+        try {
+          for (const mode of ['preview', 'source']) {
+            await leaf.setViewState({ state: { file: file.path, mode, source: false }, type: 'markdown' });
+            await waitUntil({
+              intervalInMilliseconds: pollMs,
+              message: `the edited panel to render in ${mode} mode`,
+              predicate: () => leaf.view.containerEl.querySelector(summarySelector)?.textContent.includes('priority') === true,
+              timeoutInMilliseconds: renderWaitMs
+            });
+            openStatesValue.push(leaf.view.containerEl.querySelector<HTMLDetailsElement>(panelSelector)?.open ?? null);
+          }
+          return { error: null, openStates: openStatesValue };
+        } catch (error) {
+          return { error: String(error), openStates: openStatesValue };
+        } finally {
+          leaf.detach();
+        }
+      },
+      input: {
+        NOTE_PATH,
+        PANEL_SELECTOR,
+        POLL_IN_MS,
+        RENDER_WAIT_IN_MS,
+        SUMMARY_SELECTOR
+      },
+      vaultPath: getTemporaryVault().path
+    });
+    expect(openStates).toEqual({ error: null, openStates: [true, true] });
   }, SCENARIO_TIMEOUT_IN_MS);
 
   it('shows the values of the chosen properties in the folded line, in Reading view and Live Preview', async () => {

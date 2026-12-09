@@ -489,13 +489,20 @@ whose own click handler calls `openLinkText`, because Reading view and Live Prev
 external one is an `a.external-link` opened with `window.open(href, '_blank')`, as the Properties panel does, with
 propagation stopped so Reading view's own handler does not open it twice. A quoted markdown link to a note in the fence
 reaches `resolvedLinks` through `code-block-links` like a wikilink; the desktop suite pins that. `block-metadata-panel.desktop.integration.test.ts` pins all three views and the off/on cycle.
-**A panel comes back the way it was left.** `BlockMetadataFoldState` (`block-metadata-fold-state.ts`), owned by the
-component, records the unfolded fences keyed by note path and the fence's own text: a line number moves with every
-edit above it, the text does not, so two identical fences in one note share a state (a stated limit) and editing a
-fence forgets it. Only unfolded fences are stored, since folded is the default; rename carries, delete and unload drop,
-and nothing is persisted, because the ask (discussion 6) was back and forward, which memory covers. The panel reads it
-through `isOpen` and reports the `<details>` `toggle` through `onOpenChange`; the desktop panel suite pins unfold, open
-another note, back.
+**A panel comes back the way it was left, on the model of the core Properties panel.** Obsidian keeps a note's folds,
+the Properties fold among them (the fold at line 0), in the vault's local storage, `<appId>-note-fold-<path>`, through
+`app.foldManager` (read in the `obsidian-versions` `app.js`): per note, per device, kept across a restart and any YAML
+edit, since it names a position rather than a content, and not moved on a rename. `BlockMetadataFoldState`
+(`block-metadata-fold-state.ts`), owned by the component, does the same through `app.saveLocalStorage` under
+`advanced-metadata-cache:block-metadata-unfolded-v1`: note path to the ORDINALS of the unfolded fences, the how-many-th
+metadata fence of the note (`getFenceOrdinal` over `getSectionInfo`'s text, skipping a fence shown inside another code
+block). Adding or removing a metadata fence above one shifts the ordinals, as an edit above a folded heading shifts
+Obsidian's line-keyed folds: a stated limit. A fence with no section info (some embeds) is neither restored nor
+recorded. Only unfolded fences are stored; rename carries (core does not), delete drops, switching the module off keeps
+the state, and the next start prunes notes that no longer exist. The first version (discussion 6) kept the state in
+memory keyed by the fence text, so it forgot the fold on a restart and on any YAML edit; that is why it was replaced.
+The panel reads the state through `isOpen` and reports the `<details>` `toggle` through `onOpenChange`; the desktop
+panel suite pins unfold, open another note, back, and a YAML edit plus a module off and on.
 The summary's `mousedown` is cancelled (`keepFocusOnPress`): a `<summary>` is focusable, so a press on it took focus out
 of the Live Preview editor, and on a phone that closes the on-screen keyboard. The `click` still folds and unfolds it.
 `block-metadata-panel-focus.cross-platform.integration.test.ts` pins that the contenteditable keeps focus through an
