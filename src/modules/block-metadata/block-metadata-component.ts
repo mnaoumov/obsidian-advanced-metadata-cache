@@ -18,8 +18,14 @@ import type { PluginSettingsComponent } from '../../plugin-settings-component.ts
 import type { CodeBlockLanguages } from '../code-block-links/code-block-languages.ts';
 import type { BlockMetadataIndex } from './block-metadata-index.ts';
 
-import { isPluginDataPath } from '../../persistence/storage-paths.ts';
-import { BlockMetadataFoldState } from './block-metadata-fold-state.ts';
+import {
+  isPluginDataPath,
+  PLUGIN_ID
+} from '../../persistence/storage-paths.ts';
+import {
+  BlockMetadataFoldState,
+  getFenceOrdinal
+} from './block-metadata-fold-state.ts';
 import { renderBlockMetadataPanel } from './block-metadata-panel.ts';
 import {
   BLOCK_METADATA_LANGUAGE,
@@ -27,6 +33,11 @@ import {
   hasCodeSection
 } from './block-metadata-parser.ts';
 import { BlockMetadataSyntaxHighlightingComponent } from './block-metadata-syntax-highlighting-component.ts';
+
+/**
+ * Where the panels' fold state is kept, in the vault's local storage.
+ */
+const BLOCK_METADATA_FOLD_STATE_LOCAL_STORAGE_KEY = `${PLUGIN_ID}:block-metadata-unfolded-v1`;
 
 interface BlockMetadataComponentConstructorParams {
   readonly app: App;
@@ -53,8 +64,9 @@ interface BlockMetadataComponentConstructorParams {
  * and switching it on again registers it afresh; a processor owned by the plugin would outlive the module, and the
  * next registration of the language would throw.
  *
- * Each panel comes back the way it was left, folded or not, whenever it is rendered again; that state is kept in memory
- * per note and fence, carried on rename and dropped on delete or when the module goes off.
+ * Each panel comes back the way it was left, folded or not, whenever it is rendered again, also after a restart, as the
+ * note's Properties panel does: the state is kept in the vault's local storage per note and fence ordinal, carried on
+ * rename, dropped on delete, and kept while the module is off (see {@link BlockMetadataFoldState}).
  *
  * While it is on, a child highlights the fence as YAML in the editor (Source mode, and Live Preview while the cursor is
  * inside it), through the CodeMirror 5 mode registry; unloading the child removes the mode again.
@@ -70,7 +82,7 @@ export class BlockMetadataComponent extends LayoutReadyComponent {
   private readonly blockMetadataIndex: BlockMetadataIndex;
   private readonly builtPromise: Promise<void>;
   private readonly codeBlockLanguages: CodeBlockLanguages;
-  private readonly foldState = new BlockMetadataFoldState();
+  private readonly foldState: BlockMetadataFoldState;
   private isBuiltValue = false;
   private readonly markdownCodeBlockProcessorRegistrar: MarkdownCodeBlockProcessorRegistrar;
   private readonly pluginSettingsComponent: PluginSettingsComponent;
@@ -83,6 +95,12 @@ export class BlockMetadataComponent extends LayoutReadyComponent {
     this.codeBlockLanguages = params.codeBlockLanguages;
     this.markdownCodeBlockProcessorRegistrar = params.markdownCodeBlockProcessorRegistrar;
     this.pluginSettingsComponent = params.pluginSettingsComponent;
+    this.foldState = new BlockMetadataFoldState({
+      load: (): unknown => this.app.loadLocalStorage(BLOCK_METADATA_FOLD_STATE_LOCAL_STORAGE_KEY),
+      save: (value): void => {
+        this.app.saveLocalStorage(BLOCK_METADATA_FOLD_STATE_LOCAL_STORAGE_KEY, value);
+      }
+    });
     this.builtPromise = new Promise<void>((resolve) => {
       this.resolveBuiltPromise = resolve;
     });
@@ -100,12 +118,17 @@ export class BlockMetadataComponent extends LayoutReadyComponent {
     this.register(this.codeBlockLanguages.register(BLOCK_METADATA_LANGUAGE));
     this.markdownCodeBlockProcessorRegistrar.registerMarkdownCodeBlockProcessor({
       handler: (source, el, context): void => {
+        // With no section info, as in some embeds, the fence's ordinal is unknown, so its state is neither read nor kept.
+        const sectionInfo = context.getSectionInfo(el);
+        const ordinal = sectionInfo ? getFenceOrdinal(sectionInfo.text, sectionInfo.lineStart, BLOCK_METADATA_LANGUAGE) : null;
         renderBlockMetadataPanel({
           app: this.app,
           el,
-          isOpen: this.foldState.isOpen(context.sourcePath, source),
+          isOpen: ordinal !== null && this.foldState.isOpen(context.sourcePath, ordinal),
           onOpenChange: (isOpen): void => {
-            this.foldState.setOpen(context.sourcePath, source, isOpen);
+            if (ordinal !== null) {
+              this.foldState.setOpen(context.sourcePath, ordinal, isOpen);
+            }
           },
           source,
           sourcePath: context.sourcePath,
@@ -120,7 +143,6 @@ export class BlockMetadataComponent extends LayoutReadyComponent {
 
   public override onunload(): void {
     this.blockMetadataIndex.clear();
-    this.foldState.clear();
     // A caller still waiting is answered by the API, which answers `null` while the module is off.
     this.resolveBuiltPromise();
     super.onunload();
@@ -136,6 +158,7 @@ export class BlockMetadataComponent extends LayoutReadyComponent {
   }
 
   protected override async onLayoutReady(): Promise<void> {
+    this.foldState.retainExistingPaths((path) => this.app.vault.getFileByPath(path) !== null);
     // Registered BEFORE the build waits for the cache: a note parsed meanwhile is read again by the build, and reading
     // it twice gives the same answer.
     this.registerEvent(this.app.metadataCache.on('changed', (file, data, cache) => {

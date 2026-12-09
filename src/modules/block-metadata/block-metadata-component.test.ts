@@ -16,6 +16,7 @@ import { noop } from '@mnaoumov/typescript-lib/function';
 import { castTo } from '@mnaoumov/typescript-lib/object-utils';
 import { ensureNonNullable } from '@mnaoumov/typescript-lib/type-guards';
 import { waitForAllAsyncOperations } from '@mnaoumov/typescript-test-toolkit/async-operation-tracking';
+import dedent from 'dedent';
 import { App } from 'obsidian-test-mocks/obsidian';
 import {
   beforeEach,
@@ -100,30 +101,94 @@ describe('BlockMetadataComponent', () => {
     expect(params.lifetimeOwner).toBe(component);
 
     const el = createDiv();
-    await params.handler('status: done\n', el, castTo<MarkdownPostProcessorContext>({ sourcePath: 'Alpha.md' }));
+    await params.handler('status: done\n', el, castTo<MarkdownPostProcessorContext>({ getSectionInfo: () => null, sourcePath: 'Alpha.md' }));
     expect(el.querySelector('.advanced-metadata-cache-block-metadata-summary')?.textContent).toBe('Metadata: status');
 
     // The setting is read at each render, so a change applies to the next one.
     settings.blockMetadataSummaryPropertyNames = ['status'];
-    await params.handler('status: done\npriority: 2\n', el, castTo<MarkdownPostProcessorContext>({ sourcePath: 'Alpha.md' }));
+    await params.handler('status: done\npriority: 2\n', el, castTo<MarkdownPostProcessorContext>({ getSectionInfo: () => null, sourcePath: 'Alpha.md' }));
     expect(el.querySelector('.advanced-metadata-cache-block-metadata-summary')?.textContent).toBe('status done · +1 more');
   });
 
-  it('should render a panel unfolded again after the user unfolded it', async () => {
+  it('should restore a panel the user unfolded, by note and fence ordinal, after a re-render and a restart', async () => {
+    createFile('Alpha.md', 'text');
     await load();
-    const params = ensureNonNullable(vi.mocked(markdownCodeBlockProcessorRegistrar.registerMarkdownCodeBlockProcessor).mock.calls[0])[0];
-    const context = castTo<MarkdownPostProcessorContext>({ sourcePath: 'Alpha.md' });
+    const registerMock = vi.mocked(markdownCodeBlockProcessorRegistrar.registerMarkdownCodeBlockProcessor);
+    const text = dedent`
+      \`\`\`advanced-metadata-cache
+      a: 1
+      \`\`\`
+      \`\`\`advanced-metadata-cache
+      b: 2
+      \`\`\`
+    `;
 
+    async function render(lineStart: number, source: string): Promise<HTMLDetailsElement> {
+      const handler = ensureNonNullable(registerMock.mock.lastCall)[0].handler;
+      const el = createDiv();
+      await handler(
+        source,
+        el,
+        castTo<MarkdownPostProcessorContext>({
+          getSectionInfo: () => ({ lineEnd: lineStart + 2, lineStart, text }),
+          sourcePath: 'Alpha.md'
+        })
+      );
+      return ensureNonNullable(el.querySelector('details'));
+    }
+
+    const second = await render(3, 'b: 2\n');
+    expect(second.open).toBe(false);
+    second.open = true;
+    second.dispatchEvent(new Event('toggle'));
+
+    // The YAML changed; the ordinal did not.
+    const editedPanel = await render(3, 'b: 2\nc: 3\n');
+    expect(editedPanel.open).toBe(true);
+    const firstPanel = await render(0, 'a: 1\n');
+    expect(firstPanel.open).toBe(false);
+
+    component.unload();
+    component = new BlockMetadataComponent({
+      app: castTo<AppOriginal>(app),
+      blockMetadataIndex,
+      codeBlockLanguages,
+      markdownCodeBlockProcessorRegistrar,
+      pluginSettingsComponent: castTo<PluginSettingsComponent>({ settings })
+    });
+    await load();
+    const restartedPanel = await render(3, 'b: 2\n');
+    expect(restartedPanel.open).toBe(true);
+
+    // A note deleted while the module was off (the new component is not loaded yet) is forgotten at the next start.
+    component.unload();
+    component = new BlockMetadataComponent({
+      app: castTo<AppOriginal>(app),
+      blockMetadataIndex,
+      codeBlockLanguages,
+      markdownCodeBlockProcessorRegistrar,
+      pluginSettingsComponent: castTo<PluginSettingsComponent>({ settings })
+    });
+    await app.vault.delete(ensureNonNullable(app.vault.getFileByPath('Alpha.md')));
+    await load();
+    createFile('Alpha.md', 'text');
+    const recreatedPanel = await render(3, 'b: 2\n');
+    expect(recreatedPanel.open).toBe(false);
+  });
+
+  it('should leave a panel folded and record nothing when the fence has no section info', async () => {
+    await load();
+    const handler = ensureNonNullable(vi.mocked(markdownCodeBlockProcessorRegistrar.registerMarkdownCodeBlockProcessor).mock.lastCall)[0].handler;
+    const context = castTo<MarkdownPostProcessorContext>({ getSectionInfo: () => null, sourcePath: 'Alpha.md' });
     const el = createDiv();
-    await params.handler('status: done\n', el, context);
+    await handler('a: 1\n', el, context);
     const detailsEl = ensureNonNullable(el.querySelector('details'));
-    expect(detailsEl.open).toBe(false);
     detailsEl.open = true;
     detailsEl.dispatchEvent(new Event('toggle'));
 
-    const reRenderedEl = createDiv();
-    await params.handler('status: done\n', reRenderedEl, context);
-    expect(reRenderedEl.querySelector('details')?.open).toBe(true);
+    const el2 = createDiv();
+    await handler('a: 1\n', el2, context);
+    expect(el2.querySelector('details')?.open).toBe(false);
   });
 
   it('should build from the notes holding code sections, and tell listeners once it is built', async () => {
