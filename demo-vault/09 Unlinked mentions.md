@@ -6,7 +6,7 @@ The **Unlinked mentions** module keeps an index of which notes mention which not
 
 ## See it
 
-Many notes in this vault name [Central topic](<./Topics/Central topic.md>) in plain text: in button captions, in prose, in code. A mention inside a link, an embed or the frontmatter does not count, so the links to it are left out. A mention inside code does count, because it does in Obsidian too.
+Many notes in this vault name [Central topic](<./Topics/Central topic.md>) in plain text: in button captions, in prose, in code. A mention inside a link, an embed or a property does not count, so the links to it are left out. A mention inside code does count, because it does in Obsidian too.
 
 ```code-button
 ---

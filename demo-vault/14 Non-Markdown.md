@@ -28,7 +28,7 @@ Manual equivalent: clear **Markdown file extensions**. Switching the whole modul
 
 ## What is parsed
 
-The extension list is empty by default. Entries are exact and case-insensitive; `mdx` and `.MDX` select the same extension. No wildcards are accepted. Selected files are parsed by Obsidian's Markdown worker: Markdown links and YAML frontmatter work, but this is not an MDX or Fountain language parser. Fenced code blocks follow the worker's normal rules.
+The extension list is empty by default. Entries are exact and case-insensitive; `mdx` and `.MDX` select the same extension. No wildcards are accepted. Selected files are parsed by Obsidian's Markdown worker: Markdown links and properties work, but this is not an MDX or Fountain language parser. Fenced code blocks follow the worker's normal rules.
 
 Another plugin can register a parser for its own file type, or register an extension as Markdown, through [the plugin API](<../docs/api.md#non-markdown-metadata>). Its registration stays until that plugin unregisters it. `md`, `canvas` and `base` are reserved for their existing owners; non-empty metadata supplied by another plugin also takes priority.
 

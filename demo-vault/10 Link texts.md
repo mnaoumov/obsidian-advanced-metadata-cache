@@ -26,7 +26,7 @@ Edit the links in [Linking note](<./Materials/10 Link texts/Linking note.md>) an
 
 ## What counts
 
-A link counts only when its text was written, in the body, in a frontmatter value or in an embed. `[[Quarterly report]]` writes none, and a text that only repeats the file's own name adds nothing. An embed's size, as in `![[IMG_2231.jpg|boarding pass|300]]`, is not part of its text.
+A link counts only when its text was written, in the body, in a property value or in an embed. `[[Quarterly report]]` writes none, and a text that only repeats the file's own name adds nothing. An embed's size, as in `![[IMG_2231.jpg|boarding pass|300]]`, is not part of its text.
 
 ## What it costs
 

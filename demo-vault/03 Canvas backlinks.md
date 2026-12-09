@@ -36,6 +36,6 @@ new Notice(`getCache('Topics/Canvas map.canvas') exposes ${links.length.toString
 
 ## Frontmatter markdown links
 
-A markdown link in a frontmatter property, such as `source: "[Central topic](Topics/Central topic.md)"`, is not a link to Obsidian. With the [`Frontmatter Markdown Links`](https://community.obsidian.md/plugins/frontmatter-markdown-links) plugin installed it becomes one, and the backlink index counts it like any other backlink.
+A markdown link in a property, such as `source: "[Central topic](Topics/Central topic.md)"`, is not a link to Obsidian. With the [`Frontmatter Markdown Links`](https://community.obsidian.md/plugins/frontmatter-markdown-links) plugin installed it becomes one, and the backlink index counts it like any other backlink.
 
 See [04 Settings](<./04 Settings.md>) for the options that control refresh behavior.

@@ -4,7 +4,7 @@ Every time you type `[[`, Obsidian builds the list of things you could link to b
 
 The **Names** module keeps that list as an index instead, and answers `app.metadataCache.getLinkSuggestions()` from it.
 
-**Measured on a generated vault** (Obsidian 1.14.2, notes with no frontmatter at all, so a floor rather than a typical cost):
+**Measured on a generated vault** (Obsidian 1.14.2, notes with no properties at all, so a floor rather than a typical cost):
 
 | notes  | built-in, per `[[` open | from the index |
 |--------|-------------------------|----------------|

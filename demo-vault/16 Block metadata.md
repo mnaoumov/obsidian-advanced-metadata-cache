@@ -1,6 +1,6 @@
 # Block metadata
 
-Frontmatter describes a whole note. Sometimes one heading or one paragraph needs properties of its own: a task's status, its owner, a due date. The **Block metadata** module reads a code block of the language `advanced-metadata-cache` placed right under that heading or block. Its YAML is written like frontmatter:
+Properties describe a whole note. Sometimes one heading or one paragraph needs properties of its own: a task's status, its owner, a due date. The **Block metadata** module reads a code block of the language `advanced-metadata-cache` placed right under that heading or block. Its YAML is written like a note's properties:
 
 ````md
 ## Cut the release
@@ -11,7 +11,7 @@ due: 2026-12-01
 ```
 ````
 
-The block describes the heading or block right above it. Two such blocks in a row describe the same one. A block right under the frontmatter describes nothing, because the frontmatter is the note's own place. When you sort, move, merge or split headings, the block travels with its heading, because it sits among the heading's own lines.
+The block describes the heading or block right above it. Two such blocks in a row describe the same one. A block right under the properties describes nothing, because the properties are the note's own place. When you sort, move, merge or split headings, the block travels with its heading, because it sits among the heading's own lines.
 
 ## See it
 
@@ -28,7 +28,7 @@ The button switches the module on if it is off. Change `open` to `done` in one o
 
 ## What it is for
 
-Other plugins read the blocks through the API: one note's blocks, every block naming a property and value across the vault, and a notice whenever they change. A value is matched the way a frontmatter value is: `status: open` matches `open`, and `channel: [forum, discord]` matches `forum`. A block whose YAML does not parse is still listed, with the parser's message. A link to a note written as a value, quoted as in frontmatter (`related: "[[Release plan]]"` or `related: "[Release plan](Release%20plan.md)"`), is a real link: it shows in backlinks and the graph, and a rename updates it, as long as the **Code block links** module is on, which it is by default. A link to a web page (`docs: "[Docs](https://example.com)"` or a bare `https://example.com`) is not counted anywhere, just as Obsidian counts no web link in a note.
+Other plugins read the blocks through the API: one note's blocks, every block naming a property and value across the vault, and a notice whenever they change. A value is matched the way a property value is: `status: open` matches `open`, and `channel: [forum, discord]` matches `forum`. A block whose YAML does not parse is still listed, with the parser's message. A link to a note written as a value, quoted as in a property (`related: "[[Release plan]]"` or `related: "[Release plan](Release%20plan.md)"`), is a real link: it shows in backlinks and the graph, and a rename updates it, as long as the **Code block links** module is on, which it is by default. A link to a web page (`docs: "[Docs](https://example.com)"` or a bare `https://example.com`) is not counted anywhere, just as Obsidian counts no web link in a note.
 
 While the module is on, Reading view and Live Preview show the block as a compact panel, folded to one line that names its properties. Click that line to unfold the properties. A panel you unfold stays unfolded, as the note's own Properties panel does: when you come back to the note by back and forward or by opening it again, after you edit its properties, and after Obsidian restarts, until you fold it. Like Properties, this is remembered on this device only. The plugin remembers each block by its place among the note's metadata blocks (the first, the second and so on), so adding or removing a metadata block above it moves the remembered state to its neighbor. A value that is wholly one link (a wikilink, a markdown link, a bare URL or an e-mail address) shows and opens as it would in the note's own Properties panel: a link to a note opens the note, a web link opens in the browser. Source mode shows the YAML, highlighted as YAML, and that is where you edit it. With the module off, the block is an ordinary code block again.
 

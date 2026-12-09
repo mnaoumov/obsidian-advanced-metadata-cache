@@ -1,6 +1,6 @@
 # Titles
 
-Plenty of notes carry their real name in a frontmatter property rather than in their filename. [Meeting note](<./Topics/Meeting note.md>) is one of them:
+Plenty of notes carry their real name in a property rather than in their filename. [Meeting note](<./Topics/Meeting note.md>) is one of them:
 
 ```yaml
 ---
@@ -47,7 +47,7 @@ That last one is the other half of the module, and the half other plugins use: g
 
 **By default it does not change the `[[` autocomplete.** Type `[[Q3` and nothing is offered, even with the module on. That is deliberate rather than an oversight: this plugin answers the built-in list *faster*, never *differently*, and a title is a name for looking a note **up** - which is what the buttons above do - rather than a new thing to offer while you type.
 
-For a vault whose filenames are ids and whose real names live in frontmatter, though, that is precisely the wrong answer - being unable to link by the title *is* the whole problem. So it is a setting, **Offer titles in the `[[` autocomplete**, off by default and visible once both modules are on. See both sides of it:
+For a vault whose filenames are ids and whose real names live in properties, though, that is precisely the wrong answer - being unable to link by the title *is* the whole problem. So it is a setting, **Offer titles in the `[[` autocomplete**, off by default and visible once both modules are on. See both sides of it:
 
 ```code-button
 ---
@@ -181,15 +181,15 @@ Manual equivalent: the key is **Note alias properties key** in **Settings -> Com
 
 The same dotted paths work in **Title properties** and **Name patterns** too.
 
-## If you also use Front Matter Title
+## If you also use `Front Matter Title`
 
-[Front Matter Title](https://github.com/snezhig/obsidian-front-matter-title) does the opposite thing: it takes a note and *shows* you its title, in the file explorer, the tabs and the graph. This module takes a title and *finds* you the note.
+[`Front Matter Title`](https://github.com/snezhig/obsidian-front-matter-title) does the opposite thing: it takes a note and *shows* you its title, in the file explorer, the tabs and the graph. This module takes a title and *finds* you the note.
 
 The two are independent on purpose. If you run both, name the property in each. One plugin's setting silently deciding what another one answers is harder to understand than typing `title` twice - and you would have no way to tell, from this plugin's settings, why its answers had changed.
 
 ## When a note's title is not found
 
-If the frontmatter of a note does not parse, Obsidian ignores every property in it. The note then has no title and no aliases, and nothing finds it under them, not even the core Quick switcher. The Properties view and the text still show the values, so this is easy to miss. A common cause is a key written twice, such as two `mtime:` lines.
+If the YAML frontmatter at the top of the note does not parse, Obsidian ignores every property in it. The note then has no title and no aliases, and nothing finds it under them, not even the core Quick switcher. The Properties view and the text still show the values, so this is easy to miss. A common cause is a key written twice, such as two `mtime:` lines.
 
 While this module is on, it reports each such note in the developer console (`Ctrl+Shift+I`). The report names the note and gives the YAML error. Fix the error, and the note's titles are found again.
 

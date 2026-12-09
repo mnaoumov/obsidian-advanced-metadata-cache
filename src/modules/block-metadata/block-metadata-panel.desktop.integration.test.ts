@@ -496,7 +496,7 @@ describe('Block metadata panel', () => {
         const leaf = app.workspace.getLeaf('tab');
         const originalOpen = window.open.bind(window);
         const openedUrls: string[] = [];
-        // eslint-disable-next-line typescript-dev-toolkit/no-top-level-global -- Stubs the standard `window.open` the panel calls, and puts it back below.
+
         window.open = (url?: string | URL): null => {
           openedUrls.push(String(url));
           return null;
@@ -533,7 +533,6 @@ describe('Block metadata panel', () => {
         } catch (error) {
           return { error: String(error), links: [], openedUrls, resolvedTargets: [] };
         } finally {
-          // eslint-disable-next-line typescript-dev-toolkit/no-top-level-global -- Stubs the standard `window.open` the panel calls, putting the original back.
           window.open = originalOpen;
           leaf.detach();
         }

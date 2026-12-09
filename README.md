@@ -12,7 +12,7 @@ Answers Obsidian's backlink and link-suggestion lookups from an index kept curre
 
 - A faster Backlinks pane, and faster backlinks for every plugin that asks, with the same answer Obsidian gives.
 - A faster `[[` autocomplete, which stops walking the whole vault each time it opens.
-- Notes found by a frontmatter `title` too, in the Quick switcher and, if you ask, in the `[[` autocomplete.
+- Notes found by a `title` property too, in the Quick switcher and, if you ask, in the `[[` autocomplete.
 - Ready-made indexes other plugins can ask: properties and dates, tags, link texts, external links, heading times and block metadata.
 - Every index is a module you switch on or off, so a vault pays only for what it uses.
 
@@ -50,7 +50,7 @@ More: [Name index](https://mnaoumov.dev/obsidian-advanced-metadata-cache/guides/
 
 ### Titles
 
-A frontmatter property such as `title` can name a note too, so the Quick switcher finds it by that name and, if you ask, the `[[` autocomplete offers it. Name patterns build a person's other names from parts such as `lastName` and `firstName`, so none has to be stored as an alias.
+A property such as `title` can name a note too, so the Quick switcher finds it by that name and, if you ask, the `[[` autocomplete offers it. Name patterns build a person's other names from parts such as `lastName` and `firstName`, so none has to be stored as an alias.
 
 More: [Titles](https://mnaoumov.dev/obsidian-advanced-metadata-cache/guides/titles/)
 
@@ -95,9 +95,9 @@ More: [Settings](https://mnaoumov.dev/obsidian-advanced-metadata-cache/guides/se
 | [`Datacore`](https://community.obsidian.md/plugins/datacore) | Reactive indexed query engine; JavaScript and JSX views | Different integration: accelerates core calls and their consumers; no query language |
 | [`Dataview`](https://community.obsidian.md/plugins/dataview) | Page/inline-field indexes; query language and JavaScript tables/lists/tasks | Different integration: core calls and startup-loaded property lookups; no query language |
 | [`External Link Autocomplete`](https://community.obsidian.md/plugins/external-link-autocomplete) | Own index of external links; suggests used links while typing; link browser and vault-wide link edit; data for scripts | Different integration: external-link index as a plugin API for other plugins; no suggester or views |
-| [`Front Matter Title`](https://community.obsidian.md/plugins/obsidian-front-matter-title-plugin) | Frontmatter titles in explorer, tabs and graph | Complementary title lookup: finds notes by title; offers titles in autocomplete; no display changes |
+| [`Front Matter Title`](https://community.obsidian.md/plugins/obsidian-front-matter-title-plugin) | Titles from properties in explorer, tabs and graph | Complementary title lookup: finds notes by title; offers titles in autocomplete; no display changes |
 | [`Indexed Search`](https://community.obsidian.md/plugins/indexed-search) (my plugin) | Trigram index behind core Search; same results, faster on large vaults | Same approach for different core lookups: metadata calls, not full-text search |
-| [`Vault Map`](https://community.obsidian.md/plugins/vault-map) | JSON Lines export of frontmatter, links, embeds and backlinks | Alternative index access: in-memory core calls and plugin API; no export file |
+| [`Vault Map`](https://community.obsidian.md/plugins/vault-map) | JSON Lines export of properties, links, embeds and backlinks | Alternative index access: in-memory core calls and plugin API; no export file |
 
 Last searched for similar plugins on 2026-11-22.
 
