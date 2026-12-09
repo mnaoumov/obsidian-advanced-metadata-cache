@@ -178,6 +178,24 @@ describe('PluginIndexStorage', () => {
     expect(await createStorage({ device: 'one', files, kind: 'headings' }).read()).toBe(result);
   });
 
+  it('should hand another device only the changed heading notes, and nothing once it has them', async () => {
+    const files = new Map<string, string>();
+    const first = createStorage({ device: 'one', files, kind: 'headings' });
+    const second = createStorage({ device: 'two', files, kind: 'headings' });
+    await first.read();
+    await second.read();
+    expect(await second.readChanges()).toBeNull();
+    await first.writeChanges(headingDocument(10, 20, null));
+    expect(JSON.parse(await second.readChanges() ?? 'null')).toMatchObject({ notes: { 'A.md': { headings: [{ created: 10 }] } }, removed: [] });
+    expect(await second.readChanges()).toBeNull();
+  });
+
+  it('should refuse changes alone for an index kind that keeps whole records', async () => {
+    const storage = createStorage({ device: 'one', files: new Map(), kind: 'mentions' });
+    await expect(storage.readChanges()).rejects.toThrow('cannot read its changes alone');
+    await expect(storage.writeChanges('{}')).rejects.toThrow('cannot commit a partial index');
+  });
+
   it('should discard old incarnations after deletion and recreation, including a stale device write', async () => {
     const files = new Map<string, string>();
     const first = createStorage({ device: 'one', files, kind: 'headings' });
