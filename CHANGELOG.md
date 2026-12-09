@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## 2.10.0
+
+This release has 3 new features and 2 documentation changes. 4 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
+
+### New
+
+- Show the recorded heading times next to each heading, without writing them into the note (#7)
+- **block-metadata:** remember whether each panel was unfolded across navigation
+- **block-metadata:** show chosen property values in the folded line of the panel
+
+### Documentation
+
+- **agents:** name Vault Caretaker, the renamed Vault Problems
+- **readme:** move to the four-audience shape with the backlinks film as hero
+
 ## 2.9.0
 
 This release has 2 new features, 1 fix and 2 documentation changes. 6 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
