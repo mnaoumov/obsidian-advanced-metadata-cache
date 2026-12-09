@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 2.11.0
+
+This release has 2 new features and 1 fix. 3 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
+
+### New
+
+- **settings:** link the update notice straight to the repository changelog
+- **block-metadata:** keep panel folds the way the Properties panel does
+
+### Fixed
+
+- **headings:** stop heading-times saves from queueing whole-index copies until the renderer dies
+
 ## 2.10.0
 
 This release has 3 new features and 2 documentation changes. 4 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
