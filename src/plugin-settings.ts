@@ -149,6 +149,12 @@ export class PluginSettings {
    * what makes a title a name at all.
    */
   public shouldOfferTitlesInLinkSuggestions = false;
+  /**
+   * Whether each heading shows the `headings` module's recorded times in Reading view and Live Preview, as a folded,
+   * read-only line. Read only while {@link PluginSettings.isHeadingsModuleEnabled} is on, which records them.
+   */
+  public shouldShowHeadingTimes = false;
+
   public shouldShowProgressBarOnLoad = true;
 
   /**
