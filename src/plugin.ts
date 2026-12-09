@@ -3,8 +3,11 @@ import type { PluginApiDeclaration } from '@mnaoumov/obsidian-lib/plugin/plugin-
 import { OpenBugReportCommandHandler } from '@mnaoumov/obsidian-lib/command-handlers/open-bug-report-command-handler';
 import { OpenDemoVaultCommandHandler } from '@mnaoumov/obsidian-lib/command-handlers/open-demo-vault-command-handler';
 import { PluginSettingsTabComponent } from '@mnaoumov/obsidian-lib/components/plugin-settings-tab-component';
+import { ReconfigurableEditorExtensionComponent } from '@mnaoumov/obsidian-lib/components/reconfigurable-editor-extension-component';
 import { PluginDataHandler } from '@mnaoumov/obsidian-lib/data-handler';
+import { PluginEditorExtensionRegistrar } from '@mnaoumov/obsidian-lib/editor-extension-registrar';
 import { PluginMarkdownCodeBlockProcessorRegistrar } from '@mnaoumov/obsidian-lib/markdown-code-block-processor-registrar';
+import { PluginMarkdownPostProcessorRegistrar } from '@mnaoumov/obsidian-lib/markdown-post-processor-registrar';
 import { PluginBase } from '@mnaoumov/obsidian-lib/plugin/plugin';
 import { PluginEventSourceImpl } from '@mnaoumov/obsidian-lib/plugin/plugin-event-source';
 import { invokeAsyncSafely } from '@mnaoumov/typescript-lib/async';
@@ -19,6 +22,7 @@ import { CodeBlockLanguages } from './modules/code-block-links/code-block-langua
 import { CodeBlockLinksComponent } from './modules/code-block-links/code-block-links-component.ts';
 import { ExternalLinkIndexComponent } from './modules/external-links/external-link-index-component.ts';
 import { HeadingTimesComponent } from './modules/headings/heading-times-component.ts';
+import { HeadingTimesDisplayComponent } from './modules/headings/heading-times-display-component.ts';
 import { HeadingTimesIndex } from './modules/headings/heading-times-index.ts';
 import { HtmlIndexComponent } from './modules/html/html-index-component.ts';
 import { LinkTextIndexComponent } from './modules/link-texts/link-text-index-component.ts';
@@ -137,6 +141,14 @@ export class Plugin extends PluginBase {
     const metadataParsers = new MetadataParsers();
     // Each module that renders a language names itself as the lifetime owner, so its processor goes with it.
     const markdownCodeBlockProcessorRegistrar = new PluginMarkdownCodeBlockProcessorRegistrar(this);
+    /*
+     * Owned here, not by the `heading-times-display` module: an editor extension and a post processor are registered for
+     * the plugin's whole life and cannot be taken back. The module fills the extension on load and empties it on unload,
+     * and the post processor asks for the loaded module on each call.
+     */
+    const headingTimesEditorExtensionComponent = this.addChild(
+      new ReconfigurableEditorExtensionComponent({ app: this.app, editorExtensionRegistrar: new PluginEditorExtensionRegistrar(this) })
+    );
     const modulesComponent = new ModulesComponent({
       moduleDefinitions: [
         {
@@ -238,6 +250,16 @@ export class Plugin extends PluginBase {
             }),
           getIsEnabled: (settings): boolean => settings.isBlockMetadataModuleEnabled,
           moduleId: 'block-metadata'
+        },
+        {
+          createComponent: (): HeadingTimesDisplayComponent =>
+            new HeadingTimesDisplayComponent({
+              app: this.app,
+              headingTimesIndex,
+              reconfigurableEditorExtensionComponent: headingTimesEditorExtensionComponent
+            }),
+          getIsEnabled: (settings): boolean => settings.isHeadingsModuleEnabled && settings.shouldShowHeadingTimes,
+          moduleId: 'heading-times-display'
         }
       ],
       pluginSettingsComponent
@@ -296,6 +318,14 @@ export class Plugin extends PluginBase {
     });
 
     this.addChild(modulesComponent);
+    new PluginMarkdownPostProcessorRegistrar(this).registerMarkdownPostProcessor({
+      postProcessor: (el, context): void => {
+        const moduleComponent = modulesComponent.getModuleComponent('heading-times-display');
+        if (moduleComponent instanceof HeadingTimesDisplayComponent) {
+          moduleComponent.processReadingView(el, context);
+        }
+      }
+    });
 
     await this.commandHandlerComponent.registerCommandHandlers(() => [
       new OpenBugReportCommandHandler({

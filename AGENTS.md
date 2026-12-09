@@ -182,6 +182,8 @@ each one a vault event (issue #1). For the same reason the `backlinks` module ne
 batch of plugin data paths alone. The integration
 suite does not drive `seen`, because the window cannot be given focus reliably over the transport.
 
+**Showing the times is a module of its own, `heading-times-display`**, on while both `isHeadingsModuleEnabled` and `shouldShowHeadingTimes` are (off by default, issue #7). `HeadingTimesDisplayComponent` only READS `HeadingTimesIndex`; it writes nothing into the note. Its Reading view post processor and its Live Preview editor extension are registered by the plugin, because neither registration can be taken back: the post processor asks `ModulesComponent` for the loaded component on each call, and the module fills the plugin-owned `ReconfigurableEditorExtensionComponent` on load and empties it on unload. Lines are found in the DOM on a 2 s interval, never kept in a list, because Reading view re-attaches scrolled-out sections without rendering them; each refresh rewrites only a line whose text changed, which keeps the user's fold. A rendered heading is matched to its times by text, nearest line first (`findHeadingTimes`), since Reading view keeps an unchanged section's stale line numbers. The line is labelled `observed` and dashed so it never reads as a block-metadata property.
+
 ## The `properties` module: registered names only, durable, answered from disk first
 
 `PropertyValueIndex` indexes only the frontmatter properties a consumer names through the API's

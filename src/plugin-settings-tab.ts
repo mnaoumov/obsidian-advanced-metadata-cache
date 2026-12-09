@@ -133,13 +133,28 @@ export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
         name: 'Headings module',
         render: (setting) => {
           setting.addToggle((toggle) => {
-            // No `onChanged` refresh: no other row depends on this module.
             this.bind({
+              onChanged: () => {
+                this.refresh();
+              },
               propertyName: 'isHeadingsModuleEnabled',
               valueComponent: toggle
             });
           });
         }
+      }),
+      this.settingEx({
+        desc: 'Whether each heading shows when it was created, last modified and last seen, as a folded line next to it in Reading view and Live Preview: `created unknown · modified 2 hours ago · seen a few seconds ago`. Unfold it for the full dates. A time recorded before the note was tracked is unknown. Nothing is written into the note. Off by default.',
+        name: 'Show heading times',
+        render: (setting) => {
+          setting.addToggle((toggle) => {
+            this.bind({
+              propertyName: 'shouldShowHeadingTimes',
+              valueComponent: toggle
+            });
+          });
+        },
+        visible: () => this.pluginSettingsComponent.settings.isHeadingsModuleEnabled
       }),
       this.settingEx({
         desc: 'Whether to index the display texts that links use for a file instead of its name, such as `alpha` in `[alpha](bravo.md)` or `[[bravo|alpha]]`, or `boarding pass` in `![[IMG_2231.jpg|boarding pass]]`, so other plugins can find a note or an attachment by them. It reads the links Obsidian has already parsed, never a note. When off, nothing is indexed.',

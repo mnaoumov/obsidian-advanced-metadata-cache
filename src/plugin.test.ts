@@ -2,6 +2,7 @@
 import type { PluginApiDeclaration } from '@mnaoumov/obsidian-lib/plugin/plugin-api';
 import type {
   App as AppOriginal,
+  MarkdownPostProcessorContext,
   PluginManifest
 } from 'obsidian';
 
@@ -140,6 +141,8 @@ vi.mock('./modules/headings/heading-times-component.ts', () => ({
 }));
 
 // eslint-disable-next-line import-x/first -- vi.mock must precede imports.
+import { HeadingTimesDisplayComponent } from './modules/headings/heading-times-display-component.ts';
+// eslint-disable-next-line import-x/first -- vi.mock must precede imports.
 import { isPluginDataPath } from './persistence/storage-paths.ts';
 // eslint-disable-next-line import-x/first -- vi.mock must precede imports.
 import { Plugin } from './plugin.ts';
@@ -269,7 +272,7 @@ describe('Plugin', () => {
 
   it('should declare every module', async () => {
     await createLoadedPlugin(createApp());
-    expect(getModuleDefinitions().map((moduleDefinition) => moduleDefinition.moduleId)).toStrictEqual(['backlinks', 'names', 'titles', 'headings', 'properties', 'unlinked-mentions', 'link-texts', 'code-block-links', 'tags', 'external-links', 'html', 'non-markdown', 'block-metadata']);
+    expect(getModuleDefinitions().map((moduleDefinition) => moduleDefinition.moduleId)).toStrictEqual(['backlinks', 'names', 'titles', 'headings', 'properties', 'unlinked-mentions', 'link-texts', 'code-block-links', 'tags', 'external-links', 'html', 'non-markdown', 'block-metadata', 'heading-times-display']);
   });
 
   it('should gate the block metadata module on its own setting, and leave it off by default', async () => {
@@ -279,6 +282,35 @@ describe('Plugin', () => {
     expect(definition?.getIsEnabled(settings)).toBe(false);
     settings.isBlockMetadataModuleEnabled = true;
     expect(definition?.getIsEnabled(settings)).toBe(true);
+  });
+
+  it('should show heading times only while both the headings module and its setting are on, and leave it off by default', async () => {
+    await createLoadedPlugin(createApp());
+    const definition = getModuleDefinitions().find((candidate) => candidate.moduleId === 'heading-times-display');
+    const settings = new PluginSettings();
+    expect(definition?.getIsEnabled(settings)).toBe(false);
+    settings.shouldShowHeadingTimes = true;
+    expect(definition?.getIsEnabled(settings)).toBe(false);
+    settings.isHeadingsModuleEnabled = true;
+    expect(definition?.getIsEnabled(settings)).toBe(true);
+    expect(definition?.createComponent().constructor.name).toBe('HeadingTimesDisplayComponent');
+  });
+
+  it('should hand a Reading view section to the heading times module only while it is loaded', async () => {
+    const plugin = new Plugin(createApp(), createManifest());
+    const registerMarkdownPostProcessor = vi.spyOn(plugin, 'registerMarkdownPostProcessor');
+    await plugin.onload();
+    const postProcessor = registerMarkdownPostProcessor.mock.calls.at(-1)?.[0];
+    const el = createDiv();
+    const context = strictProxy<MarkdownPostProcessorContext>({});
+
+    await postProcessor?.(el, context);
+
+    const moduleComponent = castTo<HeadingTimesDisplayComponent>(Object.create(HeadingTimesDisplayComponent.prototype));
+    const processReadingView = vi.spyOn(moduleComponent, 'processReadingView').mockReturnValue(undefined);
+    hoisted.loadedModules.set('heading-times-display', moduleComponent);
+    await postProcessor?.(el, context);
+    expect(processReadingView).toHaveBeenCalledExactlyOnceWith(el, context);
   });
 
   it('gates HTML indexing on its own opt-in setting and creates its component', async () => {

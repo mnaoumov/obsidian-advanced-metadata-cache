@@ -52,3 +52,71 @@
     padding: var(--size-2-1) 0;
   }
 }
+
+// The recorded times beside a heading. Styled like the block metadata panel, but dashed and set apart by its
+// `observed` label, so a time the plugin recorded is never read as a property someone wrote.
+.advanced-metadata-cache-heading-times {
+  display: inline-block;
+  font-size: var(--font-ui-smaller);
+  font-style: normal;
+  font-weight: var(--font-normal);
+  letter-spacing: normal;
+  line-height: var(--line-height-normal);
+  margin-inline-start: var(--size-4-2);
+  max-width: 100%;
+  text-transform: none;
+  vertical-align: middle;
+
+  &.advanced-metadata-cache-heading-times-empty {
+    display: none;
+  }
+
+  details {
+    border: var(--border-width) dashed var(--background-modifier-border);
+    border-radius: var(--radius-s);
+    color: var(--text-faint);
+    padding: 0 var(--size-4-1);
+  }
+
+  .advanced-metadata-cache-heading-times-summary {
+    cursor: pointer;
+    list-style: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    &::before {
+      content: 'observed: ';
+      font-style: italic;
+    }
+  }
+
+  .advanced-metadata-cache-heading-times-time {
+    display: flex;
+    gap: var(--size-4-2);
+    padding: var(--size-2-1) 0;
+  }
+
+  .advanced-metadata-cache-heading-times-key {
+    flex: 0 0 5em;
+  }
+
+  .advanced-metadata-cache-heading-times-value {
+    color: var(--text-muted);
+    flex: 1 1 auto;
+  }
+
+  .advanced-metadata-cache-heading-times-unknown {
+    font-style: italic;
+  }
+}
+
+@media print {
+  .advanced-metadata-cache-heading-times {
+    display: none;
+  }
+}
