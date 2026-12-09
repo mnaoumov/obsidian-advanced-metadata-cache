@@ -26,6 +26,16 @@ export interface CreateHeadingTimesLineElParams extends HeadingTimesLineTarget {
    * The document of the window the line is shown in.
    */
   readonly doc: Document;
+
+  /**
+   * Whether the line starts unfolded, because the user left it so.
+   */
+  readonly isOpen?: boolean;
+
+  /**
+   * Called when the user folds or unfolds the line.
+   */
+  readonly onOpenChange?: (isOpen: boolean) => void;
 }
 
 /**
@@ -131,7 +141,8 @@ const UNKNOWN_TIME_TITLES: Readonly<Record<HeadingTimeName, string>> = {
 /**
  * Creates an empty line element, to be filled by {@link updateHeadingTimesLineEl}. It is a `<span>`, so it can sit
  * inside a heading in Reading view and inside a heading line of the editor. It records which heading it belongs to, so
- * a refresh needs nothing but the element.
+ * a refresh needs nothing but the element. It starts unfolded when {@link CreateHeadingTimesLineElParams.isOpen} says
+ * so, and reports each fold and unfold, so a line rendered again comes back the way the user left it.
  *
  * @param params - The window's document and the heading.
  * @returns The line's root element.
@@ -144,6 +155,11 @@ export function createHeadingTimesLineEl(params: CreateHeadingTimesLineElParams)
   lineEl.dataset['line'] = String(params.line);
   lineEl.setAttribute('contenteditable', 'false');
   const detailsEl = lineEl.createEl('details');
+  detailsEl.open = params.isOpen ?? false;
+  // The `toggle` that setting the initial state queues reports that same state again, which is harmless.
+  detailsEl.addEventListener('toggle', () => {
+    params.onOpenChange?.(detailsEl.open);
+  });
   const summaryEl = detailsEl.createEl('summary', { cls: `${HEADING_TIMES_LINE_CLASS}-summary` });
   // A `<summary>` is focusable: a press on it would take focus out of the Live Preview editor and, on a phone, close
   // the on-screen keyboard. The `click` that follows still folds and unfolds it.
