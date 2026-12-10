@@ -197,8 +197,8 @@ export function findHeadingLine(params: FindHeadingLineParams): number {
  * @param line - The zero-based line the heading was rendered at.
  * @returns Its times, or `null` when no recorded heading matches.
  */
-export function findHeadingTimes(headingTimes: readonly HeadingTimes[], headingText: string, line: number): HeadingTimes | null {
-  let best: HeadingTimes | null = null;
+export function findHeadingTimes<T extends HeadingTimes>(headingTimes: readonly T[], headingText: string, line: number): null | T {
+  let best: null | T = null;
 
   for (const candidate of headingTimes) {
     if (candidate.heading !== headingText) {

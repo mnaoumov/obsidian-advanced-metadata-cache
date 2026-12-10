@@ -22,8 +22,10 @@ import {
   vi
 } from 'vitest';
 
-import type { HeadingTimes } from '../../plugin-api.ts';
-import type { HeadingTimesIndex } from './heading-times-index.ts';
+import type {
+  HeadingTimesIndex,
+  HeadingTimesWithId
+} from './heading-times-index.ts';
 
 import { HEADING_TIMES_LINE_CLASS } from './heading-times-display.ts';
 
@@ -92,7 +94,8 @@ vi.mock('obsidian', async (importOriginal) => {
 import {
   HEADING_TIMES_DISPLAY_REFRESH_INTERVAL_IN_MILLISECONDS,
   HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY,
-  HeadingTimesDisplayComponent
+  HeadingTimesDisplayComponent,
+  LEGACY_HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY
 } from './heading-times-display-component.ts';
 /* eslint-enable import-x/first -- End of the mocked imports. */
 
@@ -103,7 +106,7 @@ describe('HeadingTimesDisplayComponent', () => {
   let app: App;
   let component: HeadingTimesDisplayComponent;
   let containerEl: HTMLElement;
-  let headingTimes: HeadingTimes[];
+  let headingTimes: HeadingTimesWithId[];
   let reconfigure: ReturnType<typeof vi.fn<(extension: Extension) => void>>;
   let views: EditorView[];
 
@@ -114,8 +117,8 @@ describe('HeadingTimesDisplayComponent', () => {
     app.vault.createSync__('Note.md', '# One\n\n## Two\n');
     app.vault.createSync__('Other.txt', 'text');
     headingTimes = [
-      { created: null, heading: 'One', level: 1, line: 0, modified: NOW - HOUR_IN_MILLISECONDS, seen: null },
-      { created: NOW, heading: 'Two', level: 2, line: 2, modified: NOW, seen: NOW }
+      { created: null, heading: 'One', id: 'alpha-alpha', level: 1, line: 0, modified: NOW - HOUR_IN_MILLISECONDS, seen: null },
+      { created: NOW, heading: 'Two', id: 'bravo-bravo', level: 2, line: 2, modified: NOW, seen: NOW }
     ];
     containerEl = document.body.createDiv();
     views = [];
@@ -124,7 +127,7 @@ describe('HeadingTimesDisplayComponent', () => {
     component = new HeadingTimesDisplayComponent({
       app: castTo<AppOriginal>(app),
       headingTimesIndex: strictProxy<HeadingTimesIndex>({
-        getHeadingTimes: () => headingTimes
+        getHeadingTimesWithIds: () => headingTimes
       }),
       reconfigurableEditorExtensionComponent: strictProxy<ReconfigurableEditorExtensionComponent>({ reconfigure })
     });
@@ -166,12 +169,12 @@ describe('HeadingTimesDisplayComponent', () => {
       setOpen(sectionEl, true);
       component.processReadingView(sectionEl, context());
       expect(isOpenIn(sectionEl)).toBe(true);
-      expect(app.loadLocalStorage(HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY)).toEqual({ 'Note.md': ['One'] });
+      expect(app.loadLocalStorage(HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY)).toEqual({ 'Note.md': ['alpha-alpha'] });
 
       component.unload();
       const restarted = new HeadingTimesDisplayComponent({
         app: castTo<AppOriginal>(app),
-        headingTimesIndex: strictProxy<HeadingTimesIndex>({ getHeadingTimes: () => headingTimes }),
+        headingTimesIndex: strictProxy<HeadingTimesIndex>({ getHeadingTimesWithIds: () => headingTimes }),
         reconfigurableEditorExtensionComponent: strictProxy<ReconfigurableEditorExtensionComponent>({ reconfigure })
       });
       restarted.load();
@@ -195,31 +198,107 @@ describe('HeadingTimesDisplayComponent', () => {
         throw new Error('No note.');
       }
       await app.vault.rename(file, 'Moved.md');
-      expect(app.loadLocalStorage(HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY)).toEqual({ 'Moved.md': ['One'] });
+      expect(app.loadLocalStorage(HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY)).toEqual({ 'Moved.md': ['alpha-alpha'] });
 
       await app.vault.delete(file);
       expect(app.loadLocalStorage(HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY)).toBeNull();
     });
 
+    it('should keep separate states for two headings of the same text', () => {
+      app.vault.createSync__('Same.md', '# Same\n\n# Same\n');
+      headingTimes = [
+        { created: null, heading: 'Same', id: 'alpha-alpha', level: 1, line: 0, modified: null, seen: null },
+        { created: null, heading: 'Same', id: 'bravo-bravo', level: 1, line: 2, modified: null, seen: null }
+      ];
+      component.load();
+      const firstEl = renderSection('# Same', 'Same');
+      const secondEl = renderSection('# Same', 'Same');
+      const text = '# Same\n\n# Same\n';
+      component.processReadingView(firstEl, createContext('Same.md', { lineEnd: 0, lineStart: 0, text }));
+      component.processReadingView(secondEl, createContext('Same.md', { lineEnd: 2, lineStart: 2, text }));
+
+      setOpen(secondEl, true);
+      expect(app.loadLocalStorage(HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY)).toEqual({ 'Same.md': ['bravo-bravo'] });
+
+      component.processReadingView(firstEl, createContext('Same.md', { lineEnd: 0, lineStart: 0, text }));
+      component.processReadingView(secondEl, createContext('Same.md', { lineEnd: 2, lineStart: 2, text }));
+      expect(isOpenIn(firstEl)).toBe(false);
+      expect(isOpenIn(secondEl)).toBe(true);
+    });
+
+    it('should keep a renamed heading unfolded, since its id is carried across the rename', () => {
+      component.load();
+      const sectionEl = renderSection('# One', 'One');
+      component.processReadingView(sectionEl, context());
+      setOpen(sectionEl, true);
+
+      headingTimes = [{ ...castTo<HeadingTimesWithId>(headingTimes[0]), heading: 'Renamed' }, castTo<HeadingTimesWithId>(headingTimes[1])];
+      const renamedEl = renderSection('# Renamed', 'Renamed');
+      component.processReadingView(renamedEl, createContext('Note.md', { lineEnd: 0, lineStart: 0, text: '# Renamed\n\n## Two\n' }));
+      expect(isOpenIn(renamedEl)).toBe(true);
+    });
+
+    it('should apply the state once a line is matched to a tracked heading, and record nothing before', () => {
+      app.saveLocalStorage(HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY, { 'Note.md': ['alpha-alpha'] });
+      const tracked = headingTimes;
+      headingTimes = tracked.map((heading) => ({ ...heading, id: null }));
+      const restarted = new HeadingTimesDisplayComponent({
+        app: castTo<AppOriginal>(app),
+        headingTimesIndex: strictProxy<HeadingTimesIndex>({ getHeadingTimesWithIds: () => headingTimes }),
+        reconfigurableEditorExtensionComponent: strictProxy<ReconfigurableEditorExtensionComponent>({ reconfigure })
+      });
+      restarted.load();
+      const sectionEl = renderSection('# One', 'One');
+      restarted.processReadingView(sectionEl, context());
+      expect(isOpenIn(sectionEl)).toBe(false);
+      setOpen(sectionEl, false);
+      expect(app.loadLocalStorage(HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY)).toEqual({ 'Note.md': ['alpha-alpha'] });
+
+      headingTimes = tracked;
+      vi.advanceTimersByTime(HEADING_TIMES_DISPLAY_REFRESH_INTERVAL_IN_MILLISECONDS);
+      expect(isOpenIn(sectionEl)).toBe(true);
+      restarted.unload();
+    });
+
+    it('should migrate the 2.12.0 state, keyed by heading text, onto the heading ids of each note', () => {
+      app.saveLocalStorage(LEGACY_HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY, { 'Gone.md': ['One'], 'Note.md': ['Two'] });
+      const migrating = new HeadingTimesDisplayComponent({
+        app: castTo<AppOriginal>(app),
+        headingTimesIndex: strictProxy<HeadingTimesIndex>({ getHeadingTimesWithIds: () => headingTimes }),
+        reconfigurableEditorExtensionComponent: strictProxy<ReconfigurableEditorExtensionComponent>({ reconfigure })
+      });
+      migrating.load();
+      const sectionEl = renderSection('## Two', 'Two');
+      migrating.processReadingView(sectionEl, createContext('Note.md', { lineEnd: 2, lineStart: 2, text: '# One\n\n## Two\n' }));
+
+      expect(isOpenIn(sectionEl)).toBe(true);
+      expect(app.loadLocalStorage(HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY)).toEqual({ 'Note.md': ['bravo-bravo'] });
+      expect(app.loadLocalStorage(LEGACY_HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY)).toEqual({ 'Gone.md': ['One'] });
+
+      app.workspace.setLayoutReady__();
+      expect(app.loadLocalStorage(LEGACY_HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY)).toBeNull();
+      migrating.unload();
+    });
+
     it('should prune the state of notes that no longer exist once the layout is ready', () => {
-      app.saveLocalStorage(HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY, { 'Gone.md': ['One'], 'Note.md': ['Two'] });
+      app.saveLocalStorage(HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY, { 'Gone.md': ['alpha-alpha'], 'Note.md': ['bravo-bravo'] });
       const pruned = new HeadingTimesDisplayComponent({
         app: castTo<AppOriginal>(app),
-        headingTimesIndex: strictProxy<HeadingTimesIndex>({ getHeadingTimes: () => headingTimes }),
+        headingTimesIndex: strictProxy<HeadingTimesIndex>({ getHeadingTimesWithIds: () => headingTimes }),
         reconfigurableEditorExtensionComponent: strictProxy<ReconfigurableEditorExtensionComponent>({ reconfigure })
       });
       const unloadedFirst = new HeadingTimesDisplayComponent({
         app: castTo<AppOriginal>(app),
-        headingTimesIndex: strictProxy<HeadingTimesIndex>({ getHeadingTimes: () => headingTimes }),
+        headingTimesIndex: strictProxy<HeadingTimesIndex>({ getHeadingTimesWithIds: () => headingTimes }),
         reconfigurableEditorExtensionComponent: strictProxy<ReconfigurableEditorExtensionComponent>({ reconfigure })
       });
       unloadedFirst.load();
       unloadedFirst.unload();
       pruned.load();
-      expect(app.loadLocalStorage(HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY)).toEqual({ 'Gone.md': ['One'], 'Note.md': ['Two'] });
+      expect(app.loadLocalStorage(HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY)).toEqual({ 'Gone.md': ['alpha-alpha'], 'Note.md': ['bravo-bravo'] });
 
       app.workspace.setLayoutReady__();
-      expect(app.loadLocalStorage(HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY)).toEqual({ 'Note.md': ['Two'] });
+      expect(app.loadLocalStorage(HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY)).toEqual({ 'Note.md': ['bravo-bravo'] });
       pruned.unload();
     });
   });
@@ -292,7 +371,7 @@ describe('HeadingTimesDisplayComponent', () => {
       strayEl.createEl('details').createEl('summary');
       strayEl.dataset['path'] = 'Missing.md';
 
-      headingTimes = [{ ...castTo<HeadingTimes>(headingTimes[0]), created: NOW - 2 * HOUR_IN_MILLISECONDS }];
+      headingTimes = [{ ...castTo<HeadingTimesWithId>(headingTimes[0]), created: NOW - 2 * HOUR_IN_MILLISECONDS }];
       vi.advanceTimersByTime(HEADING_TIMES_DISPLAY_REFRESH_INTERVAL_IN_MILLISECONDS);
 
       expect(getSummaries(sectionEl)).toEqual(['created 2 hours ago · modified an hour ago · seen unknown']);

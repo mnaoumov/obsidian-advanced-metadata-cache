@@ -17,7 +17,7 @@ import {
   SharedHeadingStorage
 } from './shared-heading-storage.ts';
 
-const HEADING = { bodyHash: 'body', created: 10, level: 1, line: 0, modified: 20, seen: null, subtreeHash: 'subtree', text: 'A' };
+const HEADING = { bodyHash: 'body', created: 10, id: 'alpha-alpha', level: 1, line: 0, modified: 20, seen: null, subtreeHash: 'subtree', text: 'A' };
 const NOTE = { headings: [HEADING], mtime: 1 };
 
 describe('shared heading observations', () => {

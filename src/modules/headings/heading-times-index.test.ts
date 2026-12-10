@@ -15,9 +15,12 @@ import type { HeadingSnapshot } from './heading-snapshot.ts';
 import type { HeadingTimesRecord } from './heading-times-index.ts';
 
 import { PluginSettings } from '../../plugin-settings.ts';
+import { assignHeadingIds } from './heading-ids.ts';
 import {
   advanceHeadingTimes,
   HeadingTimesIndex,
+  mergeHeadingNotes,
+  parsePersistedHeadingTimes,
   SEEN_RESOLUTION_IN_MILLISECONDS
 } from './heading-times-index.ts';
 
@@ -26,13 +29,13 @@ const DATA_FILE_PATH = 'heading-times.json';
 describe('advanceHeadingTimes', () => {
   it('should start a note not tracked before with no times at all', () => {
     expect(advanceHeadingTimes({ previous: null, snapshots: [snapshot('A')], time: 5 })).toEqual([
-      { ...snapshot('A'), created: null, modified: null, seen: null }
+      { ...snapshot('A'), created: null, id: firstId('A'), modified: null, seen: null }
     ]);
   });
 
   it('should stamp a heading that continues nothing as created and modified now', () => {
     expect(advanceHeadingTimes({ previous: [], snapshots: [snapshot('A')], time: 5 })).toEqual([
-      { ...snapshot('A'), created: 5, modified: 5, seen: null }
+      { ...snapshot('A'), created: 5, id: firstId('A'), modified: 5, seen: null }
     ]);
   });
 
@@ -41,9 +44,79 @@ describe('advanceHeadingTimes', () => {
     const snapshots = [snapshot('A'), snapshot('B', 'changed')];
 
     expect(advanceHeadingTimes({ previous, snapshots, time: 9 })).toEqual([
-      { ...snapshot('A'), created: 1, modified: 2, seen: 3 },
-      { ...snapshot('B', 'changed'), created: 1, modified: 9, seen: 3 }
+      { ...snapshot('A'), created: 1, id: 'id-a', modified: 2, seen: 3 },
+      { ...snapshot('B', 'changed'), created: 1, id: 'id-b', modified: 9, seen: 3 }
     ]);
+  });
+
+  describe('heading ids', () => {
+    it('should give the headings of a first parse distinct ids, also two of the same text', () => {
+      const records = advanceHeadingTimes({ previous: null, snapshots: [snapshot('A'), snapshot('A', '', 2), snapshot('B', '', 4)], time: 5 });
+      const ids = records.map((heading) => heading.id);
+
+      expect(new Set(ids).size).toBe(3);
+      for (const id of ids) {
+        expect(id).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)+$/);
+      }
+    });
+
+    it('should give the same note the same first ids on every device', () => {
+      const snapshots = [snapshot('A'), snapshot('A', '', 2)];
+      expect(advanceHeadingTimes({ previous: null, snapshots, time: 5 }).map((heading) => heading.id))
+        .toEqual(advanceHeadingTimes({ previous: null, snapshots, time: 6 }).map((heading) => heading.id));
+    });
+
+    it('should keep the id of a renamed heading', () => {
+      const previous = [{ ...snapshot('A'), bodyHash: 'body', created: 1, id: 'kept-id', modified: 1, seen: null }];
+      const renamed = advanceHeadingTimes({ previous, snapshots: [{ ...snapshot('Renamed'), bodyHash: 'body' }], time: 9 });
+
+      expect(renamed[0]?.id).toBe('kept-id');
+    });
+
+    it('should keep the ids of two same-text headings apart across a parse', () => {
+      const previous = [record('A', { created: 1, modified: 1, seen: null }), { ...record('A', { created: 2, modified: 2, seen: null }), id: 'second', line: 2 }];
+      const next = advanceHeadingTimes({ previous, snapshots: [snapshot('A'), snapshot('A', '', 2)], time: 9 });
+
+      expect(next.map((heading) => heading.id)).toEqual(['id-a', 'second']);
+    });
+
+    it('should keep the id of a heading whose created time was set by hand', () => {
+      const previous = [{ ...record('A', { created: 42, modified: 1, seen: null }), id: 'hand-set' }];
+      const next = advanceHeadingTimes({ previous, snapshots: [snapshot('A')], time: 9 });
+
+      expect(next[0]).toMatchObject({ created: 42, id: 'hand-set' });
+    });
+
+    it('should never give a new heading an id a continued heading holds', () => {
+      const takenId = firstId('New');
+      const previous = [{ ...record('Old', { created: 1, modified: 1, seen: null }), id: takenId }];
+      const next = advanceHeadingTimes({ previous, snapshots: [snapshot('Old'), snapshot('New', '', 2)], time: 9 });
+
+      expect(next[0]?.id).toBe(takenId);
+      expect(next[1]?.id).not.toBe(takenId);
+    });
+
+    it('should give a record saved without an id the same derived id on every read', () => {
+      const legacy = { ...snapshot('A'), created: 1, modified: 1, seen: null };
+      const json = JSON.stringify({ notes: { 'A.md': { headings: [legacy, { ...legacy, line: 2 }], mtime: 1 } }, version: 1 });
+
+      const first = parsePersistedHeadingTimes(json)?.notes['A.md']?.headings.map((heading) => heading.id);
+      expect(first).toEqual(assignHeadingIds([{ text: 'A' }, { text: 'A' }]));
+      expect(parsePersistedHeadingTimes(json)?.notes['A.md']?.headings.map((heading) => heading.id)).toEqual(first);
+    });
+
+    it('should drop a saved heading whose id is not a block id', () => {
+      const json = JSON.stringify({ notes: { 'A.md': { headings: [{ ...record('A', { created: 1, modified: 1, seen: null }), id: 'Not An Id' }], mtime: 1 } }, version: 1 });
+
+      expect(parsePersistedHeadingTimes(json)?.notes).toEqual({});
+    });
+
+    it('should keep this device\'s ids when merging another device\'s observation', () => {
+      const current = { headings: [record('A', { created: 5, modified: 5, seen: null })], mtime: 1 };
+      const observed = { headings: [{ ...record('A', { created: 1, modified: 9, seen: null }), id: 'other-device' }], mtime: 1 };
+
+      expect(mergeHeadingNotes(current, observed).headings[0]).toMatchObject({ created: 1, id: 'id-a', modified: 9 });
+    });
   });
 });
 
@@ -250,8 +323,12 @@ describe('HeadingTimesIndex', () => {
   });
 });
 
+function firstId(text: string): string {
+  return assignHeadingIds([{ text }])[0] ?? '';
+}
+
 function record(text: string, times: Pick<HeadingTimesRecord, 'created' | 'modified' | 'seen'>): HeadingTimesRecord {
-  return { ...snapshot(text), ...times };
+  return { ...snapshot(text), id: `id-${text.toLowerCase()}`, ...times };
 }
 
 function snapshot(text: string, body = '', line = 0): HeadingSnapshot {

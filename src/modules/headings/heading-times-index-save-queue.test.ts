@@ -269,7 +269,7 @@ function deferred(): Deferred {
 }
 
 function note(text: string): NoteHeadingTimes {
-  return { headings: [{ ...snapshot(text), created: 1, modified: 1, seen: 1 }], mtime: 1 };
+  return { headings: [{ ...snapshot(text), created: 1, id: 'alpha-alpha', modified: 1, seen: 1 }], mtime: 1 };
 }
 
 function readWritten(write: Mock<(json: string) => Promise<void>>, call: number): WrittenDocument {

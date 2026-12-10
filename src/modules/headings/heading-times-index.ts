@@ -27,6 +27,10 @@ import type { PluginSettingsComponent } from '../../plugin-settings-component.ts
 import type { HeadingSnapshot } from './heading-snapshot.ts';
 
 import { FileIndexStorage } from '../../persistence/file-index-storage.ts';
+import {
+  assignHeadingIds,
+  isHeadingId
+} from './heading-ids.ts';
 import { matchHeadings } from './heading-snapshot.ts';
 
 /**
@@ -34,8 +38,21 @@ import { matchHeadings } from './heading-snapshot.ts';
  */
 export interface HeadingTimesRecord extends HeadingSnapshot {
   readonly created: null | number;
+
+  /**
+   * The heading's stable id, unique within its note and carried across edits like `created` (see `heading-ids.ts`).
+   * A record saved before ids existed has none; {@link parsePersistedHeadingTimes} gives it one.
+   */
+  readonly id: string;
   readonly modified: null | number;
   readonly seen: null | number;
+}
+
+/**
+ * A heading's times with its stable id, or `null` when its note is not tracked yet.
+ */
+export interface HeadingTimesWithId extends HeadingTimes {
+  readonly id: null | string;
 }
 
 /**
@@ -91,6 +108,16 @@ interface HeadingTimesIndexRecordParams {
 interface PersistedHeadingTimes {
   readonly notes: Record<string, NoteHeadingTimes>;
   readonly version: typeof PERSISTED_VERSION;
+}
+
+/**
+ * A record as saved: one saved before ids existed has no id.
+ */
+interface SavedHeadingTimesRecord extends HeadingSnapshot {
+  readonly created: null | number;
+  readonly id?: string;
+  readonly modified: null | number;
+  readonly seen: null | number;
 }
 
 /**
@@ -245,6 +272,19 @@ export class HeadingTimesIndex {
       modified: null,
       seen: null
     }));
+  }
+
+  /**
+   * Answers {@link getHeadingTimes} together with each heading's stable id, for this plugin's own display.
+   *
+   * @param file - The note.
+   * @returns Its headings in document order, each with its id, or a `null` id for a heading of a note not tracked
+   *   yet. Empty while the `Headings` module is off.
+   */
+  public getHeadingTimesWithIds(file: TFile): HeadingTimesWithId[] {
+    const headingTimes = this.getHeadingTimes(file);
+    const note = this.notes.get(file.path);
+    return headingTimes.map((times, index) => ({ ...times, id: note?.headings[index]?.id ?? null }));
   }
 
   /**
@@ -561,22 +601,29 @@ export function advanceHeadingTimes(params: AdvanceHeadingTimesParams): HeadingT
   const { previous, snapshots, time } = params;
 
   if (!previous) {
-    return snapshots.map((snapshot) => ({ ...snapshot, created: null, modified: null, seen: null }));
+    const firstIds = assignHeadingIds(snapshots);
+    return snapshots.map((snapshot, index) => ({ ...snapshot, created: null, id: firstIds[index] ?? '', modified: null, seen: null }));
   }
 
   const matches = matchHeadings(previous, snapshots);
+  const oldRecords = snapshots.map((_snapshot, index) => {
+    const matchIndex = matches.get(index);
+    return matchIndex === undefined ? undefined : previous[matchIndex];
+  });
+  const ids = assignHeadingIds(snapshots.map((snapshot, index) => ({ id: oldRecords[index]?.id, text: snapshot.text })));
 
   return snapshots.map((snapshot, index) => {
-    const matchIndex = matches.get(index);
-    const oldRecord = matchIndex === undefined ? undefined : previous[matchIndex];
+    const oldRecord = oldRecords[index];
+    const id = ids[index] ?? '';
 
     if (!oldRecord) {
-      return { ...snapshot, created: time, modified: time, seen: null };
+      return { ...snapshot, created: time, id, modified: time, seen: null };
     }
 
     return {
       ...snapshot,
       created: oldRecord.created,
+      id,
       modified: oldRecord.subtreeHash === snapshot.subtreeHash ? oldRecord.modified : time,
       seen: oldRecord.seen
     };
@@ -650,9 +697,28 @@ export function parsePersistedHeadingTimes(json: string): null | PersistedHeadin
   }
 
   return {
-    notes: Object.fromEntries(Object.entries(persisted.notes).flatMap(([path, note]: [string, unknown]): [string, NoteHeadingTimes][] => isNoteHeadingTimes(note) ? [[path, note]] : [])),
+    notes: Object.fromEntries(
+      Object.entries(persisted.notes).flatMap(([path, note]: [string, unknown]): [string, NoteHeadingTimes][] => isNoteHeadingTimes(note) ? [[path, ensureHeadingIds(note)]] : [])
+    ),
     version: PERSISTED_VERSION
   };
+}
+
+/**
+ * Gives every heading of a saved note that has no id one: a record saved before ids existed, by this device or another.
+ * The ids are derived, so the same record gets the same ids on every read until a save writes them down.
+ *
+ * @param note - The note as read.
+ * @returns The note, with an id on every heading.
+ */
+function ensureHeadingIds(note: NoteHeadingTimes): NoteHeadingTimes {
+  // The guard accepts a record without an id, which the type does not show.
+  const headings: readonly SavedHeadingTimesRecord[] = note.headings;
+  if (headings.every((heading) => heading.id !== undefined)) {
+    return note;
+  }
+  const ids = assignHeadingIds(headings);
+  return { ...note, headings: headings.map((heading, index) => ({ ...heading, id: ids[index] ?? '' })) };
 }
 
 function isHeadingTimesRecord(value: unknown): value is HeadingTimesRecord {
@@ -666,6 +732,8 @@ function isHeadingTimesRecord(value: unknown): value is HeadingTimesRecord {
     && typeof record.line === 'number'
     && typeof record.subtreeHash === 'string'
     && typeof record.text === 'string'
+    // A record saved before ids existed has none.
+    && (record.id === undefined || isHeadingId(record.id))
     && isTime(record.created)
     && isTime(record.modified)
     && isTime(record.seen);
