@@ -21,7 +21,7 @@ import {
 import { PropertyValueIndex } from '../modules/properties/property-value-index.ts';
 import { PluginSettings } from '../plugin-settings.ts';
 
-const SNAPSHOT = { bodyHash: 'body', level: 1, line: 0, subtreeHash: 'subtree', text: 'A' };
+const SNAPSHOT = { bodyHash: 'body', id: 'alpha-alpha', level: 1, line: 0, subtreeHash: 'subtree', text: 'A' };
 const NOTE = { headings: [{ ...SNAPSHOT, created: 10, modified: 20, seen: 30 }], mtime: 1 };
 
 function headingIndex(storage: IndexStorage): HeadingTimesIndex {

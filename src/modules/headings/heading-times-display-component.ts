@@ -39,12 +39,14 @@ import {
 } from 'obsidian';
 
 import type { NoteFoldState } from '../../note-fold-state.ts';
-import type { HeadingTimes } from '../../plugin-api.ts';
 import type {
   HeadingTimeFormatter,
   HeadingTimesLineTarget
 } from './heading-times-display.ts';
-import type { HeadingTimesIndex } from './heading-times-index.ts';
+import type {
+  HeadingTimesIndex,
+  HeadingTimesWithId
+} from './heading-times-index.ts';
 
 import { createTextNoteFoldState } from '../../note-fold-state.ts';
 import {
@@ -82,9 +84,21 @@ export const MOMENT_HEADING_TIME_FORMATTER: HeadingTimeFormatter = {
 };
 
 /**
- * Where the lines' fold state is kept, in the vault's local storage.
+ * Where the lines' fold state is kept, in the vault's local storage: note path to the stable ids of the unfolded
+ * headings.
  */
-export const HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY = `${PLUGIN_ID}:heading-times-unfolded-v1`;
+export const HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY = `${PLUGIN_ID}:heading-times-unfolded-v2`;
+
+/**
+ * Where 2.12.0 kept the lines' fold state: note path to the TEXTS of the unfolded headings. Read only to migrate it,
+ * one note at a time, the first time a line of that note is matched to a tracked heading.
+ */
+export const LEGACY_HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY = `${PLUGIN_ID}:heading-times-unfolded-v1`;
+
+/**
+ * The `dataset` key of a line that holds the id of the heading its fold state is kept under.
+ */
+const FOLD_KEY_DATASET_KEY = 'foldKey';
 
 const HEADING_SELECTOR = 'h1, h2, h3, h4, h5, h6';
 
@@ -134,15 +148,17 @@ class HeadingTimesWidget extends WidgetType {
  *
  * Each line comes back the way it was left, folded or not, whenever it is rendered again, also after a restart, as the
  * note's Properties panel and the block metadata panels do: the state is kept in the vault's local storage per note
- * and HEADING TEXT, carried on rename, dropped on delete, and kept while the module is off (see {@link NoteFoldState}).
- * The text is the key because it is what the times are matched by, and it survives a heading sort and any edit above
- * the heading, which a line number or a heading ordinal would not. Its limit: headings of the same text in one note
- * share one state, and renaming a heading folds its line again.
+ * and heading ID, carried on rename, dropped on delete, and kept while the module is off (see {@link NoteFoldState}).
+ * The id is the one the `headings` module carries across edits (`heading-ids.ts`), so the state survives a heading
+ * sort, any edit above the heading and a rename of the heading itself, and two headings of the same text keep separate
+ * states. A line is matched to its heading on render and again on each refresh, so a heading the index has not
+ * recorded yet takes its state as soon as it is. Its limit: a heading moved to another note is a new heading there.
  */
 export class HeadingTimesDisplayComponent extends ComponentEx {
   private readonly app: App;
   private readonly foldState: NoteFoldState<string>;
   private readonly headingTimesIndex: HeadingTimesIndex;
+  private readonly legacyFoldState: NoteFoldState<string>;
   private readonly reconfigurableEditorExtensionComponent: ReconfigurableEditorExtensionComponent;
 
   public constructor(params: HeadingTimesDisplayComponentConstructorParams) {
@@ -154,6 +170,12 @@ export class HeadingTimesDisplayComponent extends ComponentEx {
       load: (): unknown => this.app.loadLocalStorage(HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY),
       save: (value): void => {
         this.app.saveLocalStorage(HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY, value);
+      }
+    });
+    this.legacyFoldState = createTextNoteFoldState({
+      load: (): unknown => this.app.loadLocalStorage(LEGACY_HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY),
+      save: (value): void => {
+        this.app.saveLocalStorage(LEGACY_HEADING_TIMES_FOLD_STATE_LOCAL_STORAGE_KEY, value);
       }
     });
   }
@@ -169,9 +191,11 @@ export class HeadingTimesDisplayComponent extends ComponentEx {
     const lineEl = createHeadingTimesLineEl({
       doc,
       ...target,
-      isOpen: this.foldState.isOpen(target.path, target.headingText),
       onOpenChange: (isOpen): void => {
-        this.foldState.setOpen(target.path, target.headingText, isOpen);
+        const id = lineEl.dataset[FOLD_KEY_DATASET_KEY];
+        if (id) {
+          this.foldState.setOpen(target.path, id, isOpen);
+        }
       }
     });
     this.updateLineEl(lineEl, new Map());
@@ -191,15 +215,22 @@ export class HeadingTimesDisplayComponent extends ComponentEx {
 
   public override onload(): void {
     super.onload();
+    const foldStates = [this.foldState, this.legacyFoldState];
     this.registerEvent(this.app.vault.on('delete', (abstractFile) => {
-      this.foldState.deletePath(abstractFile.path, isFolder(abstractFile));
+      for (const foldState of foldStates) {
+        foldState.deletePath(abstractFile.path, isFolder(abstractFile));
+      }
     }));
     this.registerEvent(this.app.vault.on('rename', (abstractFile, oldPath) => {
-      this.foldState.renamePath(oldPath, abstractFile.path, isFolder(abstractFile));
+      for (const foldState of foldStates) {
+        foldState.renamePath(oldPath, abstractFile.path, isFolder(abstractFile));
+      }
     }));
     this.app.workspace.onLayoutReady(() => {
       if (this._loaded) {
-        this.foldState.retainExistingPaths((path) => this.app.vault.getFileByPath(path) !== null);
+        for (const foldState of foldStates) {
+          foldState.retainExistingPaths((path) => this.app.vault.getFileByPath(path) !== null);
+        }
       }
     });
     this.reconfigurableEditorExtensionComponent.reconfigure(createHeadingTimesEditorExtension(this));
@@ -259,8 +290,25 @@ export class HeadingTimesDisplayComponent extends ComponentEx {
     return this.app.workspace.getLeavesOfType('markdown').flatMap((leaf) => [...leaf.view.containerEl.querySelectorAll<HTMLElement>(`.${HEADING_TIMES_LINE_CLASS}`)]);
   }
 
+  /**
+   * Moves a note's 2.12.0 fold state, keyed by heading text, onto the heading ids: every heading of an unfolded text
+   * is unfolded, which is what 2.12.0 showed. Done once per note, then its legacy entry is dropped.
+   *
+   * @param path - The note's path.
+   * @param headingTimes - Its tracked headings, each with its id.
+   */
+  private migrateLegacyFoldState(path: string, headingTimes: readonly HeadingTimesWithId[]): void {
+    for (const heading of headingTimes) {
+      if (heading.id !== null && this.legacyFoldState.isOpen(path, heading.heading)) {
+        this.foldState.setOpen(path, heading.id, true);
+      }
+    }
+
+    this.legacyFoldState.deletePath(path, false);
+  }
+
   private refresh(): void {
-    const headingTimesByPath = new Map<string, HeadingTimes[]>();
+    const headingTimesByPath = new Map<string, HeadingTimesWithId[]>();
     for (const lineEl of this.getLineEls()) {
       this.updateLineEl(lineEl, headingTimesByPath);
     }
@@ -272,16 +320,42 @@ export class HeadingTimesDisplayComponent extends ComponentEx {
     });
   }
 
-  private updateLineEl(lineEl: HTMLElement, headingTimesByPath: Map<string, HeadingTimes[]>): void {
+  /**
+   * Applies the stored fold state to a line once it is matched to a tracked heading, or to a different one than before.
+   * Nothing is applied while the line matches no tracked heading, and a line whose heading did not change is left as
+   * the user has it.
+   *
+   * @param lineEl - The line's root element.
+   * @param path - The note's path.
+   * @param headingTimes - The note's headings, each with its id.
+   * @param match - The heading the line belongs to, if any.
+   */
+  private syncFold(lineEl: HTMLElement, path: string, headingTimes: readonly HeadingTimesWithId[], match: HeadingTimesWithId | null): void {
+    const id = match?.id ?? null;
+    if (id === null || lineEl.dataset[FOLD_KEY_DATASET_KEY] === id) {
+      return;
+    }
+
+    this.migrateLegacyFoldState(path, headingTimes);
+    lineEl.dataset[FOLD_KEY_DATASET_KEY] = id;
+    const detailsEl = lineEl.querySelector('details');
+    if (detailsEl) {
+      detailsEl.open = this.foldState.isOpen(path, id);
+    }
+  }
+
+  private updateLineEl(lineEl: HTMLElement, headingTimesByPath: Map<string, HeadingTimesWithId[]>): void {
     const { headingText, line, path } = getHeadingTimesLineTarget(lineEl);
     let headingTimes = headingTimesByPath.get(path);
     if (!headingTimes) {
       const file = this.app.vault.getFileByPath(path);
-      headingTimes = file ? this.headingTimesIndex.getHeadingTimes(file) : [];
+      headingTimes = file ? this.headingTimesIndex.getHeadingTimesWithIds(file) : [];
       headingTimesByPath.set(path, headingTimes);
     }
 
-    updateHeadingTimesLineEl(lineEl, findHeadingTimes(headingTimes, headingText, line), MOMENT_HEADING_TIME_FORMATTER);
+    const match = findHeadingTimes(headingTimes, headingText, line);
+    updateHeadingTimesLineEl(lineEl, match, MOMENT_HEADING_TIME_FORMATTER);
+    this.syncFold(lineEl, path, headingTimes, match);
   }
 }
 
