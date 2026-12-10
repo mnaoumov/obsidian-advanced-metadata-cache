@@ -183,7 +183,7 @@ export class Plugin extends PluginBase {
           moduleId: 'titles'
         },
         {
-          createComponent: (): HeadingTimesComponent => new HeadingTimesComponent({ app: this.app, headingTimesIndex, pluginSettingsComponent }),
+          createComponent: (): HeadingTimesComponent => new HeadingTimesComponent({ app: this.app, commandHandlerComponent: this.commandHandlerComponent, headingTimesIndex, pluginSettingsComponent }),
           getIsEnabled: (settings): boolean => settings.isHeadingsModuleEnabled,
           moduleId: 'headings'
         },

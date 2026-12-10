@@ -59,6 +59,16 @@ caption: Hide the times beside each heading (the default)
 await require('/demoSetup.ts').changeSettings(app, { shouldShowHeadingTimes: false });
 ```
 
+## Set a created time by hand
+
+A heading written before tracking began has no **created** time, and one pasted in from an older note is stamped with the time of the paste. When you know better, tell the plugin:
+
+1. Put the cursor anywhere in the heading's section of [Changelog](<./Topics/Changelog.md>), say under `1.0.0`.
+2. Run `Advanced Metadata Cache: Set created time of the heading at the cursor` from the Command Palette.
+3. Type the date, and the time if you know it: `2024-03-15` or `2024-03-15 09:41`, in your local time. A time already recorded is filled in for you.
+
+The time is kept with the plugin's other heading times, and it syncs to your other devices the same way. It can fill an unknown time or move a known one **earlier**, but not later: when two devices disagree, the earliest created time wins, so a later one would be undone by the next sync. A time in the future is refused too. The command is there only while the **Headings** module is on. The note is changed only when it already keeps that heading's created time in its properties (see Keep the heading ids in the note below): the command then updates that value too, since a time written in the note wins over the plugin's.
+
 ## How a heading is recognized
 
 Obsidian keeps no identity for a heading, so the module works it out by comparing each version of a note with the previous one:

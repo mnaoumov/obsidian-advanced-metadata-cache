@@ -1,3 +1,6 @@
+import type { CommandHandler } from '@mnaoumov/obsidian-lib/command-handlers/command-handler';
+import type { CommandHandlerComponent } from '@mnaoumov/obsidian-lib/command-handlers/command-handler-component';
+import type { DisposableEx } from '@mnaoumov/typescript-lib/disposable';
 import type {
   App as AppOriginal,
   TFile as TFileOriginal
@@ -56,6 +59,7 @@ describe('HeadingTimesComponent', () => {
   let app: App;
   let component: HeadingTimesComponent;
   let index: HeadingTimesIndex;
+  let registerCommandHandlers: ReturnType<typeof vi.fn<CommandHandlerComponent['registerCommandHandlers']>>;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -71,7 +75,13 @@ describe('HeadingTimesComponent', () => {
       getDataFilePath: (): string => DATA_FILE_PATH,
       pluginSettingsComponent
     });
-    component = new HeadingTimesComponent({ app: castTo<AppOriginal>(app), headingTimesIndex: index, pluginSettingsComponent });
+    registerCommandHandlers = vi.fn<CommandHandlerComponent['registerCommandHandlers']>().mockResolvedValue(strictProxy<DisposableEx>({}));
+    component = new HeadingTimesComponent({
+      app: castTo<AppOriginal>(app),
+      commandHandlerComponent: strictProxy<CommandHandlerComponent>({ registerCommandHandlers }),
+      headingTimesIndex: index,
+      pluginSettingsComponent
+    });
   });
 
   afterEach(() => {
@@ -347,6 +357,17 @@ describe('HeadingTimesComponent', () => {
       poll();
 
       expect(markSeen).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('commands', () => {
+    it('should register the set created time command with the module as its lifetime owner', async () => {
+      await load();
+
+      expect(registerCommandHandlers).toHaveBeenCalledOnce();
+      const commandHandlerFactory = registerCommandHandlers.mock.calls[0]?.[0] ?? ((): CommandHandler[] => []);
+      expect(commandHandlerFactory().map((handler) => handler.buildCommand().id)).toEqual(['set-heading-created-time']);
+      expect(registerCommandHandlers.mock.calls[0]?.[1]).toEqual({ lifetimeOwner: component });
     });
   });
 
