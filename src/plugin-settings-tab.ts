@@ -129,7 +129,7 @@ export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
         }
       }),
       this.settingEx({
-        desc: 'Whether to record when each heading of a note was created, last modified and last seen on screen, so other plugins can sort headings by those times. Obsidian keeps no such record. It is kept in a file in the plugin folder, never in the note, and only for notes opened, created or changed while this is on. A change made on another device is stamped when it arrives here.',
+        desc: 'Whether to record when each heading of a note was created, last modified and last seen on screen, so other plugins can sort headings by those times. Obsidian keeps no such record. It is kept in a file in the plugin folder, never in the note unless Heading anchors in notes asks for it, and only for notes opened, created or changed while this is on. A change made on another device is stamped when it arrives here.',
         name: 'Headings module',
         render: (setting) => {
           setting.addToggle((toggle) => {
@@ -151,6 +151,19 @@ export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
             this.bind({
               propertyName: 'shouldShowHeadingTimes',
               valueComponent: toggle
+            });
+          });
+        },
+        visible: () => this.pluginSettingsComponent.settings.isHeadingsModuleEnabled
+      }),
+      this.settingEx({
+        desc: 'The folders whose notes keep their heading ids and created times in the note itself, one per line, so they survive a reinstall and travel with the note: each heading gets a block id on the line after it, such as `^charlie-delta`, which `[[note#^charlie-delta]]` links to, and its created time goes into the note\'s properties under `advanced-metadata-cache`. A folder covers its subfolders, and `/` covers the whole vault. A note that already has that property is kept up to date wherever it is. Notes are written only when they are not being edited. Empty by default, so nothing is written into a note.',
+        name: 'Heading anchors in notes',
+        render: (setting) => {
+          setting.addMultipleText((multipleText) => {
+            this.bind({
+              propertyName: 'headingAnchorFolders',
+              valueComponent: multipleText
             });
           });
         },

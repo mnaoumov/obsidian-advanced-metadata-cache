@@ -73,6 +73,24 @@ export interface NoteHeadingTimes {
 
 interface AdvanceHeadingTimesParams {
   /**
+   * The `created` times the note's properties give its anchored headings, keyed by heading id. They win over every
+   * other source, so a time the user corrected in the note is the one answered.
+   */
+  readonly anchoredCreated?: ReadonlyMap<string, number> | undefined;
+
+  /**
+   * The usable in-note anchor id of each heading of the new parse (`^charlie-delta` on the line after it), or `null`,
+   * in the same order as the snapshots: a heading carrying one is that heading, whatever its text did.
+   */
+  readonly anchorIds?: readonly (null | string)[] | undefined;
+
+  /**
+   * The `created` times of anchored headings that recently left another note, keyed by heading id, for a section
+   * moved here with its anchor.
+   */
+  readonly carriedCreated?: ReadonlyMap<string, number> | undefined;
+
+  /**
    * The note's records before this parse, or `null` when the note was not tracked yet.
    */
   readonly previous: null | readonly HeadingTimesRecord[];
@@ -99,6 +117,8 @@ interface HeadingTimesIndexMarkSeenParams {
 }
 
 interface HeadingTimesIndexRecordParams {
+  readonly anchoredCreated?: ReadonlyMap<string, number> | undefined;
+  readonly anchorIds?: readonly (null | string)[] | undefined;
   readonly mtime: number;
   readonly path: string;
   readonly snapshots: readonly HeadingSnapshot[];
@@ -133,6 +153,13 @@ interface SaveRequest {
 const PERSISTED_VERSION = 1;
 
 /**
+ * How many headings that left their note are remembered for a section moved into another note with its anchor.
+ */
+const RETIRED_CREATED_LIMIT = 1000;
+
+const EMPTY_TIMES: ReadonlyMap<string, number> = new Map();
+
+/**
  * How far a heading's `seen` time must have fallen behind before a poll moves it again. The editor is
  * polled every 2 s, and every change of the index is a write of a shared journal into the vault, so a
  * `seen` moved at every poll wrote a journal file every few seconds for as long as a note stayed open,
@@ -165,6 +192,11 @@ export class HeadingTimesIndex {
   private pendingSaveRequest: null | SaveRequest = null;
   private pendingSynchronize: null | Promise<void> = null;
   private readonly pluginSettingsComponent: PluginSettingsComponent;
+  /**
+   * The `created` times of headings that recently left a note, keyed by heading id, oldest first. Memory only: a
+   * section cut from one note and pasted into another is pasted within a session.
+   */
+  private readonly retiredCreated = new Map<string, number>();
   private revision = 0;
   /**
    * The revision the last completed save captured: every path changed at or before it is in the storage.
@@ -211,8 +243,10 @@ export class HeadingTimesIndex {
   public delete(path: string): void {
     this.revision++;
     this.pathRevisions.set(path, this.revision);
-    if (this.notes.has(path)) {
+    const note = this.notes.get(path);
+    if (note) {
       this.storage.forget?.(path);
+      this.retire(note.headings);
     }
     this.isDirtyValue = this.notes.delete(path) || this.isDirtyValue;
     this.missingPaths.delete(path);
@@ -363,11 +397,19 @@ export class HeadingTimesIndex {
    * @param params - The note, its new parse, its `mtime` and the time to stamp changes with.
    */
   public record(params: HeadingTimesIndexRecordParams): void {
-    const { mtime, path, snapshots, time } = params;
-    this.set(path, {
-      headings: advanceHeadingTimes({ previous: this.notes.get(path)?.headings ?? null, snapshots, time }),
-      mtime
-    });
+    const { anchoredCreated, anchorIds, mtime, path, snapshots, time } = params;
+    const previous = this.notes.get(path)?.headings ?? null;
+    const headings = advanceHeadingTimes({ anchoredCreated, anchorIds, carriedCreated: this.retiredCreated, previous, snapshots, time });
+    if (previous) {
+      const ids = new Set(headings.map((heading) => heading.id));
+      this.retire(previous.filter((heading) => !ids.has(heading.id)));
+    }
+    for (const [index, heading] of headings.entries()) {
+      if ((anchorIds?.[index] ?? null) !== null && heading.created !== null) {
+        this.retiredCreated.delete(heading.id);
+      }
+    }
+    this.set(path, { headings, mtime });
   }
 
   /**
@@ -510,6 +552,27 @@ export class HeadingTimesIndex {
   }
 
   /**
+   * Remembers the `created` times of headings that left their note, for a section moved into another note.
+   *
+   * @param headings - The headings that left.
+   */
+  private retire(headings: readonly HeadingTimesRecord[]): void {
+    for (const heading of headings) {
+      if (heading.created === null) {
+        continue;
+      }
+      this.retiredCreated.delete(heading.id);
+      this.retiredCreated.set(heading.id, heading.created);
+    }
+    for (const id of this.retiredCreated.keys()) {
+      if (this.retiredCreated.size <= RETIRED_CREATED_LIMIT) {
+        break;
+      }
+      this.retiredCreated.delete(id);
+    }
+  }
+
+  /**
    * Waits for the save in flight, then commits the latest request made meanwhile. A failed save needs no retry of
    * its own: the saved revision did not move, so the latest request holds every change the failed one did.
    */
@@ -594,35 +657,41 @@ export class HeadingTimesIndex {
  * section's text changed. A heading that continues nothing was created now. A note not tracked before has
  * nothing to compare with, so every heading starts with no times at all.
  *
+ * A heading carrying an in-note anchor (`heading-anchors.ts`) is paired with the record of that id before the text
+ * matcher runs, and keeps the anchor as its id. Its `created` time written in the note's properties wins; one that
+ * arrives with no record of its own here takes the time it had in the note it was moved from, when that is known.
+ *
  * @param params - The previous records, the new parse and the time to stamp with.
  * @returns The new records, in document order.
  */
 export function advanceHeadingTimes(params: AdvanceHeadingTimesParams): HeadingTimesRecord[] {
-  const { previous, snapshots, time } = params;
-
-  if (!previous) {
-    const firstIds = assignHeadingIds(snapshots);
-    return snapshots.map((snapshot, index) => ({ ...snapshot, created: null, id: firstIds[index] ?? '', modified: null, seen: null }));
-  }
-
-  const matches = matchHeadings(previous, snapshots);
-  const oldRecords = snapshots.map((_snapshot, index) => {
-    const matchIndex = matches.get(index);
-    return matchIndex === undefined ? undefined : previous[matchIndex];
-  });
-  const ids = assignHeadingIds(snapshots.map((snapshot, index) => ({ id: oldRecords[index]?.id, text: snapshot.text })));
+  const { anchoredCreated = EMPTY_TIMES, anchorIds = [], carriedCreated = EMPTY_TIMES, previous, snapshots, time } = params;
+  const oldRecords = previous ? matchWithAnchors(previous, snapshots, anchorIds) : [];
+  const anchoredIds = new Set(anchorIds.filter((id): id is string => id !== null));
+  const ids = assignHeadingIds(snapshots.map((snapshot, index) => {
+    const anchorId = anchorIds[index] ?? null;
+    const oldId = oldRecords[index]?.id;
+    return { id: anchorId ?? (oldId === undefined || anchoredIds.has(oldId) ? undefined : oldId), text: snapshot.text };
+  }));
 
   return snapshots.map((snapshot, index) => {
-    const oldRecord = oldRecords[index];
     const id = ids[index] ?? '';
+    const writtenCreated = anchoredCreated.get(id) ?? null;
+    const carried = (anchorIds[index] ?? null) === null ? null : carriedCreated.get(id) ?? null;
+
+    if (!previous) {
+      return { ...snapshot, created: writtenCreated ?? carried, id, modified: null, seen: null };
+    }
+
+    const oldRecord = oldRecords[index];
 
     if (!oldRecord) {
-      return { ...snapshot, created: time, id, modified: time, seen: null };
+      return { ...snapshot, created: writtenCreated ?? carried ?? time, id, modified: time, seen: null };
     }
 
     return {
       ...snapshot,
-      created: oldRecord.created,
+      created: writtenCreated ?? oldRecord.created,
       id,
       modified: oldRecord.subtreeHash === snapshot.subtreeHash ? oldRecord.modified : time,
       seen: oldRecord.seen
@@ -741,6 +810,50 @@ function isHeadingTimesRecord(value: unknown): value is HeadingTimesRecord {
 
 function isTime(value: unknown): value is null | number {
   return value === null || typeof value === 'number';
+}
+
+/**
+ * Pairs a new parse with the previous records: a heading carrying an in-note anchor with the record of that id
+ * first, then the rest by {@link matchHeadings}.
+ *
+ * @param previous - The previous records.
+ * @param snapshots - The new parse.
+ * @param anchorIds - The usable anchor id of each heading of the new parse, or `null`.
+ * @returns The record each new heading continues, or `undefined`, in the new parse's order.
+ */
+function matchWithAnchors(
+  previous: readonly HeadingTimesRecord[],
+  snapshots: readonly HeadingSnapshot[],
+  anchorIds: readonly (null | string)[]
+): (HeadingTimesRecord | undefined)[] {
+  const oldIndexById = new Map(previous.map((record, index) => [record.id, index]));
+  const matches = new Map<number, number>();
+  const matchedOldIndices = new Set<number>();
+
+  for (const [newIndex, anchorId] of anchorIds.entries()) {
+    const oldIndex = anchorId === null ? undefined : oldIndexById.get(anchorId);
+    if (oldIndex === undefined || !(newIndex < snapshots.length)) {
+      continue;
+    }
+
+    matches.set(newIndex, oldIndex);
+    matchedOldIndices.add(oldIndex);
+  }
+
+  const restOldIndices = previous.map((_record, index) => index).filter((index) => !matchedOldIndices.has(index));
+  const restNewIndices = snapshots.map((_snapshot, index) => index).filter((index) => !matches.has(index));
+  const restMatches = matchHeadings(
+    restOldIndices.map((index) => ensureNonNullable(previous[index])),
+    restNewIndices.map((index) => ensureNonNullable(snapshots[index]))
+  );
+  for (const [restNewIndex, restOldIndex] of restMatches) {
+    matches.set(ensureNonNullable(restNewIndices[restNewIndex]), ensureNonNullable(restOldIndices[restOldIndex]));
+  }
+
+  return snapshots.map((_snapshot, index) => {
+    const oldIndex = matches.get(index);
+    return oldIndex === undefined ? undefined : previous[oldIndex];
+  });
 }
 
 function mergeTime(left: null | number, right: null | number, merge: (...values: number[]) => number): null | number {

@@ -48,6 +48,17 @@ export class PluginSettings {
   */
   public defaultTimeZone = '';
 
+  /**
+   * The folders whose notes carry their headings' ids in the note itself: each heading gets its id as a block id on
+   * the line after it (`^charlie-delta`) and its `created` time in the note's properties, under
+   * `advanced-metadata-cache.headings`. A folder covers its subfolders, and `/` covers the whole vault. A note that
+   * already carries that property is written whatever this says, so a note can opt in on its own.
+   *
+   * Empty by default: nothing is ever written into a note unless asked. Read only while
+   * {@link PluginSettings.isHeadingsModuleEnabled} is on.
+   */
+  public headingAnchorFolders: string[] = [];
+
   public isBacklinksModuleEnabled = true;
 
   /**

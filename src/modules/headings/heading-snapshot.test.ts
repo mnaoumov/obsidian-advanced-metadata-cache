@@ -10,10 +10,10 @@ import {
 import type { MatchableHeading } from './heading-snapshot.ts';
 
 import {
-  hashText,
   matchHeadings,
   readHeadingSnapshots
 } from './heading-snapshot.ts';
+import { hashText } from './text-hash.ts';
 
 describe('hashText', () => {
   it('should answer the same hash for the same text and a different one for different text', () => {
@@ -48,6 +48,16 @@ describe('readHeadingSnapshots', () => {
 
     expect(one?.bodyHash).toBe('');
     expect(two?.bodyHash).toBe(hashText('body'));
+  });
+
+  it('should leave an anchor line and the blank line after it out of every hash', () => {
+    const before = '# One\n\nbody\n## Two\nchild';
+    const after = '# One\n\n^charlie-delta\n\nbody\n## Two\n^alpha-bravo\nchild';
+    const snapshotsBefore = readHeadingSnapshots(before, headingCachesOf(before));
+    const snapshotsAfter = readHeadingSnapshots(after, headingCachesOf(after));
+
+    expect(snapshotsAfter.map(({ bodyHash, subtreeHash }) => ({ bodyHash, subtreeHash })))
+      .toEqual(snapshotsBefore.map(({ bodyHash, subtreeHash }) => ({ bodyHash, subtreeHash })));
   });
 
   it('should include the children in the subtree but not the own body', () => {

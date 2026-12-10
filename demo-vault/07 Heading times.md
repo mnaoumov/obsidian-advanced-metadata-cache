@@ -8,7 +8,7 @@ The **Headings** module keeps that record. For every heading of a note it tracks
 - **modified** - when its section last changed: its text, its level, or anything under it, subheadings included. Moving a whole section elsewhere in the note does not count;
 - **seen** - when its own section was last on screen in the editor, for a couple of seconds, while the window had focus.
 
-Nothing is written into your notes. Each device keeps the times in its own local storage. They reach your other devices only once **Sync between devices** is turned on in the plugin's settings, on each of them: then they are written as bounded Markdown journals into the plugin data folder (`@Plugin sync data (DO NOT REMOVE)` by default), which the plugin adds to **Excluded files**. With sync off, no folder is created. It is a record for other plugins to read: [Advanced Note Composer](https://github.com/mnaoumov/obsidian-advanced-note-composer) uses it to sort headings by these times.
+Nothing is written into your notes unless you ask for it ([Keep the heading ids in the note](#keep-the-heading-ids-in-the-note)). Each device keeps the times in its own local storage. They reach your other devices only once **Sync between devices** is turned on in the plugin's settings, on each of them: then they are written as bounded Markdown journals into the plugin data folder (`@Plugin sync data (DO NOT REMOVE)` by default), which the plugin adds to **Excluded files**. With sync off, no folder is created. It is a record for other plugins to read: [Advanced Note Composer](https://github.com/mnaoumov/obsidian-advanced-note-composer) uses it to sort headings by these times.
 
 ## See it
 
@@ -69,6 +69,47 @@ Obsidian keeps no identity for a heading, so the module works it out by comparin
 4. Anything else is new.
 
 So renaming a heading, moving a section, or renaming the note keeps the times. What it cannot tell apart: a heading deleted and the same text typed elsewhere (read as a move), and two headings with the same text that swap places.
+
+## Keep the heading ids in the note
+
+The times live outside the note, so they are lost with the plugin's local storage, and a heading the plugin did not see being written is **before tracking** forever. For the notes you choose, the plugin can keep each heading's id and its **created** time in the note itself:
+
+```code-button
+---
+caption: Keep the heading ids in the notes of the Topics folder
+---
+await require('/demoSetup.ts').changeSettings(app, { headingAnchorFolders: ['Topics'], isHeadingsModuleEnabled: true });
+```
+
+Edit [Changelog](<./Topics/Changelog.md>) again, then leave it for half a minute or open another note. Each heading now has a line under it such as `^charlie-delta`, and the note's properties hold the created times:
+
+```markdown
+---
+advanced-metadata-cache:
+  headings:
+    charlie-delta:
+      created: 2026-12-08T12:34:56
+---
+
+# alpha bravo
+^charlie-delta
+```
+
+- **The heading text stays as it was**, so every `[[Changelog#alpha bravo]]` link keeps working. The `^charlie-delta` line is an ordinary Obsidian block id, so `[[Changelog#^charlie-delta]]` links to the heading too, with or without this plugin.
+- **A heading carrying its id is that heading**, whatever you do to its text, and a section cut from one note and pasted into another keeps its created time. A copy pasted beside the original gets an id of its own.
+- **A created time written in the note wins**, so you can correct one by hand.
+- **Only created is written.** **modified** changes with every edit and **seen** with every look, so writing them would rewrite the note while you type; they stay in the plugin's record.
+- **The note is written only when you are not editing it**: when it is not open in the editor, or after half a minute without a change.
+- A note anywhere in the vault opts in on its own by carrying the `advanced-metadata-cache` property with a `headings` key. `/` in the setting covers the whole vault.
+
+```code-button
+---
+caption: Stop writing heading ids into notes (the default)
+---
+await require('/demoSetup.ts').changeSettings(app, { headingAnchorFolders: [] });
+```
+
+Stopping leaves what was written in place: the ids are still valid block ids, and the plugin still reads them.
 
 ## What to know
 
