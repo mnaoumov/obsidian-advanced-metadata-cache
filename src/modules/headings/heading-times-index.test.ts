@@ -18,6 +18,7 @@ import { PluginSettings } from '../../plugin-settings.ts';
 import { assignHeadingIds } from './heading-ids.ts';
 import {
   advanceHeadingTimes,
+  canSetCreatedTime,
   HeadingTimesIndex,
   mergeHeadingNotes,
   parsePersistedHeadingTimes,
@@ -367,6 +368,79 @@ describe('HeadingTimesIndex', () => {
 
       expect(index.get('Never.md')).toBeNull();
     });
+  });
+
+  describe('setCreated', () => {
+    beforeEach(() => {
+      index.record({ mtime: 1, path: 'A.md', snapshots: [snapshot('One', '', 0), snapshot('Two', '', 10)], time: 1 });
+      index.record({ mtime: 2, path: 'A.md', snapshots: [snapshot('One', '', 0), snapshot('Two', '', 10), snapshot('Three', '', 20)], time: 50 });
+    });
+
+    it('should fill a created time the plugin did not see, and change nothing else', () => {
+      const before = index.get('A.md');
+
+      expect(index.setCreated({ headingIndex: 0, path: 'A.md', time: 7 })).toBe('set');
+
+      expect(index.get('A.md')?.headings[0]).toEqual({ ...before?.headings[0], created: 7 });
+      expect(index.get('A.md')?.headings.slice(1)).toEqual(before?.headings.slice(1));
+      expect(index.get('A.md')?.mtime).toBe(2);
+    });
+
+    it('should move a recorded created time earlier', () => {
+      expect(index.setCreated({ headingIndex: 2, path: 'A.md', time: 40 })).toBe('set');
+
+      expect(index.get('A.md')?.headings[2]?.created).toBe(40);
+      expect(index.get('A.md')?.headings[2]?.modified).toBe(50);
+    });
+
+    it('should refuse to move a recorded created time later, because the cross-device merge keeps the minimum', () => {
+      expect(index.setCreated({ headingIndex: 2, path: 'A.md', time: 60 })).toBe('later');
+
+      expect(index.get('A.md')?.headings[2]?.created).toBe(50);
+    });
+
+    it('should leave the index clean for the time it already has', async () => {
+      await index.save();
+
+      expect(index.setCreated({ headingIndex: 2, path: 'A.md', time: 50 })).toBe('unchanged');
+
+      expect(index.isDirty).toBe(false);
+    });
+
+    it('should answer untracked for a note or a heading it does not hold', () => {
+      expect(index.setCreated({ headingIndex: 0, path: 'Never.md', time: 7 })).toBe('untracked');
+      expect(index.setCreated({ headingIndex: 3, path: 'A.md', time: 7 })).toBe('untracked');
+    });
+
+    it('should mark the note changed, so the next save writes it', async () => {
+      await index.save();
+
+      index.setCreated({ headingIndex: 0, path: 'A.md', time: 7 });
+
+      expect(index.isDirty).toBe(true);
+      await index.save();
+      expect(parsePersistedHeadingTimes(await app.vault.adapter.read(DATA_FILE_PATH))?.notes['A.md']?.headings[0]?.created).toBe(7);
+    });
+
+    it('should keep the time set by hand through a merge with an older observation of the heading', () => {
+      index.setCreated({ headingIndex: 2, path: 'A.md', time: 40 });
+      const current = index.get('A.md');
+      const observed = { headings: current?.headings.map((heading) => ({ ...heading, created: heading.created === null ? null : 50 })) ?? [], mtime: 2 };
+
+      expect(current && mergeHeadingNotes(current, observed).headings[2]?.created).toBe(40);
+    });
+  });
+});
+
+describe('canSetCreatedTime', () => {
+  it('should allow filling an unknown time and moving a time earlier or keeping it', () => {
+    expect(canSetCreatedTime(null, 9)).toBe(true);
+    expect(canSetCreatedTime(9, 8)).toBe(true);
+    expect(canSetCreatedTime(9, 9)).toBe(true);
+  });
+
+  it('should refuse moving a time later', () => {
+    expect(canSetCreatedTime(9, 10)).toBe(false);
   });
 });
 

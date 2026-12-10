@@ -71,6 +71,11 @@ export interface NoteHeadingTimes {
   readonly mtime: number;
 }
 
+/**
+ * What {@link HeadingTimesIndex.setCreated} did.
+ */
+export type SetCreatedResult = 'later' | 'set' | 'unchanged' | 'untracked';
+
 interface AdvanceHeadingTimesParams {
   /**
    * The `created` times the note's properties give its anchored headings, keyed by heading id. They win over every
@@ -122,6 +127,12 @@ interface HeadingTimesIndexRecordParams {
   readonly mtime: number;
   readonly path: string;
   readonly snapshots: readonly HeadingSnapshot[];
+  readonly time: number;
+}
+
+interface HeadingTimesIndexSetCreatedParams {
+  readonly headingIndex: number;
+  readonly path: string;
   readonly time: number;
 }
 
@@ -471,6 +482,41 @@ export class HeadingTimesIndex {
   }
 
   /**
+   * Sets one heading's created time by hand.
+   *
+   * Only fills a `null` time or moves a time earlier: every synchronize keeps the minimum `created` across devices
+   * ({@link mergeHeadingNotes}), so a later time would be undone by the next one. Nothing else of the heading changes,
+   * and the note is not written to.
+   *
+   * @param params - The note, the heading's index in its tracked headings, and the time.
+   * @returns What happened: `set`, `unchanged` for the time it already has, `later` for a time after the recorded one,
+   *   `untracked` for a note or heading the index does not hold.
+   */
+  public setCreated(params: HeadingTimesIndexSetCreatedParams): SetCreatedResult {
+    const { headingIndex, path, time } = params;
+    const note = this.notes.get(path);
+    const heading = note?.headings[headingIndex];
+
+    if (!note || !heading) {
+      return 'untracked';
+    }
+
+    if (heading.created === time) {
+      return 'unchanged';
+    }
+
+    if (!canSetCreatedTime(heading.created, time)) {
+      return 'later';
+    }
+
+    this.set(path, {
+      headings: note.headings.map((record, index) => index === headingIndex ? { ...record, created: time } : record),
+      mtime: note.mtime
+    });
+    return 'set';
+  }
+
+  /**
    * Merges arriving observations without replacing a parse recorded while synchronization awaited I/O.
    *
    * Coalesced like {@link save}: a request made while one runs waits for one more run, shared by every such request.
@@ -697,6 +743,17 @@ export function advanceHeadingTimes(params: AdvanceHeadingTimesParams): HeadingT
       seen: oldRecord.seen
     };
   });
+}
+
+/**
+ * Whether a heading's created time may be set by hand to a time: only to fill a `null` time or to move it earlier.
+ *
+ * @param created - The time it has.
+ * @param time - The time asked for.
+ * @returns `true` when the time would survive the minimum the cross-device merge keeps.
+ */
+export function canSetCreatedTime(created: null | number, time: number): boolean {
+  return created === null || time <= created;
 }
 
 export function isNoteHeadingTimes(value: unknown): value is NoteHeadingTimes {

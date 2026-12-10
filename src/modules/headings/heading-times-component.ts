@@ -1,3 +1,4 @@
+import type { CommandHandlerComponent } from '@mnaoumov/obsidian-lib/command-handlers/command-handler-component';
 import type {
   App,
   CachedMetadata,
@@ -24,6 +25,7 @@ import type { HeadingTimesIndex } from './heading-times-index.ts';
 import type { VisibleLineRange } from './visible-lines.ts';
 
 import { isPluginDataPath } from '../../persistence/storage-paths.ts';
+import { SetHeadingCreatedTimeCommandHandler } from './command-handlers/set-heading-created-time-command-handler.ts';
 import { HeadingAnchorsComponent } from './heading-anchors-component.ts';
 import {
   getUsableAnchorIds,
@@ -35,6 +37,7 @@ import { getVisibleLineRange } from './visible-lines.ts';
 
 interface HeadingTimesComponentConstructorParams {
   readonly app: App;
+  readonly commandHandlerComponent: CommandHandlerComponent;
   readonly headingTimesIndex: HeadingTimesIndex;
   readonly pluginSettingsComponent: PluginSettingsComponent;
 }
@@ -72,6 +75,7 @@ const SYNCHRONIZE_DEBOUNCE_IN_MILLISECONDS = 1000;
  * title index, since nothing keeps it current while the module is off.
  */
 export class HeadingTimesComponent extends LayoutReadyComponent {
+  private readonly commandHandlerComponent: CommandHandlerComponent;
   private readonly headingAnchorsComponent: HeadingAnchorsComponent;
   private readonly headingTimesIndex: HeadingTimesIndex;
   private previousVisibleLineRange: null | VisibleLineRange = null;
@@ -80,6 +84,7 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
   public constructor(params: HeadingTimesComponentConstructorParams) {
     super(params.app);
 
+    this.commandHandlerComponent = params.commandHandlerComponent;
     this.headingTimesIndex = params.headingTimesIndex;
     this.headingAnchorsComponent = this.addChild(
       new HeadingAnchorsComponent({
@@ -91,6 +96,23 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
     this.requestSave = debounce(() => {
       invokeAsyncSafely(() => this.headingTimesIndex.save());
     }, SAVE_DEBOUNCE_IN_MILLISECONDS);
+  }
+
+  /**
+   * Registers `Set created time of the heading at the cursor` with this component as its lifetime owner, so switching the
+   * module off takes it out of the palette: it writes into an index nothing keeps current while the module is off.
+   */
+  public override async onloadAsync(): Promise<void> {
+    await super.onloadAsync();
+    await this.commandHandlerComponent.registerCommandHandlers(() => [
+      new SetHeadingCreatedTimeCommandHandler({
+        app: this.app,
+        headingTimesIndex: this.headingTimesIndex,
+        requestSave: (): void => {
+          this.requestSave();
+        }
+      })
+    ], { lifetimeOwner: this });
   }
 
   public override onunload(): void {
