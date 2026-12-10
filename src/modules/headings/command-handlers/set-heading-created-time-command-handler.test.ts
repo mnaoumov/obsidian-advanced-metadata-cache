@@ -159,6 +159,22 @@ describe('SetHeadingCreatedTimeCommandHandler', () => {
     expect(frontmatter).toEqual({ 'advanced-metadata-cache': { headings: { [id]: { created: '2026-11-20T09:05:00', note: 'kept' } } } });
   });
 
+  it('should leave the properties alone when the entry is no longer a mapping by the time they are written', async () => {
+    const id = index.get(NOTE_PATH)?.headings[1]?.id ?? '';
+    frontmatter = { 'advanced-metadata-cache': { headings: { [id]: { created: '2026-12-01T10:30:15' } } } };
+    const written = { 'advanced-metadata-cache': { headings: { [id]: ['2026-12-01T10:30:15'] } } };
+    processFrontMatter.mockImplementation((_file, updateProperties) => {
+      updateProperties(written);
+      return noopAsync();
+    });
+    promptCreatedTime.mockResolvedValue('2026-11-20 09:05');
+
+    await run(7);
+
+    expect(processFrontMatter).toHaveBeenCalledOnce();
+    expect(written).toEqual({ 'advanced-metadata-cache': { headings: { [id]: ['2026-12-01T10:30:15'] } } });
+  });
+
   it('should not write the note when the set changed nothing', async () => {
     const id = index.get(NOTE_PATH)?.headings[1]?.id ?? '';
     frontmatter = { 'advanced-metadata-cache': { headings: { [id]: { created: '2026-12-01T10:30:15' } } } };
