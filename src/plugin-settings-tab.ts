@@ -45,7 +45,7 @@ export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
         }
       }),
       this.settingEx({
-        desc: 'Whether to index `advanced-metadata-cache` code blocks, whose YAML describes the heading or block right above them the way frontmatter describes the note, so other plugins can read and search per-block properties. Reads only notes that contain code blocks. When off, nothing is indexed.',
+        desc: 'Whether to index `advanced-metadata-cache` code blocks, whose YAML describes the heading or block right above them the way properties (frontmatter) describe the note, so other plugins can read and search per-block properties. Reads only notes that contain code blocks. When off, nothing is indexed.',
         name: 'Block metadata module',
         render: (setting) => {
           setting.addToggle((toggle) => {
@@ -185,7 +185,7 @@ export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
         }
       }),
       this.settingEx({
-        desc: 'Whether other plugins may ask which notes carry a frontmatter property, or a given value of it, without scanning the whole vault. Only the properties another plugin registers are indexed, so with none registered this costs nothing. The index is kept in a file in the plugin folder, so it answers at startup straight away. When off, those plugins scan the vault themselves.',
+        desc: 'Whether other plugins may ask which notes carry a property (frontmatter), or a given value of it, without scanning the whole vault. Only the properties another plugin registers are indexed, so with none registered this costs nothing. The index is kept in a file in the plugin folder, so it answers at startup straight away. When off, those plugins scan the vault themselves.',
         name: 'Properties module',
         render: (setting) => {
           setting.addToggle((toggle) => {
@@ -200,7 +200,7 @@ export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
         }
       }),
       this.settingEx({
-        desc: 'The frontmatter properties whose values are dates, one per line, so other plugins can find notes by date or by a recurring date. An exact name, or a pattern in which `*` stands for anything: `*Date` matches `birthDate` and `startDate`. Case-sensitive. A property whose type is Date or Date & time is a date property without being listed here.',
+        desc: 'The properties (frontmatter) whose values are dates, one per line, so other plugins can find notes by date or by a recurring date. An exact name, or a pattern in which `*` stands for anything: `*Date` matches `birthDate` and `startDate`. Case-sensitive. A property whose type is Date or Date & time is a date property without being listed here.',
         name: 'Date properties',
         render: (setting) => {
           setting.addMultipleText((multipleText) => {
@@ -236,7 +236,7 @@ export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
         }
       }),
       this.settingEx({
-        desc: 'Whether to treat a frontmatter property as a name for the note carrying it, alongside its own name and its `aliases`. Nothing is indexed up front: the properties are read per note, on demand, and they join what the `Names` module answers about. Other plugins can read the same list and the same per-note answer, so the property is named here once rather than in each of them.',
+        desc: 'Whether to treat a property (frontmatter) as a name for the note carrying it, alongside its own name and its `aliases`. Nothing is indexed up front: the properties are read per note, on demand, and they join what the `Names` module answers about. Other plugins can read the same list and the same per-note answer, so the property is named here once rather than in each of them.',
         name: 'Titles module',
         render: (setting) => {
           setting.addToggle((toggle) => {
@@ -251,7 +251,7 @@ export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
         }
       }),
       this.settingEx({
-        desc: 'The frontmatter properties whose values name the note, one per line. Order matters only for the order the titles come back in.',
+        desc: 'The properties (frontmatter) whose values name the note, one per line. Order matters only for the order the titles come back in.',
         name: 'Title properties',
         render: (setting) => {
           setting.addMultipleText((multipleText) => {
@@ -264,7 +264,7 @@ export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
         visible: () => this.pluginSettingsComponent.settings.isTitlesModuleEnabled
       }),
       this.settingEx({
-        desc: 'The frontmatter key under which a note lists its own properties whose values name it: with `aliasProperties: [documentId, obj.key]`, a note carrying `documentId: 12345` and `obj: {key: alpha}` is also named `12345` and `alpha`, so a value is written once, as a property, and not copied into `aliases`. A dot steps into a nested property. Leave it empty to stop notes listing their own.',
+        desc: 'The property (a frontmatter key) under which a note lists its own properties whose values name it: with `aliasProperties: [documentId, obj.key]`, a note carrying `documentId: 12345` and `obj: {key: alpha}` is also named `12345` and `alpha`, so a value is written once, as a property, and not copied into `aliases`. A dot steps into a nested property. Leave it empty to stop notes listing their own.',
         name: 'Note alias properties key',
         render: (setting) => {
           setting.addText((text) => {
