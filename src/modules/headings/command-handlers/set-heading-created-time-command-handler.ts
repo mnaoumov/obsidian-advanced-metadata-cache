@@ -16,7 +16,6 @@ import {
   HEADING_ANCHORS_PROPERTY_NAME,
   readAnchoredCreatedTimes
 } from '../heading-anchors.ts';
-
 import {
   findHeadingIndexAtLine,
   formatCreatedTime,
@@ -103,11 +102,7 @@ export class SetHeadingCreatedTimeCommandHandler extends EditorCommandHandler {
 
     const time = parseCreatedTime(value);
 
-    if (time === null) {
-      return;
-    }
-
-    if (this.headingTimesIndex.setCreated({ headingIndex: heading.headingIndex, path: heading.path, time }) !== 'set') {
+    if ((time === null) || (this.headingTimesIndex.setCreated({ headingIndex: heading.headingIndex, path: heading.path, time }) !== 'set')) {
       return;
     }
 
@@ -147,10 +142,6 @@ export class SetHeadingCreatedTimeCommandHandler extends EditorCommandHandler {
   }
 }
 
-function getRecord(value: unknown): null | Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : null;
-}
-
 /**
  * Checks a typed created time.
  *
@@ -175,6 +166,10 @@ export function validateCreatedTime(text: string, created: null | number, now: n
   }
 
   return null;
+}
+
+function getRecord(value: unknown): null | Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : null;
 }
 
 async function promptCreatedTimeInModal(params: CreatedTimePromptParams): Promise<null | string> {

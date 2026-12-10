@@ -5,6 +5,7 @@ import type {
   TFile
 } from 'obsidian';
 
+import { noopAsync } from '@mnaoumov/typescript-lib/function';
 import { castTo } from '@mnaoumov/typescript-lib/object-utils';
 import { waitForAllAsyncOperations } from '@mnaoumov/typescript-test-toolkit/async-operation-tracking';
 import { strictProxy } from '@mnaoumov/typescript-test-toolkit/strict-proxy';
@@ -29,6 +30,10 @@ import {
   validateCreatedTime
 } from './set-heading-created-time-command-handler.ts';
 
+const promptMock = vi.hoisted(() => vi.fn<(params: unknown) => Promise<null | string>>());
+
+vi.mock('@mnaoumov/obsidian-lib/modals/prompt', () => ({ prompt: promptMock }));
+
 const NOTE_PATH = 'A.md';
 const NOW = new Date(2026, 11, 10, 12, 0).getTime();
 const RECORDED = new Date(2026, 11, 1, 10, 30, 15).getTime();
@@ -39,7 +44,7 @@ describe('SetHeadingCreatedTimeCommandHandler', () => {
   let requestSave: ReturnType<typeof vi.fn<() => void>>;
   let handler: SetHeadingCreatedTimeCommandHandler;
   let frontmatter: Record<string, unknown> | undefined;
-  let processFrontMatter: ReturnType<typeof vi.fn<(file: TFile, fn: (properties: Record<string, unknown>) => void) => Promise<void>>>;
+  let processFrontMatter: ReturnType<typeof vi.fn<(file: TFile, updateProperties: (properties: Record<string, unknown>) => void) => Promise<void>>>;
 
   beforeEach(() => {
     vi.spyOn(Date, 'now').mockReturnValue(NOW);
@@ -57,11 +62,11 @@ describe('SetHeadingCreatedTimeCommandHandler', () => {
     promptCreatedTime = vi.fn<(params: CreatedTimePromptParams) => Promise<null | string>>();
     requestSave = vi.fn<() => void>();
     frontmatter = undefined;
-    processFrontMatter = vi.fn<(file: TFile, fn: (properties: Record<string, unknown>) => void) => Promise<void>>((_file, fn) => {
+    processFrontMatter = vi.fn<(file: TFile, updateProperties: (properties: Record<string, unknown>) => void) => Promise<void>>((_file, updateProperties) => {
       if (frontmatter) {
-        fn(frontmatter);
+        updateProperties(frontmatter);
       }
-      return Promise.resolve();
+      return noopAsync();
     });
     const handlerApp = strictProxy<AppOriginal>({
       fileManager: { processFrontMatter },
@@ -162,6 +167,48 @@ describe('SetHeadingCreatedTimeCommandHandler', () => {
     await run(7);
 
     expect(processFrontMatter).not.toHaveBeenCalled();
+  });
+
+  it('should do nothing when the cursor left the heading before the command ran', async () => {
+    const getCursor = vi.fn<Editor['getCursor']>().mockReturnValueOnce({ ch: 0, line: 4 }).mockReturnValue({ ch: 0, line: 0 });
+
+    handler.buildCommand().editorCheckCallback?.(false, strictProxy<Editor>({ getCursor }), contextFor(NOTE_PATH));
+    await waitForAllAsyncOperations();
+
+    expect(promptCreatedTime).not.toHaveBeenCalled();
+  });
+
+  it('should write nothing for an unreadable or a later answer', async () => {
+    promptCreatedTime.mockResolvedValueOnce('soon').mockResolvedValueOnce('2026-12-05');
+
+    await run(7);
+    await run(7);
+
+    expect(index.get(NOTE_PATH)?.headings[1]?.created).toBe(RECORDED);
+    expect(requestSave).not.toHaveBeenCalled();
+  });
+
+  it('should not be available in an editor with no file', () => {
+    expect(handler.buildCommand().editorCheckCallback?.(true, editorAt(4), strictProxy<MarkdownFileInfo>({ file: null }))).toBe(false);
+  });
+
+  it('should ask in a prompt modal when no prompt is given', async () => {
+    promptMock.mockResolvedValue(null);
+    const defaultHandler = new SetHeadingCreatedTimeCommandHandler({
+      app: strictProxy<AppOriginal>({}),
+      headingTimesIndex: index,
+      requestSave
+    });
+
+    defaultHandler.buildCommand().editorCheckCallback?.(false, editorAt(7), contextFor(NOTE_PATH));
+    await waitForAllAsyncOperations();
+
+    expect(promptMock).toHaveBeenCalledWith(expect.objectContaining({
+      defaultValue: '2026-12-01 10:30',
+      placeholder: 'YYYY-MM-DD HH:mm',
+      title: 'Created time of "Two"'
+    }));
+    expect(requestSave).not.toHaveBeenCalled();
   });
 
   function isAvailableAt(line: number, path = NOTE_PATH): boolean {

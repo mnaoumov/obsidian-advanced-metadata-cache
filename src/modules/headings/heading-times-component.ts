@@ -108,9 +108,7 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
       new SetHeadingCreatedTimeCommandHandler({
         app: this.app,
         headingTimesIndex: this.headingTimesIndex,
-        requestSave: (): void => {
-          this.requestSave();
-        }
+        requestSave: this.requestSave
       })
     ], { lifetimeOwner: this });
   }
