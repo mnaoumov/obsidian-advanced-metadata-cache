@@ -65,12 +65,13 @@ describe('HeadingTimesComponent', () => {
 
     const settings = new PluginSettings();
     settings.isHeadingsModuleEnabled = true;
+    const pluginSettingsComponent = strictProxy<PluginSettingsComponent>({ settings });
     index = new HeadingTimesIndex({
       app: castTo<AppOriginal>(app),
       getDataFilePath: (): string => DATA_FILE_PATH,
-      pluginSettingsComponent: strictProxy<PluginSettingsComponent>({ settings })
+      pluginSettingsComponent
     });
-    component = new HeadingTimesComponent({ app: castTo<AppOriginal>(app), headingTimesIndex: index });
+    component = new HeadingTimesComponent({ app: castTo<AppOriginal>(app), headingTimesIndex: index, pluginSettingsComponent });
   });
 
   afterEach(() => {

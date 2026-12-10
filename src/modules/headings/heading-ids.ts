@@ -19,7 +19,7 @@
  * next save writes it down.
  */
 
-import { hashText } from './heading-snapshot.ts';
+import { hashText } from './text-hash.ts';
 
 /**
  * The words a handle is made of: the NATO spelling alphabet, lowercase, with no `-` inside a word.

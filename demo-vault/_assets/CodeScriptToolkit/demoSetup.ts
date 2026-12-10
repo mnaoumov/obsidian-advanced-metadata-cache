@@ -143,6 +143,7 @@ interface DatedValuesQuery {
 
 interface DemoSettingsPatch {
   readonly codeBlockLinkLanguages?: string[];
+  readonly headingAnchorFolders?: string[];
   readonly isBacklinksModuleEnabled?: boolean;
   readonly isCodeBlockLinksModuleEnabled?: boolean;
   readonly isExternalLinksModuleEnabled?: boolean;

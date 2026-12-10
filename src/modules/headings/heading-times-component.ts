@@ -19,16 +19,24 @@ import {
   MarkdownView
 } from 'obsidian';
 
+import type { PluginSettingsComponent } from '../../plugin-settings-component.ts';
 import type { HeadingTimesIndex } from './heading-times-index.ts';
 import type { VisibleLineRange } from './visible-lines.ts';
 
 import { isPluginDataPath } from '../../persistence/storage-paths.ts';
+import { HeadingAnchorsComponent } from './heading-anchors-component.ts';
+import {
+  getUsableAnchorIds,
+  readAnchoredCreatedTimes,
+  readHeadingAnchors
+} from './heading-anchors.ts';
 import { readHeadingSnapshots } from './heading-snapshot.ts';
 import { getVisibleLineRange } from './visible-lines.ts';
 
 interface HeadingTimesComponentConstructorParams {
   readonly app: App;
   readonly headingTimesIndex: HeadingTimesIndex;
+  readonly pluginSettingsComponent: PluginSettingsComponent;
 }
 
 interface HeadingTimesComponentRecordNowParams {
@@ -64,6 +72,7 @@ const SYNCHRONIZE_DEBOUNCE_IN_MILLISECONDS = 1000;
  * title index, since nothing keeps it current while the module is off.
  */
 export class HeadingTimesComponent extends LayoutReadyComponent {
+  private readonly headingAnchorsComponent: HeadingAnchorsComponent;
   private readonly headingTimesIndex: HeadingTimesIndex;
   private previousVisibleLineRange: null | VisibleLineRange = null;
   private readonly requestSave: Debouncer<[], void>;
@@ -72,6 +81,13 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
     super(params.app);
 
     this.headingTimesIndex = params.headingTimesIndex;
+    this.headingAnchorsComponent = this.addChild(
+      new HeadingAnchorsComponent({
+        app: params.app,
+        headingTimesIndex: params.headingTimesIndex,
+        pluginSettingsComponent: params.pluginSettingsComponent
+      })
+    );
     this.requestSave = debounce(() => {
       invokeAsyncSafely(() => this.headingTimesIndex.save());
     }, SAVE_DEBOUNCE_IN_MILLISECONDS);
@@ -251,12 +267,16 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
       return;
     }
     const { cache, content, file, time } = params;
+    const headingLines = (cache?.headings ?? []).map((heading) => heading.position.start.line);
     this.headingTimesIndex.record({
+      anchoredCreated: readAnchoredCreatedTimes(cache?.frontmatter),
+      anchorIds: getUsableAnchorIds(readHeadingAnchors(content.split(/\r?\n/), headingLines)),
       mtime: file.stat.mtime,
       path: file.path,
       snapshots: readHeadingSnapshots(content, cache?.headings),
       time
     });
+    this.headingAnchorsComponent.queue({ content, file, frontmatter: cache?.frontmatter, time });
     this.requestSave();
   }
 

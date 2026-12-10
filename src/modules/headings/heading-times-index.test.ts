@@ -49,6 +49,42 @@ describe('advanceHeadingTimes', () => {
     ]);
   });
 
+  describe('in-note anchors', () => {
+    it('should pair a heading with the record of its anchor before matching by text', () => {
+      const previous = [{ ...record('A', { created: 1, modified: 1, seen: null }), id: 'first' }, { ...record('A', { created: 2, modified: 2, seen: null }), id: 'second', line: 2 }];
+      const next = advanceHeadingTimes({ anchorIds: ['second', 'first'], previous, snapshots: [snapshot('A'), snapshot('A', '', 2)], time: 9 });
+
+      expect(next.map((heading) => [heading.id, heading.created])).toEqual([['second', 2], ['first', 1]]);
+    });
+
+    it('should take the anchor as the id of a note seen for the first time, with its written created time', () => {
+      const next = advanceHeadingTimes({ anchoredCreated: new Map([['charlie-delta', 7]]), anchorIds: ['charlie-delta'], previous: null, snapshots: [snapshot('A')], time: 9 });
+
+      expect(next).toEqual([{ ...snapshot('A'), created: 7, id: 'charlie-delta', modified: null, seen: null }]);
+    });
+
+    it('should let a written created time win over the recorded one', () => {
+      const previous = [record('A', { created: 1, modified: 1, seen: null })];
+      const next = advanceHeadingTimes({ anchoredCreated: new Map([['id-a', 3]]), anchorIds: ['id-a'], previous, snapshots: [snapshot('A')], time: 9 });
+
+      expect(next[0]?.created).toBe(3);
+    });
+
+    it('should carry the created time of a section moved in with its anchor', () => {
+      const next = advanceHeadingTimes({ anchorIds: ['moved-in'], carriedCreated: new Map([['moved-in', 4]]), previous: [], snapshots: [snapshot('A')], time: 9 });
+
+      expect(next[0]).toMatchObject({ created: 4, id: 'moved-in', modified: 9 });
+    });
+
+    it('should not hand an id taken by an anchor to another heading', () => {
+      const previous = [record('A', { created: 1, modified: 1, seen: null })];
+      const next = advanceHeadingTimes({ anchorIds: [null, 'id-a'], previous, snapshots: [snapshot('A'), snapshot('B', '', 2)], time: 9 });
+
+      expect(next[1]?.id).toBe('id-a');
+      expect(next[0]?.id).not.toBe('id-a');
+    });
+  });
+
   describe('heading ids', () => {
     it('should give the headings of a first parse distinct ids, also two of the same text', () => {
       const records = advanceHeadingTimes({ previous: null, snapshots: [snapshot('A'), snapshot('A', '', 2), snapshot('B', '', 4)], time: 5 });
@@ -143,6 +179,17 @@ describe('HeadingTimesIndex', () => {
     expect(index.getHeadingTimes(castTo<never>(file))).toEqual([
       { created: null, heading: 'A', level: 1, line: 0, modified: null, seen: null }
     ]);
+  });
+
+  it('should carry the created time of an anchored section cut from one note and pasted into another', () => {
+    index.trackEmpty('Source.md', 0);
+    index.record({ mtime: 1, path: 'Source.md', snapshots: [snapshot('A')], time: 3 });
+    const id = index.get('Source.md')?.headings[0]?.id ?? '';
+    index.record({ mtime: 2, path: 'Source.md', snapshots: [], time: 4 });
+    index.trackEmpty('Target.md', 0);
+    index.record({ anchorIds: [id], mtime: 5, path: 'Target.md', snapshots: [snapshot('A')], time: 5 });
+
+    expect(index.get('Target.md')?.headings[0]).toMatchObject({ created: 3, id, modified: 5 });
   });
 
   it('should answer an untracked note with its current headings and no times', () => {

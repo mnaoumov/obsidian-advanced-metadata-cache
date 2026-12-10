@@ -24,6 +24,9 @@
 
 import type { HeadingCache } from 'obsidian';
 
+import { readHeadingAnchors } from './heading-anchors.ts';
+import { hashText } from './text-hash.ts';
+
 /**
  * One heading of one parse of a note.
  */
@@ -77,30 +80,6 @@ interface MatcherState {
 }
 
 /**
- * Hashes a string's UTF-8 bytes with 32-bit FNV-1a, rendered in base 36.
- *
- * A change detector, not a security boundary: two different sections colliding costs one missed
- * `modified` stamp, which is the same as the edit never having been seen.
- *
- * @param text - The text to hash.
- * @returns The hash.
- */
-export function hashText(text: string): string {
-  // eslint-disable-next-line no-magic-numbers -- The FNV-1a 32-bit offset basis.
-  let hash = 0x81_1C_9D_C5;
-
-  for (const byte of new TextEncoder().encode(text)) {
-    // eslint-disable-next-line no-bitwise -- FNV-1a is defined on XOR.
-    hash ^= byte;
-    // eslint-disable-next-line no-magic-numbers -- The FNV-1a 32-bit prime.
-    hash = Math.imul(hash, 0x01_00_01_93);
-  }
-
-  // eslint-disable-next-line no-bitwise, no-magic-numbers -- `>>> 0` reads the 32 bits as unsigned; base 36 is the shortest radix `toString` offers.
-  return (hash >>> 0).toString(36);
-}
-
-/**
  * Pairs each heading of a new parse with the heading of the previous parse it continues, if any.
  *
  * @param oldHeadings - The previous parse, in document order.
@@ -130,12 +109,31 @@ export function readHeadingSnapshots(content: string, headingCaches: readonly He
     return [];
   }
 
-  const lines = content.split(/\r?\n/);
   const headings = headingCaches.map((headingCache) => ({
     level: headingCache.level,
     line: headingCache.position.start.line,
     text: headingCache.heading
   }));
+  const lines = content.split(/\r?\n/);
+
+  /*
+   * A heading's anchor line (`^charlie-delta` under it) is identity, not content: it is left out of every hash with
+   * the blank lines right after it, which is the blank line the writer adds below it, so writing one stamps nothing
+   * as modified.
+   */
+  const anchorLines = new Set<number>();
+  for (const anchor of readHeadingAnchors(lines, headings.map((heading) => heading.line))) {
+    if (!anchor) {
+      continue;
+    }
+    anchorLines.add(anchor.line);
+    for (let line = anchor.line + 1; line < lines.length && lines[line]?.trim() === ''; line++) {
+      anchorLines.add(line);
+    }
+  }
+  function sliceContent(fromLine: number, toLine: number): string[] {
+    return lines.slice(fromLine, toLine).filter((_line, offset) => !anchorLines.has(fromLine + offset));
+  }
 
   return headings.map((heading, index) => {
     const nextHeadingLine = headings[index + 1]?.line ?? lines.length;
@@ -148,13 +146,13 @@ export function readHeadingSnapshots(content: string, headingCaches: readonly He
       }
     }
 
-    const body = joinTrimmed(lines.slice(heading.line + 1, nextHeadingLine));
+    const body = joinTrimmed(sliceContent(heading.line + 1, nextHeadingLine));
 
     return {
       bodyHash: body ? hashText(body) : '',
       level: heading.level,
       line: heading.line,
-      subtreeHash: hashText(`${String(heading.level)}\n${heading.text}\n${joinTrimmed(lines.slice(heading.line + 1, subtreeEndLine))}`),
+      subtreeHash: hashText(`${String(heading.level)}\n${heading.text}\n${joinTrimmed(sliceContent(heading.line + 1, subtreeEndLine))}`),
       text: heading.text
     };
   });
