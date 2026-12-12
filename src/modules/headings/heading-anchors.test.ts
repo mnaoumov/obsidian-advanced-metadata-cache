@@ -62,6 +62,10 @@ describe('readHeadingAnchors and getUsableAnchorIds', () => {
     expect(readHeadingAnchors(lines, [0, 4, 7])).toEqual([{ id: 'charlie-delta', line: 2 }, null, null]);
   });
 
+  it('should read the lines a stale cache places past the end of the note as blank', () => {
+    expect(readHeadingAnchors(['# A'], [0, 5])).toEqual([null, null]);
+  });
+
   it('should drop a duplicate anchor and one that is not a heading id', () => {
     const anchors = [{ id: 'alpha-bravo', line: 1 }, { id: 'alpha-bravo', line: 3 }, { id: 'Custom', line: 5 }, null];
 

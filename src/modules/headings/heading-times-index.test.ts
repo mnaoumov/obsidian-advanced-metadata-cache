@@ -25,7 +25,13 @@ import {
   SEEN_RESOLUTION_IN_MILLISECONDS
 } from './heading-times-index.ts';
 
+interface StoredHeadingTimes {
+  readonly notes: Record<string, unknown>;
+}
+
 const DATA_FILE_PATH = 'heading-times.json';
+// One more than the index keeps the created times of.
+const RETIRED_HEADING_COUNT = 1001;
 
 describe('advanceHeadingTimes', () => {
   it('should start a note not tracked before with no times at all', () => {
@@ -154,6 +160,13 @@ describe('advanceHeadingTimes', () => {
 
       expect(mergeHeadingNotes(current, observed).headings[0]).toMatchObject({ created: 1, id: 'id-a', modified: 9 });
     });
+
+    it('should keep whichever device\'s time is known where the other has none', () => {
+      const current = { headings: [record('A', { created: null, modified: 7, seen: null })], mtime: 1 };
+      const observed = { headings: [record('A', { created: 3, modified: null, seen: 5 })], mtime: 1 };
+
+      expect(mergeHeadingNotes(current, observed).headings[0]).toMatchObject({ created: 3, modified: 7, seen: 5 });
+    });
   });
 });
 
@@ -191,6 +204,84 @@ describe('HeadingTimesIndex', () => {
     index.record({ anchorIds: [id], mtime: 5, path: 'Target.md', snapshots: [snapshot('A')], time: 5 });
 
     expect(index.get('Target.md')?.headings[0]).toMatchObject({ created: 3, id, modified: 5 });
+  });
+
+  it('should forget the created time of the oldest heading that left a note once more than it keeps have left', () => {
+    const snapshots = Array.from({ length: RETIRED_HEADING_COUNT }, (_value, line) => snapshot(`Heading ${String(line)}`, '', line));
+    index.trackEmpty('Source.md', 0);
+    index.record({ mtime: 1, path: 'Source.md', snapshots, time: 3 });
+    const ids = index.get('Source.md')?.headings.map((heading) => heading.id) ?? [];
+    index.delete('Source.md');
+    index.trackEmpty('Target.md', 0);
+    index.record({
+      anchorIds: [ids[0] ?? null, ids.at(-1) ?? null],
+      mtime: 5,
+      path: 'Target.md',
+      snapshots: [snapshot('Heading 0'), snapshot('Last', '', 1)],
+      time: 5
+    });
+
+    expect(index.get('Target.md')?.headings.map((heading) => heading.created)).toEqual([5, 3]);
+  });
+
+  it('should keep no created time for a heading that left its note before one was known', () => {
+    index.record({ mtime: 1, path: 'Source.md', snapshots: [snapshot('A')], time: 3 });
+    const id = index.get('Source.md')?.headings[0]?.id ?? null;
+    index.delete('Source.md');
+    index.trackEmpty('Target.md', 0);
+    index.record({ anchorIds: [id], mtime: 5, path: 'Target.md', snapshots: [snapshot('A')], time: 5 });
+
+    expect(index.get('Target.md')?.headings[0]).toMatchObject({ created: 5, id });
+  });
+
+  it('should answer the times with each heading\'s id, and a null id for a note it does not track', () => {
+    const tracked = app.vault.createSync__('Alpha.md', '# A\n');
+    const untracked = app.vault.createSync__('Beta.md', '# B\n');
+    index.record({ mtime: 1, path: 'Alpha.md', snapshots: [snapshot('A')], time: 1 });
+
+    expect(index.getHeadingTimesWithIds(castTo<never>(tracked)).map((heading) => heading.id)).toEqual([index.get('Alpha.md')?.headings[0]?.id]);
+    expect(index.getHeadingTimesWithIds(castTo<never>(untracked))).toEqual([
+      { created: null, heading: 'B', id: null, level: 1, line: 0, modified: null, seen: null }
+    ]);
+  });
+
+  describe('synchronize from a storage read whole', () => {
+    it('should merge tracked notes, adopt saved ones, and drop saved notes the storage no longer holds', async () => {
+      index.record({ mtime: 1, path: 'A.md', snapshots: [snapshot('A')], time: 1 });
+      index.record({ mtime: 1, path: 'Gone.md', snapshots: [snapshot('Gone')], time: 1 });
+      index.record({ mtime: 1, path: 'Deleted.md', snapshots: [snapshot('Deleted')], time: 1 });
+      await index.save();
+      const stored = JSON.parse(await app.vault.adapter.read(DATA_FILE_PATH)) as StoredHeadingTimes;
+      index.delete('Deleted.md');
+      index.record({ mtime: 1, path: 'Unsaved.md', snapshots: [snapshot('Unsaved')], time: 1 });
+      const a = index.get('A.md');
+      await app.vault.adapter.write(
+        DATA_FILE_PATH,
+        JSON.stringify({
+          notes: {
+            'A.md': { ...a, headings: a?.headings.map((heading) => ({ ...heading, created: 5, modified: 9 })) },
+            'Arrived.md': { headings: [{ ...snapshot('Arrived'), created: 1, id: 'alpha-alpha', modified: 1, seen: 1 }], mtime: 1 },
+            'Deleted.md': stored.notes['Deleted.md']
+          },
+          version: 1
+        })
+      );
+
+      await index.synchronize();
+
+      expect(index.getPaths().sort()).toEqual(['A.md', 'Arrived.md', 'Unsaved.md']);
+      expect(index.get('A.md')?.headings[0]).toMatchObject({ created: 5, modified: 9 });
+    });
+
+    it('should change nothing when the storage holds a file it cannot read', async () => {
+      index.record({ mtime: 1, path: 'A.md', snapshots: [snapshot('A')], time: 1 });
+      await index.save();
+      await app.vault.adapter.write(DATA_FILE_PATH, '{');
+
+      await index.synchronize();
+
+      expect(index.getPaths()).toEqual(['A.md']);
+    });
   });
 
   it('should answer an untracked note with its current headings and no times', () => {
@@ -246,6 +337,18 @@ describe('HeadingTimesIndex', () => {
     await index.load();
 
     expect(index.getPaths()).toEqual([]);
+  });
+
+  it('should keep a note recorded while the load is in flight over the saved one', async () => {
+    const saved = { headings: [record('Saved', { created: 1, modified: null, seen: null })], mtime: 1 };
+    await app.vault.adapter.write(DATA_FILE_PATH, JSON.stringify({ notes: { 'Alpha.md': saved, 'Beta.md': saved }, version: 1 }));
+
+    const loadPromise = index.load();
+    index.record({ mtime: 2, path: 'Alpha.md', snapshots: [snapshot('Live')], time: 2 });
+    await loadPromise;
+
+    expect(index.get('Alpha.md')?.headings.map((heading) => heading.text)).toEqual(['Live']);
+    expect(index.get('Beta.md')).toEqual(saved);
   });
 
   it('should keep the well-formed notes of a file and drop the rest', async () => {

@@ -19,6 +19,8 @@
  * next save writes it down.
  */
 
+import { ensureNonNullable } from '@mnaoumov/typescript-lib/type-guards';
+
 import { hashText } from './text-hash.ts';
 
 /**
@@ -132,7 +134,7 @@ function encodeHeadingId(value: number): string {
   const words: string[] = [];
   let rest = value;
   while (words.length < MIN_HEADING_ID_WORD_COUNT || rest > 0) {
-    words.push(HEADING_ID_WORDS[rest % HEADING_ID_WORDS.length] ?? '');
+    words.push(ensureNonNullable(HEADING_ID_WORDS[rest % HEADING_ID_WORDS.length]));
     rest = Math.floor(rest / HEADING_ID_WORDS.length);
   }
   return words.join('-');
