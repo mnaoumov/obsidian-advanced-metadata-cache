@@ -721,7 +721,7 @@ export function advanceHeadingTimes(params: AdvanceHeadingTimesParams): HeadingT
   }));
 
   return snapshots.map((snapshot, index) => {
-    const id = ids[index] ?? '';
+    const id = ensureNonNullable(ids[index]);
     const writtenCreated = anchoredCreated.get(id) ?? null;
     const carried = (anchorIds[index] ?? null) === null ? null : carriedCreated.get(id) ?? null;
 
@@ -844,7 +844,7 @@ function ensureHeadingIds(note: NoteHeadingTimes): NoteHeadingTimes {
     return note;
   }
   const ids = assignHeadingIds(headings);
-  return { ...note, headings: headings.map((heading, index) => ({ ...heading, id: ids[index] ?? '' })) };
+  return { ...note, headings: headings.map((heading, index) => ({ ...heading, id: ensureNonNullable(ids[index]) })) };
 }
 
 function isHeadingTimesRecord(value: unknown): value is HeadingTimesRecord {

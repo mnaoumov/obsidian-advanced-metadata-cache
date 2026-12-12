@@ -370,12 +370,15 @@ describe('HeadingTimesDisplayComponent', () => {
       const strayEl = containerEl.createSpan({ cls: HEADING_TIMES_LINE_CLASS });
       strayEl.createEl('details').createEl('summary');
       strayEl.dataset['path'] = 'Missing.md';
+      const barerEl = containerEl.createSpan({ cls: HEADING_TIMES_LINE_CLASS });
+      Object.assign(barerEl.dataset, { heading: 'One', line: '0', path: 'Note.md' });
 
       headingTimes = [{ ...castTo<HeadingTimesWithId>(headingTimes[0]), created: NOW - 2 * HOUR_IN_MILLISECONDS }];
       vi.advanceTimersByTime(HEADING_TIMES_DISPLAY_REFRESH_INTERVAL_IN_MILLISECONDS);
 
       expect(getSummaries(sectionEl)).toEqual(['created 2 hours ago · modified an hour ago · seen unknown']);
       expect(strayEl.classList.contains(`${HEADING_TIMES_LINE_CLASS}-empty`)).toBe(true);
+      expect(barerEl.querySelector('details')).toBeNull();
     });
   });
 
