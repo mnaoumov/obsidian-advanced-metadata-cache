@@ -23,24 +23,13 @@ import { PluginSettings } from '../../plugin-settings.ts';
 import {
   HEADING_ANCHORS_CHECK_INTERVAL_IN_MILLISECONDS,
   HEADING_ANCHORS_QUIET_IN_MILLISECONDS,
-  HeadingAnchorsComponent,
-  isInFolder
+  HeadingAnchorsComponent
 } from './heading-anchors-component.ts';
 import { readHeadingSnapshots } from './heading-snapshot.ts';
 import { HeadingTimesIndex } from './heading-times-index.ts';
 
 const NOW = 1_000_000;
 const CONTENT = '# A\n\ntext';
-
-describe('isInFolder', () => {
-  it('should match a folder and its subfolders, the whole vault for /, and nothing for a blank entry', () => {
-    expect(isInFolder('Notes/a.md', 'Notes')).toBe(true);
-    expect(isInFolder('Notes/Sub/a.md', '/Notes/')).toBe(true);
-    expect(isInFolder('Notes2/a.md', 'Notes')).toBe(false);
-    expect(isInFolder('a.md', '/')).toBe(true);
-    expect(isInFolder('a.md', ' ')).toBe(false);
-  });
-});
 
 describe('HeadingAnchorsComponent', () => {
   let app: App;

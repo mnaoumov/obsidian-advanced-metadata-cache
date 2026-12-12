@@ -110,7 +110,7 @@ advanced-metadata-cache:
 - **A created time written in the note wins**, so you can correct one by hand.
 - **Only created is written.** **modified** changes with every edit and **seen** with every look, so writing them would rewrite the note while you type; they stay in the plugin's record.
 - **The note is written only when you are not editing it**: when it is not open in the editor, or after half a minute without a change.
-- A note anywhere in the vault opts in on its own by carrying the `advanced-metadata-cache` property with a `headings` key. `/` in the setting covers the whole vault.
+- A note anywhere in the vault opts in on its own by carrying the `advanced-metadata-cache` property with a `headings` key. In the setting, a folder covers everything inside it, a single note, a glob such as `Journal/**/*.md` or a regular expression such as `/^Topics\//` works too, and `/` covers the whole vault.
 
 ```code-button
 ---

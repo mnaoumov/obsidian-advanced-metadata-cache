@@ -1,3 +1,4 @@
+import { HEADING_ANCHOR_PATH_SYNTAX_VERSION } from './modules/headings/heading-anchor-paths.ts';
 import { DEFAULT_PLUGIN_DATA_FOLDER } from './persistence/storage-paths.ts';
 
 export class PluginSettings {
@@ -49,15 +50,23 @@ export class PluginSettings {
   public defaultTimeZone = '';
 
   /**
-   * The folders whose notes carry their headings' ids in the note itself: each heading gets its id as a block id on
-   * the line after it (`^charlie-delta`) and its `created` time in the note's properties, under
-   * `advanced-metadata-cache.headings`. A folder covers its subfolders, and `/` covers the whole vault. A note that
-   * already carries that property is written whatever this says, so a note can opt in on its own.
+   * The notes whose headings carry their ids in the note itself: each heading gets its id as a block id on the line
+   * after it (`^charlie-delta`) and its `created` time in the note's properties, under
+   * `advanced-metadata-cache.headings`. Entries take the `PathSettings` syntax of `@mnaoumov/obsidian-lib`: plain
+   * paths (a folder covers its subfolders), globs and `/regular expressions/flags`, case-insensitive; `/` alone covers
+   * the whole vault. A note that already carries that property is written whatever this says, so a note can opt in
+   * on its own.
    *
    * Empty by default: nothing is ever written into a note unless asked. Read only while
    * {@link PluginSettings.isHeadingsModuleEnabled} is on.
    */
   public headingAnchorFolders: string[] = [];
+
+  /**
+   * The syntax {@link PluginSettings.headingAnchorFolders} is saved in. A record without it holds the folder names
+   * of version 1, converted on load.
+   */
+  public headingAnchorPathSyntaxVersion = HEADING_ANCHOR_PATH_SYNTAX_VERSION;
 
   public isBacklinksModuleEnabled = true;
 

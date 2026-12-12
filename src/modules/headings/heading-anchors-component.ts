@@ -25,6 +25,7 @@ import { MarkdownView } from 'obsidian';
 import type { PluginSettingsComponent } from '../../plugin-settings-component.ts';
 import type { HeadingTimesIndex } from './heading-times-index.ts';
 
+import { isInHeadingAnchorPaths } from './heading-anchor-paths.ts';
 import {
   getAnchoredHeadings,
   HEADING_ANCHORS_HEADINGS_KEY,
@@ -86,7 +87,7 @@ export class HeadingAnchorsComponent extends ComponentEx {
    * @returns Whether it is opted in.
    */
   public isOptedIn(path: string, frontmatter: unknown): boolean {
-    return getAnchoredHeadings(frontmatter) !== null || this.pluginSettingsComponent.settings.headingAnchorFolders.some((folder) => isInFolder(path, folder));
+    return getAnchoredHeadings(frontmatter) !== null || isInHeadingAnchorPaths(path, this.pluginSettingsComponent.settings.headingAnchorFolders);
   }
 
   public override onload(): void {
@@ -178,22 +179,4 @@ export class HeadingAnchorsComponent extends ComponentEx {
       });
     }
   }
-}
-
-/**
- * Whether a path is inside a folder of the setting. `/` is the whole vault, and blank entries match nothing.
- *
- * @param path - The note's vault-relative path.
- * @param folder - The folder as written in the setting.
- * @returns Whether the note is in it.
- */
-export function isInFolder(path: string, folder: string): boolean {
-  const normalized = folder.trim().replaceAll(/^\/+|\/+$/g, '');
-  if (folder.trim() === '/') {
-    return true;
-  }
-  if (normalized === '') {
-    return false;
-  }
-  return path.startsWith(`${normalized}/`);
 }
