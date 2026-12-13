@@ -1,5 +1,24 @@
 # CHANGELOG
 
+## 2.13.0
+
+This release has 3 new features, 2 fixes and 1 documentation change. 5 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
+
+### New
+
+- Set the created time of a heading by hand (#9)
+- **headings:** keep heading ids and created times in the note, opt-in
+- **headings:** keep a heading times line unfolded by heading, not by its text
+
+### Fixed
+
+- **deps:** read local index stores in batches at start-up
+- **settings:** say properties, not frontmatter, in setting descriptions
+
+### Documentation
+
+- **demo-vault:** explain the saved heading anchor path syntax version
+
 ## 2.12.0
 
 This release has 1 new feature.
