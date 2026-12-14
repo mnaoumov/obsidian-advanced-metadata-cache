@@ -76,6 +76,7 @@ function createHarness(
     codeBlockLinkLanguages: [],
     datePropertyNames: ['date', '*Date'],
     headingAnchorFolders: [],
+    headingCreatedTimeFormat: '',
     isBacklinksModuleEnabled,
     isBlockMetadataModuleEnabled: isBacklinksModuleEnabled,
     isCodeBlockLinksModuleEnabled: isBacklinksModuleEnabled,
@@ -107,6 +108,7 @@ function createHarness(
         codeBlockLinkLanguages: '',
         datePropertyNames: '',
         headingAnchorFolders: '',
+        headingCreatedTimeFormat: '',
         isBacklinksModuleEnabled: '',
         isBlockMetadataModuleEnabled: '',
         isCodeBlockLinksModuleEnabled: '',
@@ -201,6 +203,7 @@ describe('PluginSettingsTab', () => {
       'Headings module',
       'Show heading times',
       'Heading anchors in notes',
+      'Created time format',
       'Link texts module',
       'Names module',
       'Properties module',
@@ -231,6 +234,7 @@ describe('PluginSettingsTab', () => {
       'isHeadingsModuleEnabled',
       'shouldShowHeadingTimes',
       'headingAnchorFolders',
+      'headingCreatedTimeFormat',
       'isLinkTextsModuleEnabled',
       'isNamesModuleEnabled',
       'isPropertiesModuleEnabled',
@@ -254,13 +258,13 @@ describe('PluginSettingsTab', () => {
   it('should show the options belonging to a module that is on', () => {
     const harness = createHarness(true, true, true);
 
-    expect(harness.definitions.map((definition) => checkIsVisible(definition))).toStrictEqual([true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true]);
+    expect(harness.definitions.map((definition) => checkIsVisible(definition))).toStrictEqual([true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true]);
   });
 
   it('should hide the options belonging to a module that is off, leaving every module toggle visible', () => {
     const harness = createHarness(false);
 
-    expect(harness.definitions.map((definition) => checkIsVisible(definition))).toStrictEqual([true, true, false, true, false, true, true, true, false, false, true, true, true, false, false, true, true, false, false, false, false, true, false, false, true, false, true, true]);
+    expect(harness.definitions.map((definition) => checkIsVisible(definition))).toStrictEqual([true, true, false, true, false, true, true, true, false, false, false, true, true, true, false, false, true, true, false, false, false, false, true, false, false, true, false, true, true]);
   });
 
   it('should hide the titles-in-autocomplete toggle until BOTH modules it needs are on', () => {
@@ -269,9 +273,9 @@ describe('PluginSettingsTab', () => {
 
     // It reads a title through the `Titles` module and puts it in the `Names` module's array, so
     // either one being off leaves it inert - and an inert toggle is worse than an absent one.
-    expect(checkIsVisible(titlesOnly.definitions[20])).toBe(false);
-    expect(checkIsVisible(namesOnly.definitions[20])).toBe(false);
-    expect(checkIsVisible(createHarness(true, true, true).definitions[20])).toBe(true);
+    expect(checkIsVisible(titlesOnly.definitions[21])).toBe(false);
+    expect(checkIsVisible(namesOnly.definitions[21])).toBe(false);
+    expect(checkIsVisible(createHarness(true, true, true).definitions[21])).toBe(true);
   });
 
   it('should re-render the tab when the backlinks module toggle changes, so the hidden rows follow it', async () => {

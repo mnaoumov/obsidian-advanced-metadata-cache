@@ -68,6 +68,15 @@ export class PluginSettings {
    */
   public headingAnchorPathSyntaxVersion = HEADING_ANCHOR_PATH_SYNTAX_VERSION;
 
+  /**
+   * A `moment` format string, such as `YYYY-MM-DD HH.mm.ss`, that `Set created time of the heading at the cursor`
+   * accepts besides its built-in forms (`YYYY-MM-DD`, `YYYY-MM-DD HH:mm`, `YYYY-MM-DD HH:mm:ss`), read strictly, and
+   * prefills its prompt in.
+   *
+   * Empty by default: the built-in forms only. Read only while {@link PluginSettings.isHeadingsModuleEnabled} is on.
+   */
+  public headingCreatedTimeFormat = '';
+
   public isBacklinksModuleEnabled = true;
 
   /**

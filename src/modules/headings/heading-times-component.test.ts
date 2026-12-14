@@ -55,11 +55,16 @@ import {
 const DATA_FILE_PATH = 'heading-times.json';
 const NOW = 1_000_000;
 
+interface CreatedTimeFormatReader {
+  readonly getCreatedTimeFormat: () => string;
+}
+
 describe('HeadingTimesComponent', () => {
   let app: App;
   let component: HeadingTimesComponent;
   let index: HeadingTimesIndex;
   let registerCommandHandlers: ReturnType<typeof vi.fn<CommandHandlerComponent['registerCommandHandlers']>>;
+  let settings: PluginSettings;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -67,7 +72,7 @@ describe('HeadingTimesComponent', () => {
     vi.spyOn(Date, 'now').mockReturnValue(NOW);
     app = App.createConfigured__();
 
-    const settings = new PluginSettings();
+    settings = new PluginSettings();
     settings.isHeadingsModuleEnabled = true;
     const pluginSettingsComponent = strictProxy<PluginSettingsComponent>({ settings });
     index = new HeadingTimesIndex({
@@ -368,6 +373,16 @@ describe('HeadingTimesComponent', () => {
       const commandHandlerFactory = registerCommandHandlers.mock.calls[0]?.[0] ?? ((): CommandHandler[] => []);
       expect(commandHandlerFactory().map((handler) => handler.buildCommand().id)).toEqual(['set-heading-created-time']);
       expect(registerCommandHandlers.mock.calls[0]?.[1]).toEqual({ lifetimeOwner: component });
+    });
+
+    it('should hand the command the created time format from the settings as they stand when it runs', async () => {
+      await load();
+
+      const commandHandlerFactory = registerCommandHandlers.mock.calls[0]?.[0] ?? ((): CommandHandler[] => []);
+      const [handler] = commandHandlerFactory();
+      settings.headingCreatedTimeFormat = 'YYYY-MM-DD HH.mm.ss';
+
+      expect(castTo<CreatedTimeFormatReader>(handler).getCreatedTimeFormat()).toBe('YYYY-MM-DD HH.mm.ss');
     });
   });
 

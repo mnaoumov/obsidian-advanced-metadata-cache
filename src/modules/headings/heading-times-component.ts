@@ -78,6 +78,7 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
   private readonly commandHandlerComponent: CommandHandlerComponent;
   private readonly headingAnchorsComponent: HeadingAnchorsComponent;
   private readonly headingTimesIndex: HeadingTimesIndex;
+  private readonly pluginSettingsComponent: PluginSettingsComponent;
   private previousVisibleLineRange: null | VisibleLineRange = null;
   private readonly requestSave: Debouncer<[], void>;
 
@@ -86,6 +87,7 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
 
     this.commandHandlerComponent = params.commandHandlerComponent;
     this.headingTimesIndex = params.headingTimesIndex;
+    this.pluginSettingsComponent = params.pluginSettingsComponent;
     this.headingAnchorsComponent = this.addChild(
       new HeadingAnchorsComponent({
         app: params.app,
@@ -107,6 +109,7 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
     await this.commandHandlerComponent.registerCommandHandlers(() => [
       new SetHeadingCreatedTimeCommandHandler({
         app: this.app,
+        getCreatedTimeFormat: (): string => this.pluginSettingsComponent.settings.headingCreatedTimeFormat,
         headingTimesIndex: this.headingTimesIndex,
         requestSave: this.requestSave
       })
