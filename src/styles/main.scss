@@ -47,6 +47,16 @@
     padding: 0 var(--size-2-2);
   }
 
+  // The daily note button after a date, a small icon on the text's line as in the Properties panel.
+  .advanced-metadata-cache-block-metadata-daily-note {
+    display: inline-flex;
+    margin-inline-start: var(--size-2-1);
+    padding: 0 var(--size-2-1);
+    vertical-align: middle;
+
+    --icon-size: var(--icon-xs);
+  }
+
   .advanced-metadata-cache-block-metadata-error {
     color: var(--text-error);
     padding: var(--size-2-1) 0;

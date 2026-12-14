@@ -9,8 +9,10 @@
  * holds, or, for the properties the user chose in the settings, shows their values (see
  * {@link getBlockMetadataSummaryText}). Unfolded, each property is a row: a scalar is its text, a list is its members, and a string that is wholly one
  * link (a wikilink, a markdown link, a bare URL or an e-mail address, read the way Obsidian's Properties panel reads
- * them, see `block-metadata-links.ts`) is a link that opens like any other. Anything else (a mapping, a list inside a
- * list) is shown as JSON. A fence whose YAML does not read as a mapping shows the error instead, the same one the API
+ * them, see `block-metadata-links.ts`) is a link that opens like any other. A string that is wholly one date
+ * (`YYYY-MM-DD`) gets the button the Properties panel gives a `date` property while the core Daily notes plugin is on,
+ * which opens that day's daily note, creating it if it is missing. Anything else (a mapping, a list inside a list) is
+ * shown as JSON. A fence whose YAML does not read as a mapping shows the error instead, the same one the API
  * reports.
  */
 
@@ -18,10 +20,18 @@ import type { App } from 'obsidian';
 
 import { appendCodeBlock } from '@mnaoumov/obsidian-lib/html-element';
 import { invokeAsyncSafely } from '@mnaoumov/typescript-lib/async';
+import {
+  castTo,
+  extractDefaultExportInterop
+} from '@mnaoumov/typescript-lib/object-utils';
 import { ensureNonNullable } from '@mnaoumov/typescript-lib/type-guards';
+import { InternalPluginName } from '@obsidian-typings/obsidian-public-latest/implementations';
 import {
   getLinkpath,
-  Keymap
+  Keymap,
+  moment as moment_,
+  setIcon,
+  setTooltip
 } from 'obsidian';
 
 import type { BlockMetadataLink } from './block-metadata-links.ts';
@@ -35,7 +45,14 @@ import { parseBlockMetadataProperties } from './block-metadata-parser.ts';
  */
 export const BLOCK_METADATA_PANEL_CLASS = 'advanced-metadata-cache-block-metadata';
 
+const moment = extractDefaultExportInterop(moment_);
+
 const SUMMARY_SEPARATOR = ' · ';
+
+/**
+ * The format of a value that gets the daily note button, the one the Properties panel stores a `date` property in.
+ */
+const DAILY_NOTE_DATE_FORMAT = 'YYYY-MM-DD';
 
 /**
  * What {@link renderBlockMetadataPanel} renders.
@@ -181,6 +198,17 @@ function getSummaryValueText(value: unknown): string {
 }
 
 /**
+ * Whether a string value is wholly one valid date, which the Properties panel would show as a `date` property. A date
+ * with a time is not: the Properties panel gives a `datetime` property no daily note button either.
+ *
+ * @param value - The value.
+ * @returns Whether it is a date.
+ */
+function isDailyNoteDate(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && moment(value, DAILY_NOTE_DATE_FORMAT, true).isValid();
+}
+
+/**
  * Stops a press on the summary from moving focus to it. A `<summary>` is focusable, so a press on it takes focus away
  * from the Live Preview editor around the panel, and on a phone the on-screen keyboard closes with it. Cancelling the
  * `mousedown` keeps focus where it was; the `click` that follows still folds and unfolds the panel.
@@ -190,6 +218,40 @@ function getSummaryValueText(value: unknown): string {
 function keepFocusOnPress(summaryEl: HTMLElement): void {
   summaryEl.addEventListener('mousedown', (mouseEvent) => {
     mouseEvent.preventDefault();
+  });
+}
+
+function renderDate(params: RenderBlockMetadataPanelParams, parentEl: HTMLElement, value: string): void {
+  parentEl.appendText(value);
+
+  // The Properties panel shows the button only while the core plugin is on, and reads the plugin again on each click.
+  if (!params.app.internalPlugins.getEnabledPluginById(InternalPluginName.DailyNotes)) {
+    return;
+  }
+
+  const buttonEl = parentEl.createSpan({ cls: ['clickable-icon', `${BLOCK_METADATA_PANEL_CLASS}-daily-note`] });
+  setIcon(buttonEl, 'lucide-link');
+  setTooltip(buttonEl, 'Open daily note');
+  buttonEl.addEventListener('click', (clickEvent) => {
+    // As for a link: Reading view and Live Preview must not act on the click as well.
+    clickEvent.preventDefault();
+    clickEvent.stopPropagation();
+    invokeAsyncSafely(async () => {
+      const dailyNotesPlugin = params.app.internalPlugins.getEnabledPluginById(InternalPluginName.DailyNotes);
+      if (!dailyNotesPlugin) {
+        return;
+      }
+
+      // Like the Properties panel: the note of that day, created from the plugin's template when it is missing.
+      // `obsidian-typings` declares the parameter as the `moment` function itself; Obsidian calls `format` on it.
+      const date = castTo<Parameters<typeof dailyNotesPlugin.getDailyNote>[0]>(moment(value, DAILY_NOTE_DATE_FORMAT, true));
+      const dailyNote = await dailyNotesPlugin.getDailyNote(date);
+      if (!dailyNote) {
+        return;
+      }
+
+      await params.app.workspace.getLeaf(Keymap.isModEvent(clickEvent)).openFile(dailyNote);
+    });
   });
 }
 
@@ -240,6 +302,8 @@ function renderScalar(params: RenderBlockMetadataPanelParams, parentEl: HTMLElem
       renderInternalLink(params, parentEl, link);
     } else if (link?.kind === 'external') {
       renderExternalLink(parentEl, link);
+    } else if (isDailyNoteDate(value)) {
+      renderDate(params, parentEl, value);
     } else {
       parentEl.appendText(value);
     }
