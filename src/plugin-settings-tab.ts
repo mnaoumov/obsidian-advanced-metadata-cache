@@ -170,6 +170,19 @@ export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
         visible: () => this.pluginSettingsComponent.settings.isHeadingsModuleEnabled
       }),
       this.settingEx({
+        desc: 'A date format that Set created time of the heading at the cursor accepts besides YYYY-MM-DD, YYYY-MM-DD HH:mm and YYYY-MM-DD HH:mm:ss, written in the moment.js syntax, such as `YYYY-MM-DD HH.mm.ss`. A time typed in it must match it exactly. The prompt is then filled in this format. Empty by default, which accepts the built-in forms only.',
+        name: 'Created time format',
+        render: (setting) => {
+          setting.addMomentFormat((momentFormat) => {
+            this.bind({
+              propertyName: 'headingCreatedTimeFormat',
+              valueComponent: momentFormat
+            });
+          });
+        },
+        visible: () => this.pluginSettingsComponent.settings.isHeadingsModuleEnabled
+      }),
+      this.settingEx({
         desc: 'Whether to index the display texts that links use for a file instead of its name, such as `alpha` in `[alpha](bravo.md)` or `[[bravo|alpha]]`, or `boarding pass` in `![[IMG_2231.jpg|boarding pass]]`, so other plugins can find a note or an attachment by them. It reads the links Obsidian has already parsed, never a note. When off, nothing is indexed.',
         name: 'Link texts module',
         render: (setting) => {

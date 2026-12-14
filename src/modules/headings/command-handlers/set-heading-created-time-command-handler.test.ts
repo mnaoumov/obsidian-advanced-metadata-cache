@@ -24,6 +24,7 @@ import type { HeadingSnapshot } from '../heading-snapshot.ts';
 import type { CreatedTimePromptParams } from './set-heading-created-time-command-handler.ts';
 
 import { PluginSettings } from '../../../plugin-settings.ts';
+import { formatCreatedTime } from '../heading-created-time.ts';
 import { HeadingTimesIndex } from '../heading-times-index.ts';
 import {
   SetHeadingCreatedTimeCommandHandler,
@@ -208,6 +209,27 @@ describe('SetHeadingCreatedTimeCommandHandler', () => {
     expect(handler.buildCommand().editorCheckCallback?.(true, editorAt(4), strictProxy<MarkdownFileInfo>({ file: null }))).toBe(false);
   });
 
+  it('should read, prefill and refuse in the custom format when one is set', async () => {
+    const formatHandler = new SetHeadingCreatedTimeCommandHandler({
+      app: strictProxy<AppOriginal>({ metadataCache: { getFileCache: () => null } }),
+      getCreatedTimeFormat: (): string => ' YYYY-MM-DD HH.mm.ss ',
+      headingTimesIndex: index,
+      promptCreatedTime,
+      requestSave
+    });
+    promptCreatedTime.mockResolvedValue('2026-11-20 09.05.07');
+
+    formatHandler.buildCommand().editorCheckCallback?.(false, editorAt(7), contextFor(NOTE_PATH));
+    await waitForAllAsyncOperations();
+
+    const params = promptCreatedTime.mock.calls[0]?.[0];
+    expect(params?.defaultValue).toBe(formatCreatedTime(RECORDED, 'YYYY-MM-DD HH.mm.ss'));
+    expect(params?.placeholder).toBe('YYYY-MM-DD HH.mm.ss');
+    expect(params?.validate('soon')).toMatch(/YYYY-MM-DD HH\.mm\.ss/);
+    expect(index.get(NOTE_PATH)?.headings[1]?.created).toBe(new Date(2026, 10, 20, 9, 5, 7).getTime());
+    expect(requestSave).toHaveBeenCalledOnce();
+  });
+
   it('should ask in a prompt modal when no prompt is given', async () => {
     promptMock.mockResolvedValue(null);
     const defaultHandler = new SetHeadingCreatedTimeCommandHandler({
@@ -239,14 +261,22 @@ describe('SetHeadingCreatedTimeCommandHandler', () => {
 
 describe('validateCreatedTime', () => {
   it('should accept a past time when nothing is recorded, and an earlier one when something is', () => {
-    expect(validateCreatedTime('2026-01-01', null, NOW)).toBeNull();
-    expect(validateCreatedTime('2026-11-30 23:59', RECORDED, NOW)).toBeNull();
+    expect(validateCreatedTime({ created: null, now: NOW, text: '2026-01-01' })).toBeNull();
+    expect(validateCreatedTime({ created: RECORDED, now: NOW, text: '2026-11-30 23:59' })).toBeNull();
   });
 
   it('should explain an unreadable, a future and a later time', () => {
-    expect(validateCreatedTime('soon', null, NOW)).toMatch(/YYYY-MM-DD/);
-    expect(validateCreatedTime('2027-01-01', null, NOW)).toMatch(/future/);
-    expect(validateCreatedTime('2026-12-05', RECORDED, NOW)).toMatch(/2026-12-01 10:30/);
+    expect(validateCreatedTime({ created: null, now: NOW, text: 'soon' })).toMatch(/YYYY-MM-DD/);
+    expect(validateCreatedTime({ created: null, now: NOW, text: '2027-01-01' })).toMatch(/future/);
+    expect(validateCreatedTime({ created: RECORDED, now: NOW, text: '2026-12-05' })).toMatch(/2026-12-01 10:30/);
+  });
+
+  it('should accept the custom format besides the built-in forms, and write the recorded time in it', () => {
+    const format = 'YYYY-MM-DD HH.mm.ss';
+
+    expect(validateCreatedTime({ created: null, format, now: NOW, text: '2026-01-01 08.15.00' })).toBeNull();
+    expect(validateCreatedTime({ created: null, format, now: NOW, text: '2026-01-01 08:15' })).toBeNull();
+    expect(validateCreatedTime({ created: RECORDED, format, now: NOW, text: '2026-12-05 00.00.00' })).toMatch(/2026-12-01 10\.30\.\d{2}/);
   });
 });
 

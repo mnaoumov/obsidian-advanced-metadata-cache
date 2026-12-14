@@ -19,6 +19,7 @@ import {
 import {
   findHeadingIndexAtLine,
   formatCreatedTime,
+  getCreatedTimeFormatsDescription,
   parseCreatedTime
 } from '../heading-created-time.ts';
 import { canSetCreatedTime } from '../heading-times-index.ts';
@@ -30,7 +31,33 @@ export interface CreatedTimePromptParams {
   readonly app: App;
   readonly defaultValue: string;
   readonly headingText: string;
+  readonly placeholder: string;
   readonly validate: (value: string) => null | string;
+}
+
+/**
+ * What {@link validateCreatedTime} checks.
+ */
+export interface ValidateCreatedTimeParams {
+  /**
+   * The heading's recorded created time.
+   */
+  readonly created: null | number;
+
+  /**
+   * The custom `moment` format accepted besides the built-in forms; empty for none.
+   */
+  readonly format?: string;
+
+  /**
+   * The current time.
+   */
+  readonly now: number;
+
+  /**
+   * What was typed.
+   */
+  readonly text: string;
 }
 
 interface HeadingAtCursor {
@@ -44,6 +71,7 @@ interface HeadingAtCursor {
 
 interface SetHeadingCreatedTimeCommandHandlerConstructorParams {
   readonly app: App;
+  readonly getCreatedTimeFormat?: () => string;
   readonly headingTimesIndex: HeadingTimesIndex;
   readonly promptCreatedTime?: (params: CreatedTimePromptParams) => Promise<null | string>;
   readonly requestSave: () => void;
@@ -60,6 +88,7 @@ interface SetHeadingCreatedTimeCommandHandlerConstructorParams {
  */
 export class SetHeadingCreatedTimeCommandHandler extends EditorCommandHandler {
   private readonly app: App;
+  private readonly getCreatedTimeFormat: () => string;
   private readonly headingTimesIndex: HeadingTimesIndex;
   private readonly promptCreatedTime: (params: CreatedTimePromptParams) => Promise<null | string>;
   private readonly requestSave: () => void;
@@ -71,6 +100,7 @@ export class SetHeadingCreatedTimeCommandHandler extends EditorCommandHandler {
       name: 'Set created time of the heading at the cursor'
     });
     this.app = params.app;
+    this.getCreatedTimeFormat = params.getCreatedTimeFormat ?? ((): string => '');
     this.headingTimesIndex = params.headingTimesIndex;
     this.promptCreatedTime = params.promptCreatedTime ?? promptCreatedTimeInModal;
     this.requestSave = params.requestSave;
@@ -87,20 +117,23 @@ export class SetHeadingCreatedTimeCommandHandler extends EditorCommandHandler {
       return;
     }
 
-    const defaultValue = heading.created === null ? '' : formatCreatedTime(heading.created);
+    const format = this.getCreatedTimeFormat().trim();
+    const defaultValue = heading.created === null ? '' : formatCreatedTime(heading.created, format);
     const value = await this.promptCreatedTime({
       app: this.app,
       defaultValue,
       headingText: heading.text,
-      validate: (text) => validateCreatedTime(text, heading.created, Date.now())
+      placeholder: format || 'YYYY-MM-DD HH:mm',
+      validate: (text) => validateCreatedTime({ created: heading.created, format, now: Date.now(), text })
     });
 
-    // The prefill is to the minute, so accepting it as it stands must not move the time by its seconds.
+    // The prefill is to the minute (or to what the custom format shows), so accepting it as it stands must not move the
+    // time by what it leaves out.
     if (value === null || (heading.created !== null && value.trim() === defaultValue)) {
       return;
     }
 
-    const time = parseCreatedTime(value);
+    const time = parseCreatedTime(value, format);
 
     if ((time === null) || (this.headingTimesIndex.setCreated({ headingIndex: heading.headingIndex, path: heading.path, time }) !== 'set')) {
       return;
@@ -145,16 +178,15 @@ export class SetHeadingCreatedTimeCommandHandler extends EditorCommandHandler {
 /**
  * Checks a typed created time.
  *
- * @param text - What was typed.
- * @param created - The heading's recorded created time.
- * @param now - The current time.
+ * @param params - What to check.
  * @returns The reason it cannot be set, or `null` when it can.
  */
-export function validateCreatedTime(text: string, created: null | number, now: number): null | string {
-  const time = parseCreatedTime(text);
+export function validateCreatedTime(params: ValidateCreatedTimeParams): null | string {
+  const { created, format = '', now, text } = params;
+  const time = parseCreatedTime(text, format);
 
   if (time === null) {
-    return 'Enter a date as YYYY-MM-DD, optionally followed by a time as HH:mm or HH:mm:ss.';
+    return getCreatedTimeFormatsDescription(format);
   }
 
   if (time > now) {
@@ -162,7 +194,7 @@ export function validateCreatedTime(text: string, created: null | number, now: n
   }
 
   if (created !== null && !canSetCreatedTime(created, time)) {
-    return `The created time can only be moved earlier than ${formatCreatedTime(created)}: a later time would be undone by the next sync.`;
+    return `The created time can only be moved earlier than ${formatCreatedTime(created, format)}: a later time would be undone by the next sync.`;
   }
 
   return null;
@@ -176,7 +208,7 @@ async function promptCreatedTimeInModal(params: CreatedTimePromptParams): Promis
   return await prompt({
     app: params.app,
     defaultValue: params.defaultValue,
-    placeholder: 'YYYY-MM-DD HH:mm',
+    placeholder: params.placeholder,
     title: `Created time of "${params.headingText}"`,
     valueValidator: params.validate
   });

@@ -7,6 +7,7 @@ import {
 import {
   findHeadingIndexAtLine,
   formatCreatedTime,
+  getCreatedTimeFormatsDescription,
   parseCreatedTime
 } from './heading-created-time.ts';
 
@@ -50,5 +51,37 @@ describe('formatCreatedTime', () => {
 
     expect(formatCreatedTime(time)).toBe('2024-03-05 07:04');
     expect(parseCreatedTime(formatCreatedTime(time))).toBe(new Date(2024, 2, 5, 7, 4).getTime());
+  });
+});
+
+describe('the custom format', () => {
+  const format = 'YYYY-MM-DD HH.mm.ss';
+
+  it('should be read strictly, besides the built-in forms', () => {
+    expect(parseCreatedTime('2024-03-15 09.41.07', format)).toBe(new Date(2024, 2, 15, 9, 41, 7).getTime());
+    expect(parseCreatedTime('2024-03-15 09:41', format)).toBe(new Date(2024, 2, 15, 9, 41).getTime());
+    expect(parseCreatedTime('15.03.2024', 'DD.MM.YYYY')).toBe(new Date(2024, 2, 15).getTime());
+  });
+
+  it('should refuse a near miss, a moment that does not exist, and nothing typed', () => {
+    for (const text of ['', '2024-03-15 09.41', '2024-03-15 9.41.07', '2024-02-30 09.41.07', '2024-03-15 25.00.00']) {
+      expect(parseCreatedTime(text, format)).toBeNull();
+    }
+  });
+
+  it('should be ignored when blank', () => {
+    expect(parseCreatedTime('2024-03-15 09.41.07', '  ')).toBeNull();
+  });
+
+  it('should write the time in that format', () => {
+    const time = new Date(2024, 2, 5, 7, 4, 59, 123).getTime();
+
+    expect(formatCreatedTime(time, format)).toBe('2024-03-05 07.04.59');
+    expect(formatCreatedTime(time, '  ')).toBe('2024-03-05 07:04');
+  });
+
+  it('should name the accepted forms', () => {
+    expect(getCreatedTimeFormatsDescription()).toBe('Enter a date as YYYY-MM-DD, optionally followed by a time as HH:mm or HH:mm:ss.');
+    expect(getCreatedTimeFormatsDescription(format)).toBe(`Enter a time as ${format}, or a date as YYYY-MM-DD, optionally followed by a time as HH:mm or HH:mm:ss.`);
   });
 });

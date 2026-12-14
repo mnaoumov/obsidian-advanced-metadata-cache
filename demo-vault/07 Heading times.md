@@ -67,6 +67,8 @@ A heading written before tracking began has no **created** time, and one pasted 
 2. Run `Advanced Metadata Cache: Set created time of the heading at the cursor` from the Command Palette.
 3. Type the date, and the time if you know it: `2024-03-15` or `2024-03-15 09:41`, in your local time. A time already recorded is filled in for you.
 
+If your notes write dates another way, such as `2024-03-15 09.41.07`, put that format in the **Created time format** setting, in the [moment.js syntax](https://momentjs.com/docs/#/displaying/format/): `YYYY-MM-DD HH.mm.ss`. The prompt then accepts a time typed exactly in that format, besides the forms above, and fills in a recorded time in it.
+
 The time is kept with the plugin's other heading times, and it syncs to your other devices the same way. It can fill an unknown time or move a known one **earlier**, but not later: when two devices disagree, the earliest created time wins, so a later one would be undone by the next sync. A time in the future is refused too. The command is there only while the **Headings** module is on. The note is changed only when it already keeps that heading's created time in its properties (see Keep the heading ids in the note below): the command then updates that value too, since a time written in the note wins over the plugin's.
 
 ## How a heading is recognized
