@@ -40,6 +40,14 @@ many modules there are. The `backlinks` module defaults **on**, because it is th
 inherited wholesale from `Backlink Cache`; a module added later defaults **off**, except `properties`, `link-texts` and `code-block-links`,
 which other plugins read or feed, as their sections say. The `non-markdown` module also defaults on: its extension list is empty and it reads nothing until configured or a consumer registers a parser.
 
+Every `PluginSettings` field, a module's toggle or any other option, also needs its key named in
+`demo-vault/04 Settings.md`, with a line on what it does. `src/demo-vault.no-app.integration.test.ts`
+looks for each key in the demo vault's text and fails without it. That suite runs in the release
+preflight, not in the commit hooks, so a forgotten key stops the release rather than the feature's
+own commit (2.14.0 stopped on `headingCreatedTimeFormat` this way). Run
+`npx vitest run src/demo-vault.no-app.integration.test.ts --project integration-tests:no-app` after
+adding a setting.
+
 ## The `non-markdown` module: core metadata without persistent synthetic hashes
 
 `NonMarkdownComponent` supplies configured extensions through Obsidian's Markdown worker, or a runtime parser from `MetadataParsers`. Registrations belong to the plugin rather than the component, so toggling the module does not revoke a consumer's registration. The newest registration wins; unregister restores the previous registration or the setting. Native `md`, `canvas` and `base` are reserved.
