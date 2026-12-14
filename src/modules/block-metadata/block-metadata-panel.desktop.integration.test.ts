@@ -11,6 +11,8 @@
  *   text.
  * - A markdown link and a bare URL render as the Properties panel renders them, an external link opens through
  *   `window.open`, and a quoted wikilink or markdown link to a note in the fence resolves as a link of the note.
+ * - A date gets the Properties panel's daily note button only while the core Daily notes plugin is on, and a click
+ *   creates and opens that day's note; a date with a time gets none.
  * - The code block processor lives exactly as long as the module: switching it off removes it from Obsidian's
  *   language map, so the fence renders as a code block again, and switching it on again registers it afresh, which
  *   would throw if the first registration had outlived the module.
@@ -29,6 +31,15 @@ import {
 } from 'vitest';
 
 import { applyPluginSettings } from '../../../scripts/helpers/names-module.ts';
+
+/**
+ * How many daily note buttons the panel showed with the core plugin off, then on, and which note the click opened.
+ */
+interface DailyNoteResult {
+  readonly activePath: null | string;
+  readonly buttonCounts: readonly number[];
+  readonly error: null | string;
+}
 
 /**
  * Whether the panel was unfolded at each look, in the order the scenario looked.
@@ -94,6 +105,7 @@ interface TokenResult {
   readonly quotedValueClasses: readonly string[];
 }
 
+const DAILY_NOTES_FOLDER_PATH = 'block-metadata-panel-daily-notes';
 const LANGUAGE = 'advanced-metadata-cache';
 const LINKS_FOLDER_PATH = 'block-metadata-panel-links';
 const PANEL_SELECTOR = '.advanced-metadata-cache-block-metadata';
@@ -556,6 +568,105 @@ describe('Block metadata panel', () => {
       ],
       openedUrls: ['https://example.com/page'],
       resolvedTargets: [`${LINKS_FOLDER_PATH}/markdown target.md`, `${LINKS_FOLDER_PATH}/wiki target.md`]
+    });
+  }, SCENARIO_TIMEOUT_IN_MS);
+
+  it('opens the daily note of a date through the button the Properties panel gives a date, creating it', async () => {
+    const switchOn = await applyPluginSettings({ isBlockMetadataModuleEnabled: true });
+    expect(switchOn.error).toBeNull();
+
+    const result = await evalInObsidian({
+      async callback({
+        app,
+        DAILY_NOTES_FOLDER_PATH: folderPath,
+        lib: { waitUntil },
+        PANEL_SELECTOR: panelSelector,
+        POLL_IN_MS: pollMs,
+        RENDER_WAIT_IN_MS: renderWaitMs
+      }): Promise<DailyNoteResult> {
+        const empty: DailyNoteResult = { activePath: null, buttonCounts: [], error: null };
+        const dailyNotesPlugin = app.internalPlugins.getPluginById('daily-notes');
+        if (!dailyNotesPlugin) {
+          return { ...empty, error: 'No Daily notes core plugin' };
+        }
+        const wasEnabled = dailyNotesPlugin.enabled;
+        const originalOptions = { ...dailyNotesPlugin.instance.options };
+        const existingFolder = app.vault.getAbstractFileByPath(folderPath);
+        if (existingFolder) {
+          await app.fileManager.trashFile(existingFolder);
+        }
+        await app.vault.createFolder(folderPath);
+        const content = ['```advanced-metadata-cache', 'due: 2026-12-31', 'when: 2026-12-31T10:00', '```', ''].join('\n');
+        const file = await app.vault.create(`${folderPath}/note.md`, content);
+        const leaf = app.workspace.getLeaf('tab');
+        const buttonSelector = `${panelSelector}-daily-note`;
+        const buttonCounts: number[] = [];
+
+        async function renderPanel(): Promise<void> {
+          await leaf.setViewState({ state: { file: file.path, mode: 'preview' }, type: 'markdown' });
+          await waitUntil({
+            intervalInMilliseconds: pollMs,
+            message: 'the panel to render',
+            predicate: () => leaf.view.containerEl.querySelector(panelSelector) !== null,
+            timeoutInMilliseconds: renderWaitMs
+          });
+        }
+
+        try {
+          if (wasEnabled) {
+            dailyNotesPlugin.disable();
+          }
+          await renderPanel();
+          buttonCounts.push(leaf.view.containerEl.querySelectorAll(buttonSelector).length);
+          leaf.detach();
+
+          await dailyNotesPlugin.enable();
+          Object.assign(dailyNotesPlugin.instance.options, { folder: folderPath, format: 'YYYY-MM-DD', template: '' });
+          const panelLeaf = app.workspace.getLeaf('tab');
+          await panelLeaf.setViewState({ state: { file: file.path, mode: 'preview' }, type: 'markdown' });
+          await waitUntil({
+            intervalInMilliseconds: pollMs,
+            message: 'the panel to render with the button',
+            predicate: () => panelLeaf.view.containerEl.querySelector(buttonSelector) !== null,
+            timeoutInMilliseconds: renderWaitMs
+          });
+          buttonCounts.push(panelLeaf.view.containerEl.querySelectorAll(buttonSelector).length);
+          app.workspace.setActiveLeaf(panelLeaf, { focus: true });
+          panelLeaf.view.containerEl.querySelector<HTMLElement>(buttonSelector)?.click();
+          await waitUntil({
+            intervalInMilliseconds: pollMs,
+            message: 'the daily note to open',
+            predicate: () => app.workspace.getActiveFile()?.path === `${folderPath}/2026-12-31.md`,
+            timeoutInMilliseconds: renderWaitMs
+          });
+          const activePath = app.workspace.getActiveFile()?.path ?? null;
+          panelLeaf.detach();
+          return { activePath, buttonCounts, error: null };
+        } catch (error) {
+          return { ...empty, buttonCounts, error: String(error) };
+        } finally {
+          Object.assign(dailyNotesPlugin.instance.options, originalOptions);
+          if (wasEnabled && !dailyNotesPlugin.enabled) {
+            await dailyNotesPlugin.enable();
+          } else if (!wasEnabled && dailyNotesPlugin.enabled) {
+            dailyNotesPlugin.disable();
+          }
+          leaf.detach();
+        }
+      },
+      input: {
+        DAILY_NOTES_FOLDER_PATH,
+        PANEL_SELECTOR,
+        POLL_IN_MS,
+        RENDER_WAIT_IN_MS
+      },
+      vaultPath: getTemporaryVault().path
+    });
+
+    expect(result).toEqual({
+      activePath: `${DAILY_NOTES_FOLDER_PATH}/2026-12-31.md`,
+      buttonCounts: [0, 1],
+      error: null
     });
   }, SCENARIO_TIMEOUT_IN_MS);
 

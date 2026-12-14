@@ -1,4 +1,7 @@
-import type { App as AppOriginal } from 'obsidian';
+import type {
+  App as AppOriginal,
+  TFile
+} from 'obsidian';
 
 import { castTo } from '@mnaoumov/typescript-lib/object-utils';
 import dedent from 'dedent';
@@ -18,13 +21,31 @@ import {
 } from './block-metadata-panel.ts';
 import { NOT_A_MAPPING_ERROR } from './block-metadata-parser.ts';
 
+const DAILY_NOTE_BUTTON_SELECTOR = `.${BLOCK_METADATA_PANEL_CLASS}-daily-note`;
+
+/**
+ * What the panel hands `getDailyNote`, as far as a test reads it.
+ */
+interface DailyNoteDate {
+  readonly format: (format: string) => string;
+}
+
 describe('renderBlockMetadataPanel', () => {
   let app: App;
   let el: HTMLElement;
+  let getDailyNote: ReturnType<typeof vi.fn<(date: DailyNoteDate) => Promise<null | TFile | undefined>>>;
+  let isDailyNotesEnabled: boolean;
 
   beforeEach(() => {
     app = App.createConfigured__();
     el = createDiv();
+    isDailyNotesEnabled = false;
+    getDailyNote = vi.fn<(date: DailyNoteDate) => Promise<null | TFile | undefined>>();
+    Object.assign(app, {
+      internalPlugins: {
+        getEnabledPluginById: vi.fn((id: string) => (isDailyNotesEnabled && id === 'daily-notes' ? { getDailyNote } : null))
+      }
+    });
   });
 
   it('should render a folded panel naming its properties, one row each', () => {
@@ -197,6 +218,44 @@ describe('renderBlockMetadataPanel', () => {
 
     expect(getSummary()).toBe('created 2020-05-01 · updated 2026-12-01 · +1 more');
     expect(getValues()).toEqual({ created: '2020-05-01', status: 'done', updated: '2026-12-01' });
+  });
+
+  it('should give a date the daily note button while the core Daily notes plugin is on', () => {
+    isDailyNotesEnabled = true;
+    render('due: 2026-12-31\nlist:\n  - 2026-01-02\n  - later\nwhen: 2026-12-31T10:00\nbad: 2026-02-30\ntext: due 2026-12-31\n');
+
+    expect(getValues()).toMatchObject({ due: '2026-12-31', when: '2026-12-31T10:00' });
+    expect(getValueEl('due').querySelectorAll(DAILY_NOTE_BUTTON_SELECTOR)).toHaveLength(1);
+    expect(getValueEl('list').querySelectorAll(DAILY_NOTE_BUTTON_SELECTOR)).toHaveLength(1);
+    expect(getValueEl('when').querySelector(DAILY_NOTE_BUTTON_SELECTOR)).toBeNull();
+    expect(getValueEl('bad').querySelector(DAILY_NOTE_BUTTON_SELECTOR)).toBeNull();
+    expect(getValueEl('text').querySelector(DAILY_NOTE_BUTTON_SELECTOR)).toBeNull();
+  });
+
+  it('should give a date no button while the core Daily notes plugin is off', () => {
+    render('due: 2026-12-31\n');
+
+    expect(getValueEl('due').textContent).toBe('2026-12-31');
+    expect(getValueEl('due').querySelector(DAILY_NOTE_BUTTON_SELECTOR)).toBeNull();
+  });
+
+  it('should open the daily note of the date, as the Properties panel does', async () => {
+    isDailyNotesEnabled = true;
+    const dailyNote = castTo<TFile>({ path: '2026-12-31.md' });
+    getDailyNote.mockResolvedValue(dailyNote);
+    const openFile = vi.fn<(file: TFile) => Promise<void>>().mockResolvedValue();
+    const getLeaf = vi.spyOn(app.workspace, 'getLeaf').mockReturnValue(castTo<ReturnType<typeof app.workspace.getLeaf>>({ openFile }));
+    render('due: 2026-12-31\n');
+
+    const clickEvent = new MouseEvent('click', { bubbles: true, cancelable: true });
+    getValueEl('due').querySelector(DAILY_NOTE_BUTTON_SELECTOR)?.dispatchEvent(clickEvent);
+
+    expect(clickEvent.defaultPrevented).toBe(true);
+    await vi.waitFor(() => {
+      expect(openFile).toHaveBeenCalledWith(dailyNote);
+    });
+    expect(getDailyNote.mock.calls[0]?.[0].format('YYYY-MM-DD')).toBe('2026-12-31');
+    expect(getLeaf).toHaveBeenCalledWith(false);
   });
 
   function getSummary(): null | string {
