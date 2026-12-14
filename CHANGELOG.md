@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2.14.0
+
+This release has 1 new feature and 1 documentation change. 1 maintenance commit (tests, build, CI, refactoring, dependencies) is not listed.
+
+### New
+
+- **headings:** accept a custom date format when setting a created time by hand (#10)
+
+### Documentation
+
+- **demo-vault:** list the created time format setting
+
 ## 2.13.0
 
 This release has 3 new features, 2 fixes and 1 documentation change. 5 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
