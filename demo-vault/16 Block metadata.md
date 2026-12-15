@@ -26,6 +26,17 @@ await require('/demoSetup.ts').showBlockMetadata(app, { path: 'Materials/16 Bloc
 
 The button switches the module on if it is off. Change `open` to `done` in one of those blocks and ask again: the answer follows the edit.
 
+## Add a property without typing the block
+
+You don't have to write the block by hand. In Source mode or Live Preview:
+
+1. Put the cursor on a heading of [Launch checklist](<./Materials/16 Block metadata/Launch checklist.md>), or anywhere in its section.
+2. Run `Advanced Metadata Cache: Add heading property` from the Command Palette.
+3. Pick a property name from the list, or type a new one and press Enter.
+4. Pick a value from the list, or type it.
+
+The command adds the property to the heading's block, the first `advanced-metadata-cache` block right under the heading, and creates that block when the heading has none. The names come from your notes' properties, the most used first, as the core `Add file property` command offers them. The values are the ones your notes already give that property. A list property, such as `tags` or `aliases` or one whose type is **List**, gets its value on a `-` line under its name. A value that would read as something else in YAML, such as a link `[[Release plan]]`, is quoted for you. Press Esc to close the list and type the rest yourself. The command is there only while the module is on.
+
 ## What it is for
 
 Other plugins read the blocks through the API: one note's blocks, every block naming a property and value across the vault, and a notice whenever they change. A value is matched the way a property value is: `status: open` matches `open`, and `channel: [forum, discord]` matches `forum`. A block whose YAML does not parse is still listed, with the parser's message. A link to a note written as a value, quoted as in a property (`related: "[[Release plan]]"` or `related: "[Release plan](Release%20plan.md)"`), is a real link: it shows in backlinks and the graph, and a rename updates it, as long as the **Code block links** module is on, which it is by default. A link to a web page (`docs: "[Docs](https://example.com)"` or a bare `https://example.com`) is not counted anywhere, just as Obsidian counts no web link in a note.

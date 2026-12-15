@@ -1,3 +1,4 @@
+import type { CommandHandlerComponent } from '@mnaoumov/obsidian-lib/command-handlers/command-handler-component';
 import type { MarkdownCodeBlockProcessorRegistrar } from '@mnaoumov/obsidian-lib/markdown-code-block-processor-registrar';
 import type {
   App,
@@ -18,6 +19,7 @@ import type { NoteFoldState } from '../../note-fold-state.ts';
 import type { PluginSettingsComponent } from '../../plugin-settings-component.ts';
 import type { CodeBlockLanguages } from '../code-block-links/code-block-languages.ts';
 import type { BlockMetadataIndex } from './block-metadata-index.ts';
+import type { HeadingPropertySuggest } from './heading-property-suggest.ts';
 
 import { createOrdinalNoteFoldState } from '../../note-fold-state.ts';
 import {
@@ -31,6 +33,7 @@ import {
   hasCodeSection
 } from './block-metadata-parser.ts';
 import { BlockMetadataSyntaxHighlightingComponent } from './block-metadata-syntax-highlighting-component.ts';
+import { AddHeadingPropertyCommandHandler } from './command-handlers/add-heading-property-command-handler.ts';
 import { getFenceOrdinal } from './fence-ordinal.ts';
 
 /**
@@ -42,6 +45,8 @@ interface BlockMetadataComponentConstructorParams {
   readonly app: App;
   readonly blockMetadataIndex: BlockMetadataIndex;
   readonly codeBlockLanguages: CodeBlockLanguages;
+  readonly commandHandlerComponent: CommandHandlerComponent;
+  readonly headingPropertySuggest: HeadingPropertySuggest;
   readonly markdownCodeBlockProcessorRegistrar: MarkdownCodeBlockProcessorRegistrar;
   readonly pluginSettingsComponent: PluginSettingsComponent;
 }
@@ -83,7 +88,9 @@ export class BlockMetadataComponent extends LayoutReadyComponent {
   private readonly blockMetadataIndex: BlockMetadataIndex;
   private readonly builtPromise: Promise<void>;
   private readonly codeBlockLanguages: CodeBlockLanguages;
+  private readonly commandHandlerComponent: CommandHandlerComponent;
   private readonly foldState: NoteFoldState<number>;
+  private readonly headingPropertySuggest: HeadingPropertySuggest;
   private isBuiltValue = false;
   private readonly markdownCodeBlockProcessorRegistrar: MarkdownCodeBlockProcessorRegistrar;
   private readonly pluginSettingsComponent: PluginSettingsComponent;
@@ -94,6 +101,8 @@ export class BlockMetadataComponent extends LayoutReadyComponent {
 
     this.blockMetadataIndex = params.blockMetadataIndex;
     this.codeBlockLanguages = params.codeBlockLanguages;
+    this.commandHandlerComponent = params.commandHandlerComponent;
+    this.headingPropertySuggest = params.headingPropertySuggest;
     this.markdownCodeBlockProcessorRegistrar = params.markdownCodeBlockProcessorRegistrar;
     this.pluginSettingsComponent = params.pluginSettingsComponent;
     this.foldState = createOrdinalNoteFoldState({
@@ -140,6 +149,18 @@ export class BlockMetadataComponent extends LayoutReadyComponent {
       lifetimeOwner: this
     });
     this.addChild(new BlockMetadataSyntaxHighlightingComponent());
+  }
+
+  /**
+   * Registers `Add heading property` with this component as its lifetime owner, so switching the module off takes it
+   * out of the palette. The suggest it opens is the plugin's, since an editor suggest cannot be taken back; only this
+   * command opens it, so it is inert while the module is off.
+   */
+  public override async onloadAsync(): Promise<void> {
+    await super.onloadAsync();
+    await this.commandHandlerComponent.registerCommandHandlers(() => [
+      new AddHeadingPropertyCommandHandler(this.headingPropertySuggest)
+    ], { lifetimeOwner: this });
   }
 
   public override onunload(): void {

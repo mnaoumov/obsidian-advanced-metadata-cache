@@ -6,6 +6,7 @@ import { PluginSettingsTabComponent } from '@mnaoumov/obsidian-lib/components/pl
 import { ReconfigurableEditorExtensionComponent } from '@mnaoumov/obsidian-lib/components/reconfigurable-editor-extension-component';
 import { PluginDataHandler } from '@mnaoumov/obsidian-lib/data-handler';
 import { PluginEditorExtensionRegistrar } from '@mnaoumov/obsidian-lib/editor-extension-registrar';
+import { PluginEditorSuggestRegistrar } from '@mnaoumov/obsidian-lib/editor-suggest-registrar';
 import { PluginMarkdownCodeBlockProcessorRegistrar } from '@mnaoumov/obsidian-lib/markdown-code-block-processor-registrar';
 import { PluginMarkdownPostProcessorRegistrar } from '@mnaoumov/obsidian-lib/markdown-post-processor-registrar';
 import { PluginBase } from '@mnaoumov/obsidian-lib/plugin/plugin';
@@ -18,6 +19,7 @@ import type { BacklinkCacheComponent } from './modules/backlinks/backlink-cache-
 import { BacklinksModuleComponent } from './modules/backlinks/backlinks-module-component.ts';
 import { BlockMetadataComponent } from './modules/block-metadata/block-metadata-component.ts';
 import { BlockMetadataIndex } from './modules/block-metadata/block-metadata-index.ts';
+import { HeadingPropertySuggest } from './modules/block-metadata/heading-property-suggest.ts';
 import { CodeBlockLanguages } from './modules/code-block-links/code-block-languages.ts';
 import { CodeBlockLinksComponent } from './modules/code-block-links/code-block-links-component.ts';
 import { ExternalLinkIndexComponent } from './modules/external-links/external-link-index-component.ts';
@@ -143,6 +145,12 @@ export class Plugin extends PluginBase {
     // Each module that renders a language names itself as the lifetime owner, so its processor goes with it.
     const markdownCodeBlockProcessorRegistrar = new PluginMarkdownCodeBlockProcessorRegistrar(this);
     /*
+     * Owned here, not by the `block-metadata` module: an editor suggest is registered for the plugin's whole life and
+     * cannot be taken back. Only the module's `Add heading property` command opens it.
+     */
+    const headingPropertySuggest = new HeadingPropertySuggest(this.app);
+    new PluginEditorSuggestRegistrar(this).registerEditorSuggest(headingPropertySuggest);
+    /*
      * Owned here, not by the `heading-times-display` module: an editor extension and a post processor are registered for
      * the plugin's whole life and cannot be taken back. The module fills the extension on load and empties it on unload,
      * and the post processor asks for the loaded module on each call.
@@ -246,6 +254,8 @@ export class Plugin extends PluginBase {
               app: this.app,
               blockMetadataIndex,
               codeBlockLanguages,
+              commandHandlerComponent: this.commandHandlerComponent,
+              headingPropertySuggest,
               markdownCodeBlockProcessorRegistrar,
               pluginSettingsComponent
             }),
