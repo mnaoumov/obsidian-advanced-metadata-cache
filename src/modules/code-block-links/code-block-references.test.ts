@@ -233,6 +233,17 @@ describe('findCodeBlockReferences', () => {
     expect(parsedTexts).toEqual(['\n---\n[[Alpha]]\n---']);
   });
 
+  it('should find nothing in a note whose cache lists no sections', async () => {
+    expect(
+      await findCodeBlockReferences({
+        cache: {},
+        isLanguageIncluded: () => true,
+        parseMarkdown: (markdown) => Promise.resolve(parseMarkdown(markdown)),
+        text: '```md\n[[Alpha]]\n```'
+      })
+    ).toEqual([]);
+  });
+
   it('should skip a block the parser fails on', async () => {
     expect(
       await findCodeBlockReferences({

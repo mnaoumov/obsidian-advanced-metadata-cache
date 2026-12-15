@@ -78,7 +78,7 @@ export async function findCodeBlockReferences(params: FindCodeBlockReferencesPar
   const lineStarts = getLineStarts(lines);
   const codeBlockReferences: CodeBlockReference[] = [];
 
-  for (const block of findFencedCodeBlocks(lines, params.cache.sections)) {
+  for (const block of findFencedCodeBlocks(lines, params.cache.sections ?? [])) {
     if (!params.isLanguageIncluded(block.language)) {
       continue;
     }
@@ -121,7 +121,7 @@ export async function findCodeBlockReferences(params: FindCodeBlockReferencesPar
  * @param sections - The note's sections, from its cache entry.
  * @returns The blocks, in the order they appear in the note.
  */
-export function findFencedCodeBlocks(lines: readonly string[], sections: readonly SectionCache[] = []): FencedCodeBlock[] {
+export function findFencedCodeBlocks(lines: readonly string[], sections: readonly SectionCache[]): FencedCodeBlock[] {
   const blocks: FencedCodeBlock[] = [];
 
   for (const section of sections) {
@@ -191,7 +191,7 @@ export function hasCodeSection(cache: CachedMetadata): boolean {
  * @returns Whether any block's language is included.
  */
 export function hasIncludedCodeBlock(params: HasIncludedCodeBlockParams): boolean {
-  return findFencedCodeBlocks(params.text.split('\n'), params.cache.sections).some((block) => params.isLanguageIncluded(block.language));
+  return findFencedCodeBlocks(params.text.split('\n'), params.cache.sections ?? []).some((block) => params.isLanguageIncluded(block.language));
 }
 
 function getLineStarts(lines: readonly string[]): number[] {
