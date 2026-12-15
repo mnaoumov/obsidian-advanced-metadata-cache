@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 2.15.0
+
+This release has 2 new features and 1 documentation change. 1 maintenance commit (tests, build, CI, refactoring, dependencies) is not listed.
+
+### New
+
+- **headings:** record the time spent on each heading's section (#13)
+- **block-metadata:** open the daily note of a date value, as the Properties panel does (#12)
+
+### Documentation
+
+- **agents:** name the demo-vault settings note every setting must appear in
+
 ## 2.14.0
 
 This release has 1 new feature and 1 documentation change. 1 maintenance commit (tests, build, CI, refactoring, dependencies) is not listed.

@@ -1,6 +1,6 @@
 {
   "name": "advanced-metadata-cache",
-  "version": "2.14.0",
+  "version": "2.15.0",
   "description": "Maintains the vault indexes that are otherwise rebuilt on every call, and answers the built-in lookups from them",
   "keywords": [],
   "homepage": "https://mnaoumov.dev/obsidian-advanced-metadata-cache/",
