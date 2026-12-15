@@ -78,13 +78,6 @@
       "why": "TypeScript 7 (tsgo) breaks this toolchain: @typescript-eslint's parser crashes on the native API, so type-aware ESLint cannot run on 7. @typescript-eslint peer-requires the range below, so 6.x is the last usable major. Hold until @mnaoumov/typescript-dev-toolkit migrates.",
       "check": "node -e \"process.stdout.write(require('typescript-eslint/package.json').peerDependencies.typescript)\"",
       "expect": ">=4.8.4 <6.1.0"
-    },
-    "@mnaoumov/typescript-dev-toolkit": {
-      "section": "devDependencies",
-      "why": "@mnaoumov/typescript-dev-toolkit 15.0.0 shipped on 2026-12-14, but the latest @mnaoumov/obsidian-dev-toolkit (15.4.0) still peer-requires ^14.1.0, so a caret range floated by the dependency sweep leaves a tree npm ci refuses. 14.1.4 is the newest 14.x.",
-      "check": "npm view @mnaoumov/obsidian-dev-toolkit@latest peerDependencies.@mnaoumov/typescript-dev-toolkit",
-      "expect": "^14.1.0",
-      "manualCheck": "Float back to a caret range once @mnaoumov/obsidian-dev-toolkit peer-accepts ^15.0.0, in the same sitting as the obsidian-dev-toolkit bump."
     }
   }
 }
