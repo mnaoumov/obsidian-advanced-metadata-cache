@@ -29,6 +29,11 @@ describe('shared heading observations', () => {
     expect(JSON.parse(await storage.read())).toEqual({ notes: { 'A.md': NOTE }, version: 1 });
   });
 
+  it('should name its device as the writer', async () => {
+    const storage = new SharedHeadingStorage({ device: 'one', shared: strictProxy<SharedDataStore>({}) });
+    expect(await storage.getWriterId()).toBe('one');
+  });
+
   it('should converge equal-time snapshots independently of iteration order and distinguish unmatched headings', () => {
     const first: HeadingObservation = { changedAt: 0, note: NOTE, path: 'A.md', resetAt: 0 };
     const second = { ...first, note: { ...NOTE, headings: [{ ...HEADING, bodyHash: 'other', created: 5, line: 0, text: 'Unrelated' }] } };

@@ -1,5 +1,9 @@
 import type { App as AppOriginal } from 'obsidian';
 
+import {
+  noop,
+  noopAsync
+} from '@mnaoumov/typescript-lib/function';
 import { castTo } from '@mnaoumov/typescript-lib/object-utils';
 import { strictProxy } from '@mnaoumov/typescript-test-toolkit/strict-proxy';
 import { App } from 'obsidian-test-mocks/obsidian';
@@ -7,7 +11,8 @@ import {
   beforeEach,
   describe,
   expect,
-  it
+  it,
+  vi
 } from 'vitest';
 
 import type { PluginSettingsComponent } from '../../plugin-settings-component.ts';
@@ -19,10 +24,13 @@ import { assignHeadingIds } from './heading-ids.ts';
 import {
   advanceHeadingTimes,
   canSetCreatedTime,
+  getTotalSpent,
   HeadingTimesIndex,
+  LOCAL_DEVICE_ID,
   mergeHeadingNotes,
   parsePersistedHeadingTimes,
-  SEEN_RESOLUTION_IN_MILLISECONDS
+  SEEN_RESOLUTION_IN_MILLISECONDS,
+  SPENT_RESOLUTION_IN_MILLISECONDS
 } from './heading-times-index.ts';
 
 interface StoredHeadingTimes {
@@ -167,6 +175,23 @@ describe('advanceHeadingTimes', () => {
 
       expect(mergeHeadingNotes(current, observed).headings[0]).toMatchObject({ created: 3, modified: 7, seen: 5 });
     });
+
+    it('should keep each device\'s largest time spent, so no device\'s time is lost or counted twice', () => {
+      const times = { created: 1, modified: 1, seen: null };
+      const current = { headings: [{ ...record('A', times), spent: { one: 5, two: 9 } }, record('B', times), { ...record('C', times), spent: { one: 2 } }], mtime: 1 };
+      const observed = { headings: [{ ...record('A', times), spent: { three: 4, two: 7 } }, { ...record('B', times), spent: { two: 3 } }, record('C', times)], mtime: 1 };
+
+      const merged = mergeHeadingNotes(current, observed).headings;
+
+      expect(merged.map((heading) => heading.spent)).toEqual([{ one: 5, three: 4, two: 9 }, { two: 3 }, { one: 2 }]);
+      expect(mergeHeadingNotes(observed, current).headings.map((heading) => heading.spent)).toEqual(merged.map((heading) => heading.spent));
+    });
+
+    it('should keep no time spent where neither device has any', () => {
+      const times = { created: 1, modified: 1, seen: null };
+
+      expect(mergeHeadingNotes({ headings: [record('A', times)], mtime: 1 }, { headings: [record('A', times)], mtime: 1 }).headings[0]).not.toHaveProperty('spent');
+    });
   });
 });
 
@@ -191,7 +216,7 @@ describe('HeadingTimesIndex', () => {
     index.record({ mtime: 1, path: 'Alpha.md', snapshots: [snapshot('A')], time: 1 });
 
     expect(index.getHeadingTimes(castTo<never>(file))).toEqual([
-      { created: null, heading: 'A', level: 1, line: 0, modified: null, seen: null }
+      { created: null, heading: 'A', level: 1, line: 0, modified: null, seen: null, spent: 0 }
     ]);
   });
 
@@ -241,7 +266,7 @@ describe('HeadingTimesIndex', () => {
 
     expect(index.getHeadingTimesWithIds(castTo<never>(tracked)).map((heading) => heading.id)).toEqual([index.get('Alpha.md')?.headings[0]?.id]);
     expect(index.getHeadingTimesWithIds(castTo<never>(untracked))).toEqual([
-      { created: null, heading: 'B', id: null, level: 1, line: 0, modified: null, seen: null }
+      { created: null, heading: 'B', id: null, level: 1, line: 0, modified: null, seen: null, spent: 0 }
     ]);
   });
 
@@ -288,8 +313,8 @@ describe('HeadingTimesIndex', () => {
     const file = app.vault.createSync__('Alpha.md', '# A\n## B\n');
 
     expect(index.getHeadingTimes(castTo<never>(file))).toEqual([
-      { created: null, heading: 'A', level: 1, line: 0, modified: null, seen: null },
-      { created: null, heading: 'B', level: 2, line: 1, modified: null, seen: null }
+      { created: null, heading: 'A', level: 1, line: 0, modified: null, seen: null, spent: 0 },
+      { created: null, heading: 'B', level: 2, line: 1, modified: null, seen: null, spent: 0 }
     ]);
   });
 
@@ -473,6 +498,216 @@ describe('HeadingTimesIndex', () => {
     });
   });
 
+  describe('time spent', () => {
+    beforeEach(() => {
+      index.record({
+        mtime: 1,
+        path: 'A.md',
+        snapshots: [snapshot('One', '', 0), snapshot('Two', '', 10), snapshot('Three', '', 20)],
+        time: 1
+      });
+    });
+
+    function getSpent(path = 'A.md'): number[] {
+      const file = app.vault.getFileByPath(path) ?? app.vault.createSync__(path, '');
+      return index.getHeadingTimes(castTo<never>(file)).map((headingTimes) => headingTimes.spent);
+    }
+
+    it('should split a range\'s time among the sections it shows by their visible lines, held in memory but answered', async () => {
+      await index.save();
+
+      expect(index.addSpent({ duration: 1000, fromLine: 5, path: 'A.md', toLine: 14 })).toBe(false);
+
+      expect(getSpent()).toEqual([500, 500, 0]);
+      expect(index.get('A.md')?.headings.map((heading) => heading.spent)).toEqual([undefined, undefined, undefined]);
+      expect(index.isDirty).toBe(false);
+    });
+
+    it('should give the last heading the lines through the end of the note, and no heading the lines above the first', () => {
+      index.record({ mtime: 1, path: 'B.md', snapshots: [snapshot('Late', '', 10)], time: 1 });
+
+      expect(index.addSpent({ duration: 1000, fromLine: 0, path: 'B.md', toLine: 4 })).toBe(false);
+      index.addSpent({ duration: 1000, fromLine: 5, path: 'B.md', toLine: 14 });
+
+      expect(getSpent('B.md')).toEqual([1000]);
+    });
+
+    it('should add nothing for no time, or for a note it does not track', () => {
+      expect(index.addSpent({ duration: 0, fromLine: 0, path: 'A.md', toLine: 30 })).toBe(false);
+      expect(index.addSpent({ duration: 1000, fromLine: 0, path: 'Never.md', toLine: 30 })).toBe(false);
+
+      expect(getSpent()).toEqual([0, 0, 0]);
+    });
+
+    it('should write the time into the records as this device\'s once a note holds the resolution of it (issue #1)', () => {
+      index.addSpent({ duration: SPENT_RESOLUTION_IN_MILLISECONDS - 1000, fromLine: 0, path: 'A.md', toLine: 9 });
+
+      expect(index.addSpent({ duration: 1000, fromLine: 0, path: 'A.md', toLine: 9 })).toBe(true);
+
+      expect(index.get('A.md')?.headings[0]?.spent).toEqual({ [LOCAL_DEVICE_ID]: SPENT_RESOLUTION_IN_MILLISECONDS });
+      expect(index.isDirty).toBe(true);
+      expect(getSpent()).toEqual([SPENT_RESOLUTION_IN_MILLISECONDS, 0, 0]);
+    });
+
+    it('should add to this device\'s time and keep another device\'s on a later write', async () => {
+      const times = { created: 1, modified: null, seen: null };
+      const saved = {
+        headings: [
+          { ...record('One', times), spent: { [LOCAL_DEVICE_ID]: 1000, other: 4000 } },
+          { ...record('Two', times), line: 10, spent: { other: 4000 } }
+        ],
+        mtime: 1
+      };
+      await app.vault.adapter.write(DATA_FILE_PATH, JSON.stringify({ notes: { 'A.md': saved }, version: 1 }));
+      await index.load();
+
+      index.addSpent({ duration: 2000, fromLine: 0, path: 'A.md', toLine: 9 });
+
+      expect(index.flushSpent()).toBe(true);
+      expect(index.get('A.md')?.headings.map((heading) => heading.spent)).toEqual([{ [LOCAL_DEVICE_ID]: 3000, other: 4000 }, { other: 4000 }]);
+      expect(getSpent()).toEqual([7000, 4000]);
+    });
+
+    it('should write nothing when nothing is held or what is held rounds to no time', async () => {
+      await index.save();
+      expect(index.flushSpent('A.md')).toBe(false);
+
+      index.addSpent({ duration: 0.4, fromLine: 0, path: 'A.md', toLine: 9 });
+
+      expect(index.flushSpent('A.md')).toBe(false);
+      expect(index.isDirty).toBe(false);
+    });
+
+    it('should carry the time held to a renamed note, and drop it with a deleted, reset or cleared one', () => {
+      index.addSpent({ duration: 1000, fromLine: 0, path: 'A.md', toLine: 9 });
+      index.rename('A.md', 'Renamed.md');
+      expect(getSpent('Renamed.md')).toEqual([1000, 0, 0]);
+
+      index.trackEmpty('Renamed.md', 2);
+      index.record({ mtime: 3, path: 'Renamed.md', snapshots: [snapshot('One', '', 0)], time: 3 });
+      expect(getSpent('Renamed.md')).toEqual([0]);
+
+      index.addSpent({ duration: 1000, fromLine: 0, path: 'Renamed.md', toLine: 9 });
+      index.delete('Renamed.md');
+      index.record({ mtime: 4, path: 'Renamed.md', snapshots: [snapshot('One', '', 0)], time: 4 });
+      expect(getSpent('Renamed.md')).toEqual([0]);
+
+      index.addSpent({ duration: 1000, fromLine: 0, path: 'Renamed.md', toLine: 9 });
+      index.clear();
+      expect(index.flushSpent()).toBe(false);
+    });
+
+    it('should carry a heading\'s time across an edit of its section', () => {
+      index.addSpent({ duration: 1000, fromLine: 0, path: 'A.md', toLine: 9 });
+      index.flushSpent();
+
+      index.record({ mtime: 2, path: 'A.md', snapshots: [snapshot('One', 'edited', 0), snapshot('Two', '', 10), snapshot('Three', '', 20)], time: 2 });
+
+      expect(index.get('A.md')?.headings[0]?.spent).toEqual({ [LOCAL_DEVICE_ID]: 1000 });
+    });
+
+    it('should key this device\'s time by the writer the storage names on load', async () => {
+      const storage = {
+        getWriterId: (): Promise<string> => Promise.resolve('device-a'),
+        read: (): Promise<null> => Promise.resolve(null),
+        write: noopAsync
+      };
+      const storedIndex = new HeadingTimesIndex({
+        app: castTo<AppOriginal>(app),
+        getDataFilePath: (): string => DATA_FILE_PATH,
+        pluginSettingsComponent: strictProxy<PluginSettingsComponent>({ settings }),
+        storage
+      });
+      await storedIndex.load();
+      storedIndex.record({ mtime: 1, path: 'A.md', snapshots: [snapshot('One', '', 0)], time: 1 });
+
+      storedIndex.addSpent({ duration: 1000, fromLine: 0, path: 'A.md', toLine: 0 });
+      storedIndex.flushSpent();
+
+      expect(storedIndex.get('A.md')?.headings[0]?.spent).toEqual({ 'device-a': 1000 });
+    });
+
+    it('should drop the writer it read when the index was cleared meanwhile', async () => {
+      let resolveWriterId: (writerId: string) => void = noop;
+      const storage = {
+        getWriterId: async (): Promise<string> =>
+          await new Promise<string>((resolve) => {
+            resolveWriterId = resolve;
+          }),
+        read: (): Promise<null> => Promise.resolve(null),
+        write: noopAsync
+      };
+      const storedIndex = new HeadingTimesIndex({
+        app: castTo<AppOriginal>(app),
+        getDataFilePath: (): string => DATA_FILE_PATH,
+        pluginSettingsComponent: strictProxy<PluginSettingsComponent>({ settings }),
+        storage
+      });
+      const loadPromise = storedIndex.load();
+      await vi.waitFor(() => {
+        expect(resolveWriterId).not.toBe(noop);
+      });
+      storedIndex.clear();
+      resolveWriterId('device-a');
+      await loadPromise;
+      storedIndex.record({ mtime: 1, path: 'A.md', snapshots: [snapshot('One', '', 0)], time: 1 });
+
+      storedIndex.addSpent({ duration: 1000, fromLine: 0, path: 'A.md', toLine: 0 });
+      storedIndex.flushSpent();
+
+      expect(storedIndex.get('A.md')?.headings[0]?.spent).toEqual({ [LOCAL_DEVICE_ID]: 1000 });
+    });
+
+    it('should not ask for the writer when the index was cleared during the read', async () => {
+      let resolveRead: (json: null) => void = noop;
+      const getWriterId = vi.fn((): Promise<string> => Promise.resolve('device-a'));
+      const storedIndex = new HeadingTimesIndex({
+        app: castTo<AppOriginal>(app),
+        getDataFilePath: (): string => DATA_FILE_PATH,
+        pluginSettingsComponent: strictProxy<PluginSettingsComponent>({ settings }),
+        storage: {
+          getWriterId,
+          read: async (): Promise<null> =>
+            await new Promise<null>((resolve) => {
+              resolveRead = resolve;
+            }),
+          write: noopAsync
+        }
+      });
+      const loadPromise = storedIndex.load();
+      await vi.waitFor(() => {
+        expect(resolveRead).not.toBe(noop);
+      });
+      storedIndex.clear();
+      resolveRead(null);
+      await loadPromise;
+
+      expect(getWriterId).not.toHaveBeenCalled();
+    });
+
+    it('should keep a saved time per device, and drop a heading whose time is malformed', async () => {
+      const good = { headings: [{ ...record('A', { created: 1, modified: null, seen: 2 }), spent: { one: 5 } }], mtime: 1 };
+      await app.vault.adapter.write(
+        DATA_FILE_PATH,
+        JSON.stringify({
+          notes: {
+            'Array.md': { headings: [{ ...good.headings[0], spent: [5] }], mtime: 1 },
+            'Good.md': good,
+            'Negative.md': { headings: [{ ...good.headings[0], spent: { one: -1 } }], mtime: 1 },
+            'Null.md': { headings: [{ ...good.headings[0], spent: null }], mtime: 1 },
+            'Text.md': { headings: [{ ...good.headings[0], spent: { one: 'long' } }], mtime: 1 }
+          },
+          version: 1
+        })
+      );
+
+      await index.load();
+
+      expect(index.getPaths()).toEqual(['Good.md']);
+      expect(index.get('Good.md')).toEqual(good);
+    });
+  });
+
   describe('setCreated', () => {
     beforeEach(() => {
       index.record({ mtime: 1, path: 'A.md', snapshots: [snapshot('One', '', 0), snapshot('Two', '', 10)], time: 1 });
@@ -558,3 +793,10 @@ function record(text: string, times: Pick<HeadingTimesRecord, 'created' | 'modif
 function snapshot(text: string, body = '', line = 0): HeadingSnapshot {
   return { bodyHash: '', level: 1, line, subtreeHash: `${text}:${body}`, text };
 }
+
+describe('getTotalSpent', () => {
+  it('should add up every device\'s time, and answer 0 for none', () => {
+    expect(getTotalSpent({ one: 5, two: 7 })).toBe(12);
+    expect(getTotalSpent(undefined)).toBe(0);
+  });
+});

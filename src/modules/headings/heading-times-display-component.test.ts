@@ -117,8 +117,8 @@ describe('HeadingTimesDisplayComponent', () => {
     app.vault.createSync__('Note.md', '# One\n\n## Two\n');
     app.vault.createSync__('Other.txt', 'text');
     headingTimes = [
-      { created: null, heading: 'One', id: 'alpha-alpha', level: 1, line: 0, modified: NOW - HOUR_IN_MILLISECONDS, seen: null },
-      { created: NOW, heading: 'Two', id: 'bravo-bravo', level: 2, line: 2, modified: NOW, seen: NOW }
+      { created: null, heading: 'One', id: 'alpha-alpha', level: 1, line: 0, modified: NOW - HOUR_IN_MILLISECONDS, seen: null, spent: 0 },
+      { created: NOW, heading: 'Two', id: 'bravo-bravo', level: 2, line: 2, modified: NOW, seen: NOW, spent: 0 }
     ];
     containerEl = document.body.createDiv();
     views = [];
@@ -207,8 +207,8 @@ describe('HeadingTimesDisplayComponent', () => {
     it('should keep separate states for two headings of the same text', () => {
       app.vault.createSync__('Same.md', '# Same\n\n# Same\n');
       headingTimes = [
-        { created: null, heading: 'Same', id: 'alpha-alpha', level: 1, line: 0, modified: null, seen: null },
-        { created: null, heading: 'Same', id: 'bravo-bravo', level: 1, line: 2, modified: null, seen: null }
+        { created: null, heading: 'Same', id: 'alpha-alpha', level: 1, line: 0, modified: null, seen: null, spent: 0 },
+        { created: null, heading: 'Same', id: 'bravo-bravo', level: 1, line: 2, modified: null, seen: null, spent: 0 }
       ];
       component.load();
       const firstEl = renderSection('# Same', 'Same');

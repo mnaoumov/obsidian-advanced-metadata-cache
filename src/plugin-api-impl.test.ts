@@ -425,7 +425,7 @@ describe('PluginApiImpl', () => {
   it('should read a note heading times by path as well as by file', () => {
     settings.isHeadingsModuleEnabled = true;
     const file = app.vault.createSync__('Alpha.md', '# One\n');
-    const expected = [{ created: null, heading: 'One', level: 1, line: 0, modified: null, seen: null }];
+    const expected = [{ created: null, heading: 'One', level: 1, line: 0, modified: null, seen: null, spent: 0 }];
 
     expect(pluginApi.getHeadingTimes('Alpha.md')).toEqual(expected);
     expect(pluginApi.getHeadingTimes(castTo<never>(file))).toEqual(expected);

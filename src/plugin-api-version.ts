@@ -33,5 +33,7 @@
  * `1.16.0` adds `getBlockMetadata`, `getBlockMetadataWithProperty`, each with its `Safe` variant, and
  * `onBlockMetadataChanged`, as additively: the `Block metadata` module's answer to which metadata fences describe
  * which block of a note.
+ * `1.17.0` adds `spent` to each heading `getHeadingTimes` answers, as additively: how long the heading's own section has
+ * been on screen, summed over every device.
  */
-export const PLUGIN_API_VERSION = '1.16.0';
+export const PLUGIN_API_VERSION = '1.17.0';

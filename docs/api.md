@@ -153,6 +153,8 @@ for (const { created, heading, level, modified, seen } of api.getHeadingTimes('N
 
 A time is `null` when the plugin did not see the event happen, so sort `null` as the oldest and keep document order among equals. It is synchronous and current as of the last parse Obsidian announced: if you have just edited the note, await `getCacheSafe` from `@mnaoumov/obsidian-lib` first. It answers empty while the **Headings** module is off, and a note that is not tracked yet answers its current headings with every time `null`. Ask for the range `^1.2`. [07 Heading times](<../demo-vault/07 Heading times.md>) says how a heading is recognized from one version of a note to the next.
 
+Contract `1.17.0` adds `spent` to each heading: how long its own section has been on screen in the editor, in milliseconds, summed over every device. It is counted only while the window has focus and the user gave input in the last 3 minutes, and each moment on screen is split among the sections then visible by how many visible lines each holds, so the times of a note's headings add up to the time the note was read. It is `0` for a section never on screen, never `null`, and time spent before the note was tracked is not known. A provider of an earlier contract answers no `spent`, so ask for the range `^1.17` when you read it.
+
 ## Notes by property value
 
 Added in contract `1.4.0`. Register the property once on load, then ask:

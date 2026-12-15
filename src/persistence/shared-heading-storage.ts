@@ -65,6 +65,10 @@ export class SharedHeadingStorage implements IndexStorage {
     this.checkpoint.delete(path);
   }
 
+  public getWriterId(): Promise<string> {
+    return Promise.resolve(this.params.device);
+  }
+
   /**
 
    * Imports observations without replacing live records or resurrecting deleted incarnations.

@@ -208,7 +208,8 @@ const isHeadingTimes = objectTypeGuard<HeadingTimes>({
   level: isNumber,
   line: isNumber,
   modified: nullableTypeGuard(isNumber),
-  seen: nullableTypeGuard(isNumber)
+  seen: nullableTypeGuard(isNumber),
+  spent: isNumber
 });
 
 const isHostQueryOptions = objectTypeGuard<HostQueryOptions>({

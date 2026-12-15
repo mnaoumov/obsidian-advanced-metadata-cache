@@ -48,7 +48,8 @@ vi.mock('./visible-lines.ts', () => ({
 import {
   HeadingTimesComponent,
   SAVE_DEBOUNCE_IN_MILLISECONDS,
-  SEEN_POLL_INTERVAL_IN_MILLISECONDS
+  SEEN_POLL_INTERVAL_IN_MILLISECONDS,
+  SPENT_IDLE_THRESHOLD_IN_MILLISECONDS
 } from './heading-times-component.ts';
 /* eslint-enable import-x/first -- End of the mocked imports. */
 
@@ -242,9 +243,9 @@ describe('HeadingTimesComponent', () => {
     it('should start tracking every note already open', async () => {
       createNote('Alpha.md', '# One\n');
       const markdownView = Object.create(MarkdownView.prototype);
-      Object.assign(markdownView, { file: getFile('Alpha.md') });
+      Object.assign(markdownView, { containerEl: { win: window }, file: getFile('Alpha.md') });
       const fileLessView = Object.create(MarkdownView.prototype);
-      Object.assign(fileLessView, { file: null });
+      Object.assign(fileLessView, { containerEl: { win: window }, file: null });
       vi.spyOn(app.workspace, 'getLeavesOfType').mockReturnValue([
         castTo<never>({ view: markdownView }),
         castTo<never>({ view: fileLessView }),
@@ -362,6 +363,64 @@ describe('HeadingTimesComponent', () => {
       poll();
 
       expect(markSeen).not.toHaveBeenCalled();
+    });
+
+    describe('time spent', () => {
+      function pollAt(time: number, toLine = 9, path = 'Alpha.md'): void {
+        vi.spyOn(Date, 'now').mockReturnValue(time);
+        hoisted.getVisibleLineRange.mockReturnValueOnce({ fromLine: 0, path, toLine });
+        poll();
+      }
+
+      it('should add the interval between two polls in the same note to the sections on screen at both', () => {
+        pollAt(NOW, 19);
+        expect(spentOf()).toEqual([0, 0, 0]);
+
+        pollAt(NOW + SEEN_POLL_INTERVAL_IN_MILLISECONDS, 19);
+
+        expect(spentOf()).toEqual([SEEN_POLL_INTERVAL_IN_MILLISECONDS / 2, SEEN_POLL_INTERVAL_IN_MILLISECONDS / 2, 0]);
+      });
+
+      it('should add no more than two poll intervals for a late poll, such as after the computer slept', () => {
+        pollAt(NOW);
+        pollAt(NOW + 60_000);
+
+        expect(spentOf()).toEqual([2 * SEEN_POLL_INTERVAL_IN_MILLISECONDS, 0, 0]);
+      });
+
+      it('should add nothing once the user gave no input for the idle threshold, and resume on input', () => {
+        pollAt(NOW + SPENT_IDLE_THRESHOLD_IN_MILLISECONDS);
+        pollAt(NOW + SPENT_IDLE_THRESHOLD_IN_MILLISECONDS + 1000);
+
+        expect(spentOf()).toEqual([0, 0, 0]);
+        expect(seenOf()).toEqual([NOW + SPENT_IDLE_THRESHOLD_IN_MILLISECONDS + 1000, null, null]);
+
+        window.dispatchEvent(new WheelEvent('wheel'));
+        pollAt(NOW + SPENT_IDLE_THRESHOLD_IN_MILLISECONDS + 2000);
+
+        expect(spentOf()).toEqual([1000, 0, 0]);
+      });
+
+      it('should write a note\'s time into its records when the screen moves to another note', () => {
+        index.record({ mtime: 0, path: 'Beta.md', snapshots: snapshotsAt([0]), time: 1 });
+        pollAt(NOW);
+        pollAt(NOW + 1000);
+        expect(index.get('Alpha.md')?.headings[0]?.spent).toBeUndefined();
+
+        pollAt(NOW + 2000, 9, 'Beta.md');
+
+        expect(index.get('Alpha.md')?.headings[0]?.spent).toEqual({ local: 1000 });
+      });
+
+      it('should save the time held when switched off', async () => {
+        pollAt(NOW);
+        pollAt(NOW + 1000);
+
+        component.unload();
+        await waitForAllAsyncOperations();
+
+        expect(await app.vault.adapter.read(DATA_FILE_PATH)).toContain('"spent":{"local":1000}');
+      });
     });
   });
 
@@ -508,6 +567,10 @@ describe('HeadingTimesComponent', () => {
 
   function seenOf(): (null | number)[] {
     return index.get('Alpha.md')?.headings.map((heading) => heading.seen) ?? [];
+  }
+
+  function spentOf(): number[] {
+    return index.getHeadingTimes(castTo<TFileOriginal>({ path: 'Alpha.md' })).map((headingTimes) => headingTimes.spent);
   }
 
   function snapshotsAt(lines: readonly number[]): HeadingSnapshot[] {

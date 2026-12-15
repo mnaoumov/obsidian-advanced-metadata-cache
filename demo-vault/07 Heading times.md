@@ -6,7 +6,8 @@ The **Headings** module keeps that record. For every heading of a note it tracks
 
 - **created** - when the heading first appeared;
 - **modified** - when its section last changed: its text, its level, or anything under it, subheadings included. Moving a whole section elsewhere in the note does not count;
-- **seen** - when its own section was last on screen in the editor, for a couple of seconds, while the window had focus.
+- **seen** - when its own section was last on screen in the editor, for a couple of seconds, while the window had focus;
+- **spent** - how long its own section has been on screen in the editor, added up over all your devices. Only the time you are there counts: the window has focus and you pressed a key, moved or pressed the pointer, or scrolled in the last 3 minutes. Each moment is shared among the sections then on screen by how many of the visible lines each holds, so the times of a note's headings add up to the time you spent reading it.
 
 Nothing is written into your notes unless you ask for it ([Keep the heading ids in the note](#keep-the-heading-ids-in-the-note)). Each device keeps the times in its own local storage. They reach your other devices only once **Sync between devices** is turned on in the plugin's settings, on each of them: then they are written as bounded Markdown journals into the plugin data folder (`@Plugin sync data (DO NOT REMOVE)` by default), which the plugin adds to **Excluded files**. With sync off, no folder is created. It is a record for other plugins to read: [Advanced Note Composer](https://github.com/mnaoumov/obsidian-advanced-note-composer) uses it to sort headings by these times.
 
@@ -37,7 +38,7 @@ caption: Edit the "1.1.0" entry
 await require('/demoSetup.ts').editUnderHeading(app, 'Topics/Changelog.md', '1.1.0');
 ```
 
-The new entry is **created** just now, and the edited one is **modified** just now, while the others keep what they had. Then scroll the note, wait a couple of seconds, and show the times again: the sections you had on screen are **seen**.
+The new entry is **created** just now, and the edited one is **modified** just now, while the others keep what they had. Then scroll the note, wait a couple of seconds, and show the times again: the sections you had on screen are **seen**, and the time you spent on each is **spent**.
 
 ## See them beside each heading
 
@@ -50,7 +51,7 @@ caption: Show the times beside each heading
 await require('/demoSetup.ts').changeSettings(app, { isHeadingsModuleEnabled: true, shouldShowHeadingTimes: true });
 ```
 
-Each heading of [Changelog](<./Topics/Changelog.md>) now carries a line such as `observed: created unknown · modified 2 hours ago · seen a few seconds ago`. Press it to unfold the full dates; hover it for the same in a tooltip. A line you unfold stays unfolded, as the note's own Properties panel does: when you come back to the note, after you edit it, and after Obsidian restarts, until you fold it. This is remembered on this device only, per note and by the heading the plugin is following, so it stays with a heading that moves or is renamed, and headings with the same text in one note unfold separately. A heading moved to another note starts folded there. The line is dashed and labelled **observed**, so a time the plugin recorded is never mistaken for a property written in an `advanced-metadata-cache` block ([16 Block metadata](<./16 Block metadata.md>)). It keeps up as you edit, scroll and sync, and nothing of it is written into the note: Source mode shows the note exactly as it is.
+Each heading of [Changelog](<./Topics/Changelog.md>) now carries a line such as `observed: created unknown · modified 2 hours ago · seen a few seconds ago · spent 12 min`; **spent** appears once the section has been on screen at all. Press it to unfold the full dates; hover it for the same in a tooltip. A line you unfold stays unfolded, as the note's own Properties panel does: when you come back to the note, after you edit it, and after Obsidian restarts, until you fold it. This is remembered on this device only, per note and by the heading the plugin is following, so it stays with a heading that moves or is renamed, and headings with the same text in one note unfold separately. A heading moved to another note starts folded there. The line is dashed and labelled **observed**, so a time the plugin recorded is never mistaken for a property written in an `advanced-metadata-cache` block ([16 Block metadata](<./16 Block metadata.md>)). It keeps up as you edit, scroll and sync, and nothing of it is written into the note: Source mode shows the note exactly as it is.
 
 ```code-button
 ---
@@ -110,7 +111,7 @@ advanced-metadata-cache:
 - **The heading text stays as it was**, so every `[[Changelog#alpha bravo]]` link keeps working. The `^charlie-delta` line is an ordinary Obsidian block id, so `[[Changelog#^charlie-delta]]` links to the heading too, with or without this plugin.
 - **A heading carrying its id is that heading**, whatever you do to its text, and a section cut from one note and pasted into another keeps its created time. A copy pasted beside the original gets an id of its own.
 - **A created time written in the note wins**, so you can correct one by hand.
-- **Only created is written.** **modified** changes with every edit and **seen** with every look, so writing them would rewrite the note while you type; they stay in the plugin's record.
+- **Only created is written.** **modified** changes with every edit, and **seen** and **spent** with every look, so writing them would rewrite the note while you type; they stay in the plugin's record.
 - **The note is written only when you are not editing it**: when it is not open in the editor, or after half a minute without a change.
 - A note anywhere in the vault opts in on its own by carrying the `advanced-metadata-cache` property with a `headings` key. In the setting, a folder covers everything inside it, a single note, a glob such as `Journal/**/*.md` or a regular expression such as `/^Topics\//` works too, and `/` covers the whole vault.
 
