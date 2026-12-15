@@ -1,3 +1,4 @@
+import { castTo } from '@mnaoumov/typescript-lib/object-utils';
 import {
   describe,
   expect,
@@ -11,9 +12,11 @@ import {
   createHeadingTimesLineEl,
   findHeadingLine,
   findHeadingTimes,
+  formatSpentDuration,
   getHeadingTimesLineTarget,
   getHeadingTimesSummaryText,
   getHeadingTimeTexts,
+  getSpentText,
   HEADING_TIMES_LINE_CLASS,
   parseAtxHeadingText,
   updateHeadingTimesLineEl
@@ -24,8 +27,8 @@ const FORMATTER: HeadingTimeFormatter = {
   formatRelative: (time) => `${String(time)} ago`
 };
 
-function heading(text: string, line: number, times: Partial<Pick<HeadingTimes, 'created' | 'modified' | 'seen'>> = {}): HeadingTimes {
-  return { created: null, heading: text, level: 2, line, modified: null, seen: null, ...times };
+function heading(text: string, line: number, times: Partial<Pick<HeadingTimes, 'created' | 'modified' | 'seen' | 'spent'>> = {}): HeadingTimes {
+  return { created: null, heading: text, level: 2, line, modified: null, seen: null, spent: 0, ...times };
 }
 
 describe('findHeadingTimes', () => {
@@ -188,5 +191,49 @@ describe('createHeadingTimesLineEl and updateHeadingTimesLineEl', () => {
 
     expect(lineEl.classList.contains(`${HEADING_TIMES_LINE_CLASS}-empty`)).toBe(true);
     expect(lineEl.querySelector('summary')?.textContent).toBe('');
+  });
+});
+
+describe('formatSpentDuration and getSpentText', () => {
+  it.each([
+    [0, 'under a minute'],
+    [59_999, 'under a minute'],
+    [60_000, '1 min'],
+    [12 * 60_000 + 30_000, '12 min'],
+    [65 * 60_000, '1 h 5 min'],
+    [3 * 60 * 60_000, '3 h']
+  ])('should read %d ms as %j', (duration, expected) => {
+    expect(formatSpentDuration(duration)).toBe(expected);
+  });
+
+  it('should show no time spent for a section never on screen, or from a provider that answers none', () => {
+    expect(getSpentText(heading('A', 0))).toBeNull();
+    expect(getSpentText({ ...heading('A', 0), spent: castTo<number>(undefined) })).toBeNull();
+    expect(getSpentText(heading('A', 0, { spent: 120_000 }))).toBe('2 min');
+  });
+
+  it('should put the time spent after the three times in the folded line, its tooltip and its rows', () => {
+    const lineEl = createHeadingTimesLineEl({ doc: document, headingText: 'Notes', line: 3, path: 'Note.md' });
+
+    updateHeadingTimesLineEl(lineEl, heading('Notes', 3, { created: 1, spent: 12 * 60_000 }), FORMATTER);
+
+    const summaryEl = lineEl.querySelector('summary');
+    expect(summaryEl?.textContent).toBe('created 1 ago · modified unknown · seen unknown · spent 12 min');
+    expect(summaryEl?.title).toBe('created: at 1\nmodified: unknown\nseen: unknown\nspent: 12 min');
+    const rowEl = lineEl.querySelector<HTMLElement>(`.${HEADING_TIMES_LINE_CLASS}-time[data-time="spent"]`);
+    expect(rowEl?.querySelector(`.${HEADING_TIMES_LINE_CLASS}-value`)?.textContent).toBe('12 min');
+  });
+
+  it('should rewrite the line only when the time spent shown changes', () => {
+    const lineEl = createHeadingTimesLineEl({ doc: document, headingText: 'Notes', line: 3, path: 'Note.md' });
+    updateHeadingTimesLineEl(lineEl, heading('Notes', 3, { spent: 60_000 }), FORMATTER);
+    const rowEl = lineEl.querySelector(`.${HEADING_TIMES_LINE_CLASS}-time`);
+
+    updateHeadingTimesLineEl(lineEl, heading('Notes', 3, { spent: 90_000 }), FORMATTER);
+    expect(lineEl.querySelector(`.${HEADING_TIMES_LINE_CLASS}-time`)).toBe(rowEl);
+
+    updateHeadingTimesLineEl(lineEl, heading('Notes', 3, { spent: 120_000 }), FORMATTER);
+    expect(lineEl.querySelector(`.${HEADING_TIMES_LINE_CLASS}-time`)).not.toBe(rowEl);
+    expect(lineEl.querySelector('summary')?.textContent).toContain('spent 2 min');
   });
 });

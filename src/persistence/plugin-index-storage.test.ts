@@ -163,6 +163,17 @@ describe('PluginIndexStorage', () => {
     expect(JSON.parse(await first.read() ?? 'null')).toMatchObject({ properties: { custom: { 'A.md': ['private-cache-value'] } } });
   });
 
+  it('should name this device among the heading writers the same way after a restart, and no writer for a local cache', async () => {
+    const files = new Map<string, string>();
+    const first = createStorage({ device: 'one', files, kind: 'headings' });
+    const writerId = await first.getWriterId();
+    expect(writerId).toEqual(expect.any(String));
+    expect(await createStorage({ device: 'two', files, kind: 'headings' }).getWriterId()).not.toBe(writerId);
+    await first.close();
+    expect(await createStorage({ device: 'one', files, kind: 'headings' }).getWriterId()).toBe(writerId);
+    expect(await createStorage({ device: 'one', files, kind: 'mentions' }).getWriterId()).toBeNull();
+  });
+
   it('should converge concurrent heading observations and preserve them after restart', async () => {
     const files = new Map<string, string>();
     const first = createStorage({ device: 'one', files, kind: 'headings' });

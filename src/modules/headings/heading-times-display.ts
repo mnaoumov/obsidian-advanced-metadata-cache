@@ -9,6 +9,7 @@
  *
  * The folded line shows each time relative to now (`modified 2 hours ago`), the way discussion #5 asked; the unfolded
  * rows and the tooltip show it in full, in the user's locale. A time the plugin did not see is `unknown`, never a guess.
+ * The time spent on the section follows the three times once there is any (`spent 12 min`, discussion #13).
  */
 
 import type { HeadingTimes } from '../../plugin-api.ts';
@@ -132,6 +133,14 @@ export const UNKNOWN_TIME_TEXT = 'unknown';
 
 const SUMMARY_SEPARATOR = ' · ';
 
+const MILLISECONDS_PER_MINUTE = 60_000;
+const MINUTES_PER_HOUR = 60;
+
+/**
+ * The name of the time spent, in the line.
+ */
+export const SPENT_NAME = 'spent';
+
 const UNKNOWN_TIME_TITLES: Readonly<Record<HeadingTimeName, string>> = {
   created: 'The heading was already there when the note started being tracked.',
   modified: 'The section has not changed since the note started being tracked.',
@@ -214,6 +223,25 @@ export function findHeadingTimes<T extends HeadingTimes>(headingTimes: readonly 
 }
 
 /**
+ * How a time spent reads, to the minute: `under a minute`, `12 min`, `1 h 5 min`, `3 h`.
+ *
+ * @param duration - The time spent, in milliseconds.
+ * @returns The text.
+ */
+export function formatSpentDuration(duration: number): string {
+  const totalMinutes = Math.floor(duration / MILLISECONDS_PER_MINUTE);
+  if (totalMinutes < 1) {
+    return 'under a minute';
+  }
+  const hours = Math.floor(totalMinutes / MINUTES_PER_HOUR);
+  const minutes = totalMinutes % MINUTES_PER_HOUR;
+  if (hours === 0) {
+    return `${String(minutes)} min`;
+  }
+  return minutes === 0 ? `${String(hours)} h` : `${String(hours)} h ${String(minutes)} min`;
+}
+
+/**
  * Reads which heading a line belongs to, as {@link createHeadingTimesLineEl} recorded it.
  *
  * @param lineEl - The line's root element.
@@ -228,13 +256,18 @@ export function getHeadingTimesLineTarget(lineEl: HTMLElement): HeadingTimesLine
 }
 
 /**
- * The text of the folded line: `created unknown · modified 2 hours ago · seen a few seconds ago`.
+ * The text of the folded line: `created unknown · modified 2 hours ago · seen a few seconds ago · spent 12 min`.
  *
  * @param timeTexts - The times, from {@link getHeadingTimeTexts}.
+ * @param spentText - The time spent, from {@link getSpentText}, or `null` when there is none.
  * @returns The line.
  */
-export function getHeadingTimesSummaryText(timeTexts: readonly HeadingTimeText[]): string {
-  return timeTexts.map((timeText) => `${timeText.name} ${timeText.relative}`).join(SUMMARY_SEPARATOR);
+export function getHeadingTimesSummaryText(timeTexts: readonly HeadingTimeText[], spentText: null | string = null): string {
+  const parts = timeTexts.map((timeText) => `${timeText.name} ${timeText.relative}`);
+  if (spentText !== null) {
+    parts.push(`${SPENT_NAME} ${spentText}`);
+  }
+  return parts.join(SUMMARY_SEPARATOR);
 }
 
 /**
@@ -251,6 +284,18 @@ export function getHeadingTimeTexts(headingTimes: HeadingTimes, formatter: Headi
       ? { absolute: null, name, relative: UNKNOWN_TIME_TEXT }
       : { absolute: formatter.formatAbsolute(time), name, relative: formatter.formatRelative(time) };
   });
+}
+
+/**
+ * The time spent on a heading's section, as the line shows it.
+ *
+ * @param headingTimes - The heading's times.
+ * @returns The text, or `null` when the section has not been on screen, so the line does not grow for it.
+ */
+export function getSpentText(headingTimes: HeadingTimes): null | string {
+  // A provider of a contract before 1.17.0 answers no `spent`.
+  const spent = headingTimes.spent as number | undefined;
+  return spent === undefined || spent <= 0 ? null : formatSpentDuration(spent);
 }
 
 /**
@@ -275,7 +320,8 @@ export function parseAtxHeadingText(lineText: string): null | string {
  */
 export function updateHeadingTimesLineEl(lineEl: HTMLElement, headingTimes: HeadingTimes | null, formatter: HeadingTimeFormatter): void {
   const timeTexts = headingTimes ? getHeadingTimeTexts(headingTimes, formatter) : null;
-  const key = timeTexts ? JSON.stringify(timeTexts) : '';
+  const spentText = headingTimes ? getSpentText(headingTimes) : null;
+  const key = timeTexts ? JSON.stringify({ spentText, timeTexts }) : '';
   if (lineEl.dataset['key'] === key) {
     return;
   }
@@ -297,8 +343,12 @@ export function updateHeadingTimesLineEl(lineEl: HTMLElement, headingTimes: Head
     return;
   }
 
-  summaryEl.setText(getHeadingTimesSummaryText(timeTexts));
-  summaryEl.title = timeTexts.map((timeText) => `${timeText.name}: ${timeText.absolute ?? UNKNOWN_TIME_TEXT}`).join('\n');
+  summaryEl.setText(getHeadingTimesSummaryText(timeTexts, spentText));
+  const titleLines = timeTexts.map((timeText) => `${timeText.name}: ${timeText.absolute ?? UNKNOWN_TIME_TEXT}`);
+  if (spentText !== null) {
+    titleLines.push(`${SPENT_NAME}: ${spentText}`);
+  }
+  summaryEl.title = titleLines.join('\n');
 
   for (const timeText of timeTexts) {
     const rowEl = detailsEl.createDiv({ cls: `${HEADING_TIMES_LINE_CLASS}-time` });
@@ -313,4 +363,13 @@ export function updateHeadingTimesLineEl(lineEl: HTMLElement, headingTimes: Head
       valueEl.setText(`${timeText.absolute} (${timeText.relative})`);
     }
   }
+
+  if (spentText === null) {
+    return;
+  }
+
+  const spentRowEl = detailsEl.createDiv({ cls: `${HEADING_TIMES_LINE_CLASS}-time` });
+  spentRowEl.dataset['time'] = SPENT_NAME;
+  spentRowEl.createSpan({ cls: `${HEADING_TIMES_LINE_CLASS}-key`, text: SPENT_NAME });
+  spentRowEl.createSpan({ cls: `${HEADING_TIMES_LINE_CLASS}-value`, text: spentText });
 }

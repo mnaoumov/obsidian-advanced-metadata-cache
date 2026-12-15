@@ -98,6 +98,13 @@ export class PluginIndexStorage implements IndexStorage {
     this.lifecycle.push({ kind: 'forget', path });
   }
 
+  public async getWriterId(): Promise<null | string> {
+    return await this.run(async () => {
+      const opened = await this.open();
+      return await opened.storage.getWriterId?.() ?? null;
+    });
+  }
+
   public async read(): Promise<null | string> {
     return await this.run(async () => {
       const opened = await this.open();

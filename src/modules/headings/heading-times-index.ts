@@ -34,7 +34,7 @@ import {
 import { matchHeadings } from './heading-snapshot.ts';
 
 /**
- * One tracked heading: its last parse and its three times.
+ * One tracked heading: its last parse, its three times and the time spent on it.
  */
 export interface HeadingTimesRecord extends HeadingSnapshot {
   readonly created: null | number;
@@ -46,6 +46,12 @@ export interface HeadingTimesRecord extends HeadingSnapshot {
   readonly id: string;
   readonly modified: null | number;
   readonly seen: null | number;
+
+  /**
+   * How long the heading's own section has been on screen, per device. Absent until it has been; a record saved before
+   * it existed has none either.
+   */
+  readonly spent?: SpentByDevice;
 }
 
 /**
@@ -76,6 +82,12 @@ export interface NoteHeadingTimes {
  */
 export type SetCreatedResult = 'later' | 'set' | 'unchanged' | 'untracked';
 
+/**
+ * How long a heading's section has been on screen, in milliseconds, per device that saw it: a grow-only counter, so
+ * merging two devices' observations keeps each device's own time once ({@link mergeHeadingNotes}).
+ */
+export type SpentByDevice = Readonly<Record<string, number>>;
+
 interface AdvanceHeadingTimesParams {
   /**
    * The `created` times the note's properties give its anchored headings, keyed by heading id. They win over every
@@ -105,6 +117,16 @@ interface AdvanceHeadingTimesParams {
 
 interface HeadingTimesChanges extends PersistedHeadingTimes {
   readonly removed: readonly string[];
+}
+
+interface HeadingTimesIndexAddSpentParams {
+  /**
+   * How long the range was on screen, in milliseconds.
+   */
+  readonly duration: number;
+  readonly fromLine: number;
+  readonly path: string;
+  readonly toLine: number;
 }
 
 interface HeadingTimesIndexConstructorParams {
@@ -149,6 +171,7 @@ interface SavedHeadingTimesRecord extends HeadingSnapshot {
   readonly id?: string;
   readonly modified: null | number;
   readonly seen: null | number;
+  readonly spent?: SpentByDevice;
 }
 
 /**
@@ -180,6 +203,25 @@ const EMPTY_TIMES: ReadonlyMap<string, number> = new Map();
 export const SEEN_RESOLUTION_IN_MILLISECONDS = 300_000;
 
 /**
+ * How much time spent on a note's headings is held in memory before it is written into their records. Like
+ * {@link SEEN_RESOLUTION_IN_MILLISECONDS}, it keeps an open note from writing a journal at every poll; the time held is
+ * answered all the same, and written when the screen moves to another note and before the module's last save.
+ */
+export const SPENT_RESOLUTION_IN_MILLISECONDS = 300_000;
+
+/**
+ * The device key of time spent recorded before the storage named this device: a storage with no writers of its own.
+ */
+export const LOCAL_DEVICE_ID = 'local';
+
+/**
+ * The `spent` property of a merged record: absent when neither observation has one.
+ */
+interface MergedSpent {
+  readonly spent?: SpentByDevice;
+}
+
+/**
  * Answers when a note's headings were created, modified and seen.
  */
 export class HeadingTimesIndex {
@@ -193,6 +235,10 @@ export class HeadingTimesIndex {
   private activeSave: null | Promise<void> = null;
   private activeSynchronize: null | Promise<void> = null;
   private readonly app: App;
+  /**
+   * This device's key in each heading's {@link SpentByDevice}, named by the storage on load.
+   */
+  private deviceId = LOCAL_DEVICE_ID;
   private generation = 0;
   private readonly getDataFilePath: () => string;
   private isDirtyValue = false;
@@ -201,6 +247,10 @@ export class HeadingTimesIndex {
   private readonly pathRevisions = new Map<string, number>();
   private pendingSave: null | Promise<void> = null;
   private pendingSaveRequest: null | SaveRequest = null;
+  /**
+   * Time spent not written into the records yet, by note path, then by heading id.
+   */
+  private readonly pendingSpent = new Map<string, Map<string, number>>();
   private pendingSynchronize: null | Promise<void> = null;
   private readonly pluginSettingsComponent: PluginSettingsComponent;
   /**
@@ -223,6 +273,52 @@ export class HeadingTimesIndex {
   }
 
   /**
+   * Adds time spent to every heading whose own section overlaps a line range, split among them by how many of the
+   * range's lines each holds, so the times of a note's headings add up to the time it was on screen. Lines before the
+   * first heading belong to no heading. The time is held in memory and written into the records once the note holds
+   * {@link SPENT_RESOLUTION_IN_MILLISECONDS} of it.
+   *
+   * @param params - The note, the range and how long it was on screen.
+   * @returns Whether the records changed, so a save is due.
+   */
+  public addSpent(params: HeadingTimesIndexAddSpentParams): boolean {
+    const { duration, fromLine, path, toLine } = params;
+    const note = this.notes.get(path);
+
+    if (!note || duration <= 0) {
+      return false;
+    }
+
+    const shares = note.headings.map((heading, index) => {
+      const sectionEndLine = (note.headings[index + 1]?.line ?? Infinity) - 1;
+      return { id: heading.id, lineCount: Math.max(0, Math.min(toLine, sectionEndLine) - Math.max(fromLine, heading.line) + 1) };
+    });
+    const lineCount = shares.reduce((sum, share) => sum + share.lineCount, 0);
+
+    if (lineCount === 0) {
+      return false;
+    }
+
+    let pending = this.pendingSpent.get(path);
+    if (!pending) {
+      pending = new Map();
+      this.pendingSpent.set(path, pending);
+    }
+
+    for (const share of shares) {
+      if (share.lineCount > 0) {
+        pending.set(share.id, (pending.get(share.id) ?? 0) + duration * share.lineCount / lineCount);
+      }
+    }
+
+    let pendingTotal = 0;
+    for (const value of pending.values()) {
+      pendingTotal += value;
+    }
+    return pendingTotal >= SPENT_RESOLUTION_IN_MILLISECONDS && this.flushSpent(path);
+  }
+
+  /**
    * Forgets everything held in memory. The file on disk is left alone, so switching the module off and on
    * again loses no history.
    */
@@ -233,6 +329,7 @@ export class HeadingTimesIndex {
     this.savedRevision = this.revision;
     this.notes.clear();
     this.missingPaths.clear();
+    this.pendingSpent.clear();
     this.isDirtyValue = false;
   }
 
@@ -261,6 +358,7 @@ export class HeadingTimesIndex {
     }
     this.isDirtyValue = this.notes.delete(path) || this.isDirtyValue;
     this.missingPaths.delete(path);
+    this.pendingSpent.delete(path);
   }
 
   /**
@@ -272,6 +370,45 @@ export class HeadingTimesIndex {
     for (const path of this.getPathsUnder(folderPath)) {
       this.delete(path);
     }
+  }
+
+  /**
+   * Writes the time spent held in memory into the records, as this device's.
+   *
+   * @param path - The note whose time to write; omitted, every note's.
+   * @returns Whether the records changed, so a save is due.
+   */
+  public flushSpent(path?: string): boolean {
+    const paths = path === undefined ? [...this.pendingSpent.keys()] : [path];
+    let hasChanged = false;
+
+    for (const pendingPath of paths) {
+      const pending = this.pendingSpent.get(pendingPath);
+      this.pendingSpent.delete(pendingPath);
+      const note = this.notes.get(pendingPath);
+
+      if (!pending || !note) {
+        continue;
+      }
+
+      const headings = note.headings.map((heading) => {
+        const duration = Math.round(pending.get(heading.id) ?? 0);
+        if (duration <= 0) {
+          return heading;
+        }
+        const spent = heading.spent ?? {};
+        return { ...heading, spent: { ...spent, [this.deviceId]: (spent[this.deviceId] ?? 0) + duration } };
+      });
+
+      if (headings.every((heading, index) => heading === note.headings[index])) {
+        continue;
+      }
+
+      this.set(pendingPath, { headings, mtime: note.mtime });
+      hasChanged = true;
+    }
+
+    return hasChanged;
   }
 
   /**
@@ -299,13 +436,15 @@ export class HeadingTimesIndex {
     const note = this.notes.get(file.path);
 
     if (note) {
+      const pending = this.pendingSpent.get(file.path);
       return note.headings.map((heading) => ({
         created: heading.created,
         heading: heading.text,
         level: heading.level,
         line: heading.line,
         modified: heading.modified,
-        seen: heading.seen
+        seen: heading.seen,
+        spent: Math.round(getTotalSpent(heading.spent) + (pending?.get(heading.id) ?? 0))
       }));
     }
 
@@ -315,7 +454,8 @@ export class HeadingTimesIndex {
       level: headingCache.level,
       line: headingCache.position.start.line,
       modified: null,
-      seen: null
+      seen: null,
+      spent: 0
     }));
   }
 
@@ -354,7 +494,15 @@ export class HeadingTimesIndex {
       return;
     }
     const json = await this.storage.read();
-    if (json === null || generation !== this.generation) {
+    if (generation !== this.generation) {
+      return;
+    }
+    const deviceId = await this.storage.getWriterId?.();
+    if (generation !== this.generation) {
+      return;
+    }
+    this.deviceId = deviceId ?? LOCAL_DEVICE_ID;
+    if (json === null) {
       return;
     }
     const persisted = parsePersistedHeadingTimes(json);
@@ -437,6 +585,11 @@ export class HeadingTimesIndex {
     }
 
     this.notes.delete(oldPath);
+    const pending = this.pendingSpent.get(oldPath);
+    this.pendingSpent.delete(oldPath);
+    if (pending) {
+      this.pendingSpent.set(newPath, pending);
+    }
     this.pathRevisions.set(oldPath, this.revision + 1);
     this.storage.forget?.(oldPath);
     this.storage.reset?.(newPath);
@@ -537,6 +690,7 @@ export class HeadingTimesIndex {
    */
   public trackEmpty(path: string, mtime: number): void {
     this.storage.reset?.(path);
+    this.pendingSpent.delete(path);
     this.set(path, { headings: [], mtime });
   }
 
@@ -740,7 +894,8 @@ export function advanceHeadingTimes(params: AdvanceHeadingTimesParams): HeadingT
       created: writtenCreated ?? oldRecord.created,
       id,
       modified: oldRecord.subtreeHash === snapshot.subtreeHash ? oldRecord.modified : time,
-      seen: oldRecord.seen
+      seen: oldRecord.seen,
+      ...(oldRecord.spent && { spent: oldRecord.spent })
     };
   });
 }
@@ -754,6 +909,20 @@ export function advanceHeadingTimes(params: AdvanceHeadingTimesParams): HeadingT
  */
 export function canSetCreatedTime(created: null | number, time: number): boolean {
   return created === null || time <= created;
+}
+
+/**
+ * Adds up the time every device spent on a heading.
+ *
+ * @param spent - The heading's time per device, if any.
+ * @returns The total, in milliseconds.
+ */
+export function getTotalSpent(spent: SpentByDevice | undefined): number {
+  let total = 0;
+  for (const duration of Object.values(spent ?? {})) {
+    total += duration;
+  }
+  return total;
 }
 
 export function isNoteHeadingTimes(value: unknown): value is NoteHeadingTimes {
@@ -779,7 +948,8 @@ export function mergeHeadingNotes(current: NoteHeadingTimes, observed: NoteHeadi
         ...heading,
         created: mergeTime(heading.created, other.created, Math.min),
         modified: mergeTime(heading.modified, other.modified, Math.max),
-        seen: mergeTime(heading.seen, other.seen, Math.max)
+        seen: mergeTime(heading.seen, other.seen, Math.max),
+        ...mergeSpent(heading.spent, other.spent)
       };
     })
   };
@@ -862,7 +1032,14 @@ function isHeadingTimesRecord(value: unknown): value is HeadingTimesRecord {
     && (record.id === undefined || isHeadingId(record.id))
     && isTime(record.created)
     && isTime(record.modified)
-    && isTime(record.seen);
+    && isTime(record.seen)
+    // A record saved before time spent existed has none.
+    && (record.spent === undefined || isSpentByDevice(record.spent));
+}
+
+function isSpentByDevice(value: unknown): value is SpentByDevice {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    && Object.values(value).every((duration: unknown) => typeof duration === 'number' && Number.isFinite(duration) && duration >= 0);
 }
 
 function isTime(value: unknown): value is null | number {
@@ -911,6 +1088,26 @@ function matchWithAnchors(
     const oldIndex = matches.get(index);
     return oldIndex === undefined ? undefined : previous[oldIndex];
   });
+}
+
+/**
+ * Merges two observations of a heading's time spent: each device's own counter only grows, so the larger of the two is
+ * that device's latest word.
+ *
+ * @param left - One observation's time per device, if any.
+ * @param right - The other's, if any.
+ * @returns The `spent` property of the merged record, or nothing when neither has one.
+ */
+function mergeSpent(left: SpentByDevice | undefined, right: SpentByDevice | undefined): MergedSpent {
+  if (!left || !right) {
+    const spent = left ?? right;
+    return spent ? { spent } : {};
+  }
+  const spent: Record<string, number> = { ...left };
+  for (const [device, duration] of Object.entries(right)) {
+    spent[device] = Math.max(spent[device] ?? 0, duration);
+  }
+  return { spent };
 }
 
 function mergeTime(left: null | number, right: null | number, merge: (...values: number[]) => number): null | number {

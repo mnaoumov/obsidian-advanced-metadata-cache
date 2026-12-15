@@ -7,6 +7,7 @@ import type {
   TFile
 } from 'obsidian';
 
+import { forEachWindow } from '@mnaoumov/obsidian-lib/components/all-windows-event-component';
 import { LayoutReadyComponent } from '@mnaoumov/obsidian-lib/components/layout-ready-component';
 import {
   isFile,
@@ -57,6 +58,23 @@ interface HeadingTimesComponentRecordNowParams {
 export const SEEN_POLL_INTERVAL_IN_MILLISECONDS = 2000;
 
 /**
+ * How long after the user's last key press, pointer move, press or scroll in an Obsidian window a note on screen still
+ * counts as being read for the time spent: a note left open while the user is away is not read.
+ */
+export const SPENT_IDLE_THRESHOLD_IN_MILLISECONDS = 180_000;
+
+/**
+ * The longest interval one poll adds to the time spent. A poll late by more, such as after the computer slept, adds
+ * this much and no more.
+ */
+const SPENT_MAX_POLL_INTERVALS = 2;
+const SPENT_MAX_POLL_INTERVAL_IN_MILLISECONDS = SPENT_MAX_POLL_INTERVALS * SEEN_POLL_INTERVAL_IN_MILLISECONDS;
+
+const INPUT_EVENT_NAMES = ['keydown', 'pointerdown', 'pointermove', 'wheel'] as const;
+
+const INPUT_LISTENER_OPTIONS: AddEventListenerOptions = { capture: true, passive: true };
+
+/**
  * How long changes are gathered before the index is written to disk. Not reset by each change, so a note
  * edited without pause is still saved this often.
  */
@@ -78,7 +96,9 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
   private readonly commandHandlerComponent: CommandHandlerComponent;
   private readonly headingAnchorsComponent: HeadingAnchorsComponent;
   private readonly headingTimesIndex: HeadingTimesIndex;
+  private lastInputTime = 0;
   private readonly pluginSettingsComponent: PluginSettingsComponent;
+  private previousPollTime = 0;
   private previousVisibleLineRange: null | VisibleLineRange = null;
   private readonly requestSave: Debouncer<[], void>;
 
@@ -118,6 +138,7 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
 
   public override onunload(): void {
     this.requestSave.cancel();
+    this.headingTimesIndex.flushSpent();
 
     if (this.headingTimesIndex.isDirty) {
       // `save` serializes before its first `await`, so clearing straight after it still saves this state.
@@ -187,6 +208,9 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
     this.registerDomEvent(window, 'focus', () => {
       invokeAsyncSafely(() => this.headingTimesIndex.synchronize());
     });
+
+    this.lastInputTime = Date.now();
+    forEachWindow({ app: this.app, callback: (win) => this.watchInput(win), component: this });
 
     this.registerInterval(window.setInterval(() => {
       this.pollSeen();
@@ -263,12 +287,24 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
   }
 
   /**
-   * Stamps the headings on screen at this poll and the previous one, in the same note.
+   * Stamps the headings on screen at this poll and the previous one, in the same note, as seen, and adds the interval
+   * between the two polls to their time spent while the user is active. Time held for a note the screen has moved away
+   * from is written into its records then.
    */
   private pollSeen(): void {
+    const time = Date.now();
     const visibleLineRange = getVisibleLineRange(this.app);
     const previousVisibleLineRange = this.previousVisibleLineRange;
+    const previousPollTime = this.previousPollTime;
     this.previousVisibleLineRange = visibleLineRange;
+    this.previousPollTime = time;
+
+    if (
+      visibleLineRange && previousVisibleLineRange && previousVisibleLineRange.path !== visibleLineRange.path
+      && this.headingTimesIndex.flushSpent(previousVisibleLineRange.path)
+    ) {
+      this.requestSave();
+    }
 
     if (!visibleLineRange || previousVisibleLineRange?.path !== visibleLineRange.path) {
       return;
@@ -281,7 +317,11 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
       return;
     }
 
-    this.headingTimesIndex.markSeen({ fromLine, path: visibleLineRange.path, time: Date.now(), toLine });
+    this.headingTimesIndex.markSeen({ fromLine, path: visibleLineRange.path, time, toLine });
+    if (time - this.lastInputTime <= SPENT_IDLE_THRESHOLD_IN_MILLISECONDS) {
+      const duration = Math.min(Math.max(time - previousPollTime, 0), SPENT_MAX_POLL_INTERVAL_IN_MILLISECONDS);
+      this.headingTimesIndex.addSpent({ duration, fromLine, path: visibleLineRange.path, toLine });
+    }
     this.requestSave();
   }
 
@@ -321,5 +361,25 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
     }
 
     this.recordNow({ cache: this.app.metadataCache.getFileCache(file), content, file, time: Date.now() });
+  }
+
+  /**
+   * Notes the user's input in a window, for the idle check of the time spent.
+   *
+   * @param win - The window, main or pop-out.
+   * @returns The cleanup that stops listening.
+   */
+  private watchInput(win: Window): () => void {
+    const handleInput = (): void => {
+      this.lastInputTime = Date.now();
+    };
+    for (const eventName of INPUT_EVENT_NAMES) {
+      win.addEventListener(eventName, handleInput, INPUT_LISTENER_OPTIONS);
+    }
+    return (): void => {
+      for (const eventName of INPUT_EVENT_NAMES) {
+        win.removeEventListener(eventName, handleInput, INPUT_LISTENER_OPTIONS);
+      }
+    };
   }
 }

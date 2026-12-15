@@ -365,7 +365,7 @@ export interface AdvancedMetadataCacheApi {
   getExternalLinkUrlsSafe(host?: string): Promise<ExternalUrlUsage[] | null>;
 
   /**
-   * Reads when each of a note's headings was created, last modified and last seen.
+   * Reads when each of a note's headings was created, last modified and last seen, and how long it has been on screen.
    *
    * Obsidian keeps no per-heading metadata, so the `Headings` module keeps it: it compares each parse of
    * a note with the previous one to work out which heading is which, across renames, moves and level
@@ -1256,6 +1256,18 @@ export interface HeadingTimes {
    * screen, the time is moved forward only once it is that old.
    */
   readonly seen: null | number;
+
+  /**
+   * How long the heading's own section has been on screen, in milliseconds, summed over every device: measured like
+   * `seen`, and only while the user gave input to the window in the last 3 minutes. Each moment on screen is split
+   * among the sections then visible by how many of the visible lines each holds, so the times of a note's headings add
+   * up to the time the note was read in an editor. `0` when it has not been on screen. A heading carries its time
+   * across edits, moves and renames like its other times; time spent before the note started being tracked is not
+   * known.
+   *
+   * Added in contract `1.17.0`: a provider of an earlier contract answers no `spent` at all.
+   */
+  readonly spent: number;
 }
 
 /**

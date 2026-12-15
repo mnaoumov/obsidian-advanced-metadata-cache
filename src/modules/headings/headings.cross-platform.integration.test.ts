@@ -74,6 +74,7 @@ interface HeadingTimes {
   readonly line: number;
   readonly modified: null | number;
   readonly seen: null | number;
+  readonly spent: number;
 }
 
 interface ObsidianLibStateBag {
@@ -144,6 +145,8 @@ describe('Headings module', () => {
     expect(alpha?.created).toEqual(expect.any(Number));
     expect(alpha?.modified).toBe(alpha?.created);
     expect(beta?.created).toEqual(expect.any(Number));
+    // Never on screen in this scenario, so no time spent, but answered as a number (contract 1.17.0).
+    expect(result.created.map((heading) => heading.spent)).toEqual([0, 0]);
 
     const [betaRenamed, alphaMoved] = result.afterEdit;
     expect(result.afterEdit.map((heading) => heading.heading)).toEqual(['Beta renamed', 'Alpha']);

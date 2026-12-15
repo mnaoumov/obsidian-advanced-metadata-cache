@@ -4,6 +4,7 @@ import type {
 } from 'obsidian';
 
 import { castTo } from '@mnaoumov/typescript-lib/object-utils';
+import { waitForAllAsyncOperations } from '@mnaoumov/typescript-test-toolkit/async-operation-tracking';
 import dedent from 'dedent';
 import { App } from 'obsidian-test-mocks/obsidian';
 import {
@@ -256,6 +257,27 @@ describe('renderBlockMetadataPanel', () => {
     });
     expect(getDailyNote.mock.calls[0]?.[0].format('YYYY-MM-DD')).toBe('2026-12-31');
     expect(getLeaf).toHaveBeenCalledWith(false);
+  });
+
+  it('should open nothing when the core Daily notes plugin went off before the click, or answers no note', async () => {
+    isDailyNotesEnabled = true;
+    getDailyNote.mockResolvedValue(null);
+    const getLeaf = vi.spyOn(app.workspace, 'getLeaf');
+    render('due: 2026-12-31\n');
+    const buttonEl = getValueEl('due').querySelector(DAILY_NOTE_BUTTON_SELECTOR);
+
+    buttonEl?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => {
+      expect(getDailyNote).toHaveBeenCalledOnce();
+    });
+    await waitForAllAsyncOperations();
+
+    isDailyNotesEnabled = false;
+    buttonEl?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    await waitForAllAsyncOperations();
+
+    expect(getDailyNote).toHaveBeenCalledOnce();
+    expect(getLeaf).not.toHaveBeenCalled();
   });
 
   function getSummary(): null | string {

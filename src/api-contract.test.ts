@@ -43,7 +43,8 @@ const HEADING_TIMES = {
   level: 1,
   line: 0,
   modified: 1,
-  seen: null
+  seen: null,
+  spent: 0
 };
 
 describe('ADVANCED_METADATA_CACHE_API_CONTRACT', () => {

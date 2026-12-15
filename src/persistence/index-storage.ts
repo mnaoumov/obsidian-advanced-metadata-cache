@@ -11,6 +11,10 @@ export interface IndexStorage {
    */
   readonly forget?: (path: string) => void;
   /**
+   * Names this device among the writers of a shared store, or `null` when the storage has no writers of its own.
+   */
+  readonly getWriterId?: () => Promise<null | string>;
+  /**
    * Reads a saved index, or `null` when none exists.
    */
   readonly read: () => Promise<null | string>;

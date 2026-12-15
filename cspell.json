@@ -58,6 +58,8 @@
     "Olena",
     "outfile",
     "pmpm",
+    "pointerdown",
+    "pointermove",
     "postversion",
     "preversion",
     "Promisable",
