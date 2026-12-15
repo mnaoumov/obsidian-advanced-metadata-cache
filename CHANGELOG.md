@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2.16.0
+
+This release has 1 new feature. 3 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
+
+### New
+
+- Command to add a block metadata property to the heading at the cursor ([#16](https://github.com/mnaoumov/obsidian-advanced-metadata-cache/issues/16))
+
 ## 2.15.0
 
 This release has 2 new features and 1 documentation change. 1 maintenance commit (tests, build, CI, refactoring, dependencies) is not listed.
