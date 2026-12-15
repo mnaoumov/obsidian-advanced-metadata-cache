@@ -93,7 +93,9 @@ const FOLDER_PATH = 'block-metadata';
 const PLAN_PATH = `${FOLDER_PATH}/plan.md`;
 const OTHER_PATH = `${FOLDER_PATH}/other.md`;
 const RENAMED_PATH = `${FOLDER_PATH}/renamed.md`;
-const TARGET_PATH = `${FOLDER_PATH}/target.md`;
+// A name no other suite uses: `canvas-cache` leaves a root `target.md` in the shared vault, and `[[target]]` in `other.md`
+// could resolve to it while this note does not exist yet, so `other.md` would link there instead.
+const TARGET_PATH = `${FOLDER_PATH}/block-metadata-target.md`;
 const PLAN_CONTENT = dedent`
   ---
   kind: plan
@@ -131,7 +133,7 @@ const OTHER_CONTENT = dedent`
 
   \`\`\`advanced-metadata-cache
   status: open
-  related: "[[target]]"
+  related: "[[block-metadata-target]]"
   \`\`\`\n
 `;
 
