@@ -121,10 +121,10 @@ export async function findCodeBlockReferences(params: FindCodeBlockReferencesPar
  * @param sections - The note's sections, from its cache entry.
  * @returns The blocks, in the order they appear in the note.
  */
-export function findFencedCodeBlocks(lines: readonly string[], sections: readonly SectionCache[] | undefined): FencedCodeBlock[] {
+export function findFencedCodeBlocks(lines: readonly string[], sections: readonly SectionCache[] = []): FencedCodeBlock[] {
   const blocks: FencedCodeBlock[] = [];
 
-  for (const section of sections ?? []) {
+  for (const section of sections) {
     if (section.type !== 'code') {
       continue;
     }

@@ -917,9 +917,9 @@ export function canSetCreatedTime(created: null | number, time: number): boolean
  * @param spent - The heading's time per device, if any.
  * @returns The total, in milliseconds.
  */
-export function getTotalSpent(spent: SpentByDevice | undefined): number {
+export function getTotalSpent(spent: SpentByDevice = {}): number {
   let total = 0;
-  for (const duration of Object.values(spent ?? {})) {
+  for (const duration of Object.values(spent)) {
     total += duration;
   }
   return total;

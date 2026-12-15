@@ -77,7 +77,7 @@ export class BacklinkComponentRecomputeBacklinkPatchComponent extends MonkeyArou
       app,
       pathOrFile: backlinkFile
     });
-    backlinkComponent.backlinkCountEl.setText(backlinks.count().toString());
+    backlinkComponent.backlinkCountEl.setText(String(backlinks.count()));
     backlinkComponent.backlinkDom.changed();
     backlinkComponent.backlinkDom.emptyResults();
 
@@ -88,7 +88,7 @@ export class BacklinkComponentRecomputeBacklinkPatchComponent extends MonkeyArou
       await this.showBacklinks({ backlinkComponent, backlinkNoteFile, links: backlinks.get(backlinkNoteFile.path) ?? [] });
     }
 
-    backlinkComponent.backlinkCountEl.setText(backlinkComponent.backlinkDom.getMatchCount().toString());
+    backlinkComponent.backlinkCountEl.setText(String(backlinkComponent.backlinkDom.getMatchCount()));
     backlinkComponent.backlinkDom.changed();
   }
 
