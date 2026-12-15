@@ -14,8 +14,8 @@ import { LocalIndexStorage } from './local-index-storage.ts';
 describe('LocalIndexStorage', () => {
   it('commits HTML deltas and removes deleted notes without rewriting unchanged ranges', async () => {
     const records = new Map<string>();
-    const commit = vi.fn<LocalDataStore['commit']>(({ entries, removedKeys }) => {
-      for (const key of removedKeys ?? []) {
+    const commit = vi.fn<LocalDataStore['commit']>(({ entries, removedKeys = [] }) => {
+      for (const key of removedKeys) {
         records.delete(key);
       }
       for (const [key, value] of entries) {
@@ -36,8 +36,8 @@ describe('LocalIndexStorage', () => {
   });
   it('should commit only changed external-link notes and preserve the stored schema version on read', async () => {
     const records = new Map<string>();
-    const commit = vi.fn<LocalDataStore['commit']>(({ entries, removedKeys }) => {
-      for (const key of removedKeys ?? []) {
+    const commit = vi.fn<LocalDataStore['commit']>(({ entries, removedKeys = [] }) => {
+      for (const key of removedKeys) {
         records.delete(key);
       }
       for (const [key, value] of entries) {
@@ -62,8 +62,8 @@ describe('LocalIndexStorage', () => {
   });
   it('should commit only changed records and remove deleted records', async () => {
     const records = new Map<string>();
-    const commit = vi.fn<LocalDataStore['commit']>(({ entries, removedKeys }) => {
-      for (const key of removedKeys ?? []) {
+    const commit = vi.fn<LocalDataStore['commit']>(({ entries, removedKeys = [] }) => {
+      for (const key of removedKeys) {
         records.delete(key);
       }
       for (const [key, value] of entries) {
@@ -83,8 +83,8 @@ describe('LocalIndexStorage', () => {
 
   it('should keep unlinked keys independent of the interchange dictionary ordering', async () => {
     const records = new Map<string>();
-    const commit = vi.fn<LocalDataStore['commit']>(({ entries, removedKeys }) => {
-      for (const key of removedKeys ?? []) {
+    const commit = vi.fn<LocalDataStore['commit']>(({ entries, removedKeys = [] }) => {
+      for (const key of removedKeys) {
         records.delete(key);
       }
       for (const [key, value] of entries) {
@@ -102,8 +102,8 @@ describe('LocalIndexStorage', () => {
 
   it('should preserve special property names and retry a failed transaction without advancing the checkpoint', async () => {
     const records = new Map<string>();
-    const commit = vi.fn<LocalDataStore['commit']>(({ entries, removedKeys }) => {
-      for (const key of removedKeys ?? []) {
+    const commit = vi.fn<LocalDataStore['commit']>(({ entries, removedKeys = [] }) => {
+      for (const key of removedKeys) {
         records.delete(key);
       }
       for (const [key, value] of entries) {

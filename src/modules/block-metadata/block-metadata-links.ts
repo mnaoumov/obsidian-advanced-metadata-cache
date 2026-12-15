@@ -51,6 +51,8 @@ const EMAIL_REG_EXP = /^(?:[^<>()[\]\\.,;:\s@"`]+(?:\.[^<>()[\]\\.,;:\s@"]+)*|".
 // Schemes without their `:`, as `URL.protocol` minus its last character.
 const UNSAFE_SCHEMES = new Set(['data', 'javascript', 'vbscript']);
 
+const NO_BREAK_SPACE = '\u{A0}';
+
 /**
  * Reads a value of a metadata fence as a link, the way Obsidian's Properties panel reads a property value.
  *
@@ -105,7 +107,7 @@ function isSafeUrl(value: string): boolean {
 }
 
 function normalizeLinktext(linktext: string): string {
-  return linktext.replaceAll('\u{A0}', ' ').trim().normalize('NFC');
+  return linktext.replaceAll(NO_BREAK_SPACE, ' ').trim().normalize('NFC');
 }
 
 function parseMarkdownLink(value: string): BlockMetadataLink | null {

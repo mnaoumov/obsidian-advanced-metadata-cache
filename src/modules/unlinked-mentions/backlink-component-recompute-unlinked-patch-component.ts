@@ -167,6 +167,6 @@ export class BacklinkComponentRecomputeUnlinkedPatchComponent extends MonkeyArou
 }
 
 function showCount(backlinkComponent: BacklinkComponent): void {
-  backlinkComponent.unlinkedCountEl.setText(backlinkComponent.unlinkedDom.getMatchCount().toString());
+  backlinkComponent.unlinkedCountEl.setText(String(backlinkComponent.unlinkedDom.getMatchCount()));
   backlinkComponent.unlinkedDom.changed();
 }

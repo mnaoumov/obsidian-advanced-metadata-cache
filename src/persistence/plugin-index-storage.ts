@@ -260,7 +260,7 @@ function checkLegacyIndex(kind: PluginIndexStorageConstructorParams['kind'], jso
     if (kind === 'mentions') {
       const parsed = parsePersistedUnlinkedMentions(json);
       const source = JSON.parse(json) as LegacyNotes;
-      return parsed !== null && parsed.notes.size === Object.keys(source.notes).length;
+      return parsed?.notes.size === Object.keys(source.notes).length;
     }
     const value: unknown = JSON.parse(json);
     return typeof value === 'object' && value !== null && 'version' in value && value.version === 1 && 'properties' in value

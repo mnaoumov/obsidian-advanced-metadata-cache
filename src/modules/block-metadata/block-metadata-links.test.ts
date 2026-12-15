@@ -9,6 +9,8 @@ import { parseBlockMetadataLink } from './block-metadata-links.ts';
 // A script scheme built at run time, so the source holds no script URL.
 const SCRIPT_SCHEME = 'javascript';
 
+const NO_BREAK_SPACE = '\u{A0}';
+
 describe('parseBlockMetadataLink', () => {
   it.each(
     [
@@ -18,7 +20,7 @@ describe('parseBlockMetadataLink', () => {
       ['[[ Target | Alias ]]', { href: 'Target', kind: 'internal', text: 'Alias' }],
       ['[[Target|]]', { href: 'Target', kind: 'internal', text: 'Target' }],
       ['[[Target\\|Alias]]', { href: 'Target', kind: 'internal', text: 'Alias' }],
-      ['[[Non\u{A0}breaking]]', { href: 'Non breaking', kind: 'internal', text: 'Non\u{A0}breaking' }]
+      [`[[Non${NO_BREAK_SPACE}breaking]]`, { href: 'Non breaking', kind: 'internal', text: `Non${NO_BREAK_SPACE}breaking` }]
     ] as const
   )('should read the wikilink %s as Obsidian does', (value, expected) => {
     expect(parseBlockMetadataLink(value)).toEqual(expected);

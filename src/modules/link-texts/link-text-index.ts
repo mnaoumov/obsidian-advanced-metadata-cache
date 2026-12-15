@@ -262,6 +262,9 @@ function getChangedTargetPaths(previous: readonly LinkTextContribution[], next: 
   return changedTargetPaths;
 }
 
+// Joins a target's texts into one key; a NUL cannot appear in a written link text.
+const TEXT_SEPARATOR = '\u{0}';
+
 // One comparable key per target: its texts from this source, sorted, so an unchanged re-read compares equal.
 function groupTexts(contributions: readonly LinkTextContribution[]): Map<string, string> {
   const textsByTarget = new Map<string, string[]>();
@@ -272,7 +275,7 @@ function groupTexts(contributions: readonly LinkTextContribution[]): Map<string,
     textsByTarget.set(targetPath, texts);
   }
 
-  return new Map([...textsByTarget].map(([targetPath, texts]) => [targetPath, texts.sort(compareByCodeUnits).join('\u{0}')]));
+  return new Map([...textsByTarget].map(([targetPath, texts]) => [targetPath, texts.sort(compareByCodeUnits).join(TEXT_SEPARATOR)]));
 }
 
 function isAtOrUnder(candidate: string, path: string, isFolderPath: boolean): boolean {

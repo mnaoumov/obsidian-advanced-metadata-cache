@@ -508,5 +508,5 @@ function toTitle(rawTitle: unknown): string {
     return rawTitle.trim();
   }
 
-  return typeof rawTitle === 'number' && Number.isFinite(rawTitle) ? rawTitle.toString() : '';
+  return typeof rawTitle === 'number' && Number.isFinite(rawTitle) ? String(rawTitle) : '';
 }

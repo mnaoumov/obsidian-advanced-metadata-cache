@@ -307,8 +307,8 @@ export async function compareBacklinks(app: App): Promise<void> {
     return;
   }
 
-  const originalCount = api.getBacklinksForFileOriginal(note).count().toString();
-  new Notice(`fast:     ${fast.count().toString()}\nsafe:     ${safe.count().toString()}\noriginal: ${originalCount}`);
+  const originalCount = String(api.getBacklinksForFileOriginal(note).count());
+  new Notice(`fast:     ${String(fast.count())}\nsafe:     ${String(safe.count())}\noriginal: ${originalCount}`);
 }
 
 /**
@@ -418,11 +418,11 @@ export async function showAutocompleteOfferFor(app: App, title: string, shouldOf
   const builtInCount = api.getLinkSuggestionsOriginal().length;
   const offeredIndex = indexed.findIndex((suggestion) => suggestion.alias === title);
 
-  const offeredState = offeredIndex === -1 ? 'NOT offered' : `offered at position ${(offeredIndex + 1).toString()}`;
+  const offeredState = offeredIndex === -1 ? 'NOT offered' : `offered at position ${String(offeredIndex + 1)}`;
   const settingState = shouldOfferTitlesInLinkSuggestions ? 'ON' : 'OFF';
   new Notice(
     `"Offer titles in the [[ autocomplete" is ${settingState}.\n"${title}" is ${offeredState}.\n\n`
-      + `indexed link targets: ${indexed.length.toString()}\nbuilt-in link targets: ${builtInCount.toString()}`
+      + `indexed link targets: ${String(indexed.length)}\nbuilt-in link targets: ${String(builtInCount)}`
   );
 }
 
@@ -713,11 +713,11 @@ export async function showNamesFor(app: App, name: string, patch: DemoSettingsPa
   }
 
   new Notice([
-    `"${name}" names ${paths.length.toString()} note(s):`,
+    `"${name}" names ${String(paths.length)} note(s):`,
     ...paths,
     '',
-    `indexed link targets: ${indexed.length.toString()}`,
-    `built-in link targets: ${api.getLinkSuggestionsOriginal().length.toString()}`
+    `indexed link targets: ${String(indexed.length)}`,
+    `built-in link targets: ${String(api.getLinkSuggestionsOriginal().length)}`
   ].join('\n'));
 }
 

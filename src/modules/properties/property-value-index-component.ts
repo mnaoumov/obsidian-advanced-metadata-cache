@@ -279,10 +279,10 @@ export class PropertyValueIndexComponent extends LayoutReadyComponent {
    * @param frontmatter - The note's frontmatter.
    * @returns Whether any of them is new.
    */
-  private registerDateProperties(frontmatter: FrontMatterCache | undefined): boolean {
+  private registerDateProperties(frontmatter: FrontMatterCache = {}): boolean {
     let isNew = false;
 
-    for (const propertyName of Object.keys(frontmatter ?? {})) {
+    for (const propertyName of Object.keys(frontmatter)) {
       if (isDatePropertyName(this.app, this.pluginSettingsComponent.settings, propertyName)) {
         isNew = this.propertyValueIndex.register(propertyName) || isNew;
       }
