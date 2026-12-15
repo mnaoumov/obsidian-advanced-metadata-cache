@@ -531,6 +531,24 @@ removes it when the module goes off. No Prism grammar is registered, because no 
 Reading view and Live Preview render the panel. The panel suite pins the YAML token classes in Source mode and their
 absence with the module off.
 
+**`Add heading property` writes the fence from the EDITOR's text, never the cache** (issue #16), because the cache may be
+behind what was just typed. `planAddHeadingProperty` (`heading-property.ts`) takes the nearest ATX heading at or above
+the cursor, outside the frontmatter and fenced code, and the first metadata fence under it with only blank lines between
+(the fence `findBlockMetadata` reads as that heading's; fences recognized as the parser does, top-level only). It reuses
+an empty last line of that fence, else inserts one before the closing fence; with no fence it inserts heading, blank
+line, fence, empty line, fence, plus a blank line before text that followed the heading. `AddHeadingPropertyCommandHandler`
+is registered by `BlockMetadataComponent` with itself as `lifetimeOwner`. The suggest it opens, `HeadingPropertySuggest`,
+is `obsidian-lib`'s `CommandEditorSuggest`, registered by the PLUGIN, since an editor suggest cannot be taken back; it
+has no text trigger (D1 of the task: nothing opens while typing in a fence), so only the command opens it and it is
+inert with the module off. Names come from `metadataCache.getAllPropertyInfos()` and values from
+`getFrontmatterPropertyValuesForKey`, ranked by Obsidian's `prepareFuzzySearch` and `sortSearchResults` with ties by
+occurrences; fence-only names are not offered, because the index has no vault-wide name list. Choosing a name writes
+`name:` and a space, or `name:` and an indented `-` item for a `multitext`/`tags`/`aliases` type (assigned type first), and reopens the
+suggest for values. `formatYamlValue` writes a value plain only when `parseYaml` reads it back as the same text, number or
+boolean, and through `stringifyYaml` otherwise. The mock `prepareFuzzySearch` scores differently from Obsidian, so a unit
+test must not pin the order of two fuzzy matches. `add-heading-property.desktop.integration.test.ts` drives the whole
+flow with trusted key presses in Live Preview.
+
 ## The `external-links` module: text extraction through the shared reader
 
 Obsidian's metadata cache lists no external link at all: the worker leaves `[x](https://...)` out of `links`, and a

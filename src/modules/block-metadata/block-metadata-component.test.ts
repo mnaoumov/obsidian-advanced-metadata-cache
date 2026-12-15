@@ -1,4 +1,6 @@
+import type { CommandHandlerComponent } from '@mnaoumov/obsidian-lib/command-handlers/command-handler-component';
 import type { MarkdownCodeBlockProcessorRegistrar } from '@mnaoumov/obsidian-lib/markdown-code-block-processor-registrar';
+import type { DisposableEx } from '@mnaoumov/typescript-lib/disposable';
 import type {
   Cm5EditorConfiguration,
   Cm5Mode,
@@ -16,6 +18,7 @@ import { noop } from '@mnaoumov/typescript-lib/function';
 import { castTo } from '@mnaoumov/typescript-lib/object-utils';
 import { ensureNonNullable } from '@mnaoumov/typescript-lib/type-guards';
 import { waitForAllAsyncOperations } from '@mnaoumov/typescript-test-toolkit/async-operation-tracking';
+import { strictProxy } from '@mnaoumov/typescript-test-toolkit/strict-proxy';
 import dedent from 'dedent';
 import { App } from 'obsidian-test-mocks/obsidian';
 import {
@@ -31,6 +34,7 @@ import type { PluginSettingsComponent } from '../../plugin-settings-component.ts
 import { PluginSettings } from '../../plugin-settings.ts';
 import { CodeBlockLanguages } from '../code-block-links/code-block-languages.ts';
 import { BlockMetadataIndex } from './block-metadata-index.ts';
+import { HeadingPropertySuggest } from './heading-property-suggest.ts';
 
 const hoisted = vi.hoisted(() => ({
   ensureMetadataCacheReady: vi.fn<() => Promise<void>>(async () => {
@@ -56,6 +60,7 @@ describe('BlockMetadataComponent', () => {
   let codeBlockLanguages: CodeBlockLanguages;
   let component: BlockMetadataComponent;
   let markdownCodeBlockProcessorRegistrar: MarkdownCodeBlockProcessorRegistrar;
+  let registerCommandHandlers: ReturnType<typeof vi.fn<CommandHandlerComponent['registerCommandHandlers']>>;
   let settings: PluginSettings;
 
   let codeMirrorModes: CodeMirrorModule['modes'];
@@ -82,13 +87,18 @@ describe('BlockMetadataComponent', () => {
       registerMarkdownCodeBlockProcessor: vi.fn<MarkdownCodeBlockProcessorRegistrar['registerMarkdownCodeBlockProcessor']>(() => noop)
     };
     settings = new PluginSettings();
-    component = new BlockMetadataComponent({
-      app: castTo<AppOriginal>(app),
-      blockMetadataIndex,
-      codeBlockLanguages,
-      markdownCodeBlockProcessorRegistrar,
-      pluginSettingsComponent: castTo<PluginSettingsComponent>({ settings })
-    });
+    registerCommandHandlers = vi.fn<CommandHandlerComponent['registerCommandHandlers']>().mockResolvedValue(strictProxy<DisposableEx>({}));
+    component = createComponent();
+  });
+
+  it('should register Add heading property owned by itself', async () => {
+    await load();
+
+    expect(registerCommandHandlers).toHaveBeenCalledOnce();
+    const [createHandlers, options] = ensureNonNullable(registerCommandHandlers.mock.calls[0]);
+    expect(options).toEqual({ lifetimeOwner: component });
+    const handlers = createHandlers();
+    expect(handlers.map((handler) => handler.buildCommand().id)).toEqual(['add-heading-property']);
   });
 
   it('should register a code block processor owned by itself that renders the panel', async () => {
@@ -149,26 +159,14 @@ describe('BlockMetadataComponent', () => {
     expect(firstPanel.open).toBe(false);
 
     component.unload();
-    component = new BlockMetadataComponent({
-      app: castTo<AppOriginal>(app),
-      blockMetadataIndex,
-      codeBlockLanguages,
-      markdownCodeBlockProcessorRegistrar,
-      pluginSettingsComponent: castTo<PluginSettingsComponent>({ settings })
-    });
+    component = createComponent();
     await load();
     const restartedPanel = await render(3, 'b: 2\n');
     expect(restartedPanel.open).toBe(true);
 
     // A note deleted while the module was off (the new component is not loaded yet) is forgotten at the next start.
     component.unload();
-    component = new BlockMetadataComponent({
-      app: castTo<AppOriginal>(app),
-      blockMetadataIndex,
-      codeBlockLanguages,
-      markdownCodeBlockProcessorRegistrar,
-      pluginSettingsComponent: castTo<PluginSettingsComponent>({ settings })
-    });
+    component = createComponent();
     await app.vault.delete(ensureNonNullable(app.vault.getFileByPath('Alpha.md')));
     await load();
     createFile('Alpha.md', 'text');
@@ -366,6 +364,18 @@ describe('BlockMetadataComponent', () => {
 
   function getStatusPaths(): string[] {
     return blockMetadataIndex.getBlockMetadataWithProperty('status').map((match) => match.path);
+  }
+
+  function createComponent(): BlockMetadataComponent {
+    return new BlockMetadataComponent({
+      app: castTo<AppOriginal>(app),
+      blockMetadataIndex,
+      codeBlockLanguages,
+      commandHandlerComponent: strictProxy<CommandHandlerComponent>({ registerCommandHandlers }),
+      headingPropertySuggest: new HeadingPropertySuggest(castTo<AppOriginal>(app)),
+      markdownCodeBlockProcessorRegistrar,
+      pluginSettingsComponent: castTo<PluginSettingsComponent>({ settings })
+    });
   }
 
   async function load(): Promise<void> {
