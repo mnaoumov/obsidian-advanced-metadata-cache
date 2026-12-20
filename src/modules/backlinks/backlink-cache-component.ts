@@ -290,6 +290,16 @@ export class BacklinkCacheComponent extends LayoutReadyComponent {
     await ensureMetadataCacheReady(this.app);
     await this.processAllNotes();
     this.isBuilt = !this.abortSignalComponent.abortSignal.aborted;
+
+    /*
+     * Every panel on screen now was drawn before the index was whole: by Obsidian's own method before the patch
+     * went in, or from a half-filled index during the walk. Redraw them once, whatever
+     * `shouldAutomaticallyRefreshBacklinkPanels` says (issue #18): that setting is about following later edits, and
+     * no edit happens to make it fire here, so with it off the startup answer stayed until the user navigated.
+     */
+    if (this.isBuilt) {
+      await this.refreshBacklinkPanels();
+    }
   }
 
   private addBacklink(params: BacklinkCacheComponentAddBacklinkParams): void {

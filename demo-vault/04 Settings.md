@@ -51,7 +51,7 @@ Open **Settings -> Community plugins -> `Advanced Metadata Cache`** to configure
 - `isUnlinkedMentionsModuleEnabled`
   - when on, the **Unlinked mentions** module indexes which notes mention which note names in plain text, so the Backlinks pane's **Unlinked mentions** section reads only the notes that mention the open note instead of every note in the vault, and lists exactly what it listed before. Every note is read once when it starts, in the background, which is why it is off by default. [09 Unlinked mentions](<./09 Unlinked mentions.md>) demonstrates it.
 - `shouldAutomaticallyRefreshBacklinkPanels`
-  - when on, open **Backlinks** panes refresh automatically as the cache updates, so they always reflect the latest links. When off, refresh them yourself with the `Advanced Metadata Cache: Refresh backlink panels` command.
+  - when on, open **Backlinks** panes refresh automatically as the cache updates, so they always reflect the latest links. When off, refresh them yourself with the `Advanced Metadata Cache: Refresh backlink panels` command. Either way, the panes on screen are refreshed once when the cache finishes building at startup, since what they showed until then was computed before it was complete.
 - `shouldShowProgressBarOnLoad`
   - when on, a progress bar is shown while the cache is built as the vault loads. This is reassuring in large vaults where the initial build takes a moment; turn it off for a quieter startup.
 - `pluginDataFolder`
