@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2.17.0
+
+This release has 1 new feature and 1 fix. 1 maintenance commit (tests, build, CI, refactoring, dependencies) is not listed.
+
+### New
+
+- Refresh backlinks after initial load ([#18](https://github.com/mnaoumov/obsidian-advanced-metadata-cache/issues/18))
+
+### Fixed
+
+- Backlinks to Canvases go away if using Advanced Canvas ([#17](https://github.com/mnaoumov/obsidian-advanced-metadata-cache/issues/17))
+
 ## 2.16.0
 
 This release has 1 new feature. 3 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
