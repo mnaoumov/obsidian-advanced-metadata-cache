@@ -143,14 +143,56 @@ describe('renderBlockMetadataPanel', () => {
     expect(linkEl?.textContent).toBe('The target');
     expect(linkEl?.dataset['href']).toBe('Notes/Target#Part');
     expect(getValueEl('plain').querySelector('a')?.textContent).toBe('Target');
-    expect(getValueEl('text').querySelector('a')).toBeNull();
-    expect(getValueEl('text').textContent).toBe('see [[Target]]');
+    expect(getValueEl('text').querySelector('a')?.textContent).toBe('Target');
+    expect(getValueEl('text').textContent).toBe('see Target');
 
     const clickEvent = new MouseEvent('click', { bubbles: true, cancelable: true });
     linkEl?.dispatchEvent(clickEvent);
 
     expect(clickEvent.defaultPrevented).toBe(true);
     expect(openLinkText).toHaveBeenCalledWith('Notes/Target#Part', 'Source.md', false);
+  });
+
+  it('should render embeds as links to their targets, as Frontmatter Markdown Links renders them', () => {
+    render(dedent`
+      image: "![Shot](https://example.com/a.png)"
+      note: "![[Notes/Target]]"
+      list:
+        - "![[Picture.png|Pic]]"\n
+    `);
+
+    const imageEl = getValueEl('image').querySelector('a');
+    expect(imageEl?.classList.contains('external-link')).toBe(true);
+    expect(imageEl?.textContent).toBe('Shot');
+    expect(imageEl?.getAttribute('href')).toBe('https://example.com/a.png');
+
+    const noteEl = getValueEl('note').querySelector('a');
+    expect(noteEl?.classList.contains('internal-link')).toBe(true);
+    expect(noteEl?.dataset['href']).toBe('Notes/Target');
+    expect(noteEl?.textContent).toBe('Notes/Target');
+
+    expect(getValueEl('list').querySelector('a.internal-link')?.textContent).toBe('Pic');
+  });
+
+  it('should render each link of a value holding several, with the text between them as text', () => {
+    const openLinkText = vi.spyOn(app.workspace, 'openLinkText').mockResolvedValue();
+    render('related: "[[Alpha]] and [Bravo](Notes/Bravo.md), see https://example.com/c"\n');
+
+    const valueEl = getValueEl('related');
+    const links = [...valueEl.querySelectorAll('a')].map((linkEl) => [linkEl.className, linkEl.textContent, linkEl.dataset['href']]);
+    expect(links).toEqual([
+      ['internal-link is-unresolved', 'Alpha', 'Alpha'],
+      ['internal-link is-unresolved', 'Bravo', 'Notes/Bravo.md'],
+      ['external-link', 'https://example.com/c', 'https://example.com/c']
+    ]);
+    expect(valueEl.textContent).toBe('Alpha and Bravo, see https://example.com/c');
+
+    valueEl.querySelectorAll('a')[1]?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(openLinkText).toHaveBeenCalledWith('Notes/Bravo.md', 'Source.md', false);
+  });
+
+  it('should show the text of each link of a value in the folded line', () => {
+    expect(getBlockMetadataSummaryText({ related: '[[Alpha]] and ![[Notes/Bravo|B]]' }, ['related'])).toBe('related Alpha and B');
   });
 
   it('should render a list of wikilinks as links', () => {

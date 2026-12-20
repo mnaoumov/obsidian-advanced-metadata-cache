@@ -15,9 +15,15 @@
  *   `data:`.
  * - An e-mail address is an external `mailto:` link.
  *
- * An embed (`![[x]]`, `![x](y)`) is not a link there, and is not one here.
+ * An embed (`![[x]]`, `![x](y)`) is not a link there, and is not one by that rule.
+ *
+ * {@link parseBlockMetadataValueParts} goes further, as `Frontmatter Markdown Links` does for note properties (issue
+ * #15): a value that is not wholly one link is split by `@mnaoumov/obsidian-lib`'s `parseLinks`, the parser that plugin
+ * renders with, into text and links, so an embed is a link to its target and every link of a value holding several is
+ * its own link, with the text between them kept as text.
  */
 
+import { parseLinks } from '@mnaoumov/obsidian-lib/parse-link';
 import {
   getMandatoryNamedGroup,
   getOptionalNamedGroup
@@ -42,6 +48,11 @@ export interface BlockMetadataLink {
    */
   readonly text: string;
 }
+
+/**
+ * A part of a value of a metadata fence: a run of plain text, or a link.
+ */
+export type BlockMetadataValuePart = BlockMetadataLink | string;
 
 const MARKDOWN_LINK_REG_EXP = /^!?\[(?<Text>.*?)\]\(\s*(?:(?<Destination><[^>]*?>|[^ "]+?)(?:\s+(?:[^ ]+|"[^"]+"|'[^']+'|\([^']+\)))?)?\s*\)$/;
 
@@ -77,6 +88,61 @@ export function parseBlockMetadataLink(value: string): BlockMetadataLink | null 
   }
 
   return null;
+}
+
+/**
+ * Splits a value of a metadata fence into plain text and links, the way `Frontmatter Markdown Links` renders a property
+ * value. A value that is wholly one link is read by {@link parseBlockMetadataLink}, exactly as Obsidian's Properties
+ * panel reads it. Any other value is scanned for every link it holds, embeds included, with `www.` literals left as
+ * text, as Obsidian leaves them in a property; a bare URL there keeps a trailing sentence mark, as `parseLinks` reads it. A link whose scheme could run code (`javascript:`, `vbscript:`, `data:`)
+ * stays text.
+ *
+ * @param value - The string value.
+ * @returns The parts in order, or `null` when the value holds no link.
+ */
+export function parseBlockMetadataValueParts(value: string): null | readonly BlockMetadataValuePart[] {
+  // A skipped link leaves its raw text in the run of text around it.
+  const parseLinkResults = parseLinks(value, { shouldRecognizeWwwAutolinkLiterals: false })
+    .filter((parseLinkResult) => !parseLinkResult.isExternal || isSafeUrl(parseLinkResult.url));
+
+  // Obsidian's whole-value rule reads `[[a]] and [[b]]` as one wikilink, so it decides only a value that holds at most
+  // one link spanning all of it.
+  const [firstResult] = parseLinkResults;
+  const isAtMostOneWholeLink = !firstResult
+    || (parseLinkResults.length === 1 && firstResult.startOffset === 0 && firstResult.endOffset === value.length);
+  if (isAtMostOneWholeLink) {
+    const wholeLink = parseBlockMetadataLink(value);
+    if (wholeLink && (wholeLink.kind === 'internal' || isSafeUrl(wholeLink.href))) {
+      return [wholeLink];
+    }
+  }
+
+  const parts: BlockMetadataValuePart[] = [];
+  let textStart = 0;
+  for (const parseLinkResult of parseLinkResults) {
+    if (textStart < parseLinkResult.startOffset) {
+      parts.push(value.slice(textStart, parseLinkResult.startOffset));
+    }
+
+    const alias = parseLinkResult.unescapedAlias ?? parseLinkResult.alias;
+    parts.push({
+      href: parseLinkResult.url,
+      kind: parseLinkResult.isExternal ? 'external' : 'internal',
+      // An empty alias (`[[Target|]]`) shows the target, as `parseBlockMetadataLink` reads it.
+      text: alias === undefined || alias === '' ? toDisplayText(parseLinkResult.url) : alias
+    });
+    textStart = parseLinkResult.endOffset;
+  }
+
+  if (parts.length === 0) {
+    return null;
+  }
+
+  if (textStart < value.length) {
+    parts.push(value.slice(textStart));
+  }
+
+  return parts;
 }
 
 function decodeUriSafely(uri: string): string {

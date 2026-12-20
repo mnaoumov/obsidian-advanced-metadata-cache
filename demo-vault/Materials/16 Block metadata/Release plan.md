@@ -7,6 +7,8 @@ Each step of the release has a status of its own, written in the block right und
 ```advanced-metadata-cache
 status: done
 owner: Olena
+sources: "[[Launch checklist]] and the [changelog draft](https://example.com/changelog)"
+preview: "![[Launch checklist]]"
 ```
 
 The changelog lists every change since the last release.

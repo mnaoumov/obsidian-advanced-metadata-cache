@@ -9,7 +9,9 @@
  * holds, or, for the properties the user chose in the settings, shows their values (see
  * {@link getBlockMetadataSummaryText}). Unfolded, each property is a row: a scalar is its text, a list is its members, and a string that is wholly one
  * link (a wikilink, a markdown link, a bare URL or an e-mail address, read the way Obsidian's Properties panel reads
- * them, see `block-metadata-links.ts`) is a link that opens like any other. A string that is wholly one date
+ * them, see `block-metadata-links.ts`) is a link that opens like any other. Like `Frontmatter Markdown Links` does for
+ * note properties, an embed is a link to its target, and a string holding several links shows each as its own link with
+ * the text between them as text. A string that is wholly one date
  * (`YYYY-MM-DD`) gets the button the Properties panel gives a `date` property while the core Daily notes plugin is on,
  * which opens that day's daily note, creating it if it is missing. Anything else (a mapping, a list inside a list) is
  * shown as JSON. A fence whose YAML does not read as a mapping shows the error instead, the same one the API
@@ -37,7 +39,7 @@ import {
 import type { BlockMetadataLink } from './block-metadata-links.ts';
 
 import { isMatchingNamePattern } from '../../name-patterns.ts';
-import { parseBlockMetadataLink } from './block-metadata-links.ts';
+import { parseBlockMetadataValueParts } from './block-metadata-links.ts';
 import { parseBlockMetadataProperties } from './block-metadata-parser.ts';
 
 /**
@@ -184,7 +186,7 @@ function getSummaryScalarText(value: unknown): string {
   }
 
   if (typeof value === 'string') {
-    return parseBlockMetadataLink(value)?.text ?? value;
+    return parseBlockMetadataValueParts(value)?.map((part) => (typeof part === 'string' ? part : part.text)).join('') ?? value;
   }
 
   // A parsed fence holds JSON values only, whose text is never `undefined`.
@@ -297,11 +299,17 @@ function renderScalar(params: RenderBlockMetadataPanelParams, parentEl: HTMLElem
   }
 
   if (typeof value === 'string') {
-    const link = parseBlockMetadataLink(value);
-    if (link?.kind === 'internal') {
-      renderInternalLink(params, parentEl, link);
-    } else if (link?.kind === 'external') {
-      renderExternalLink(parentEl, link);
+    const parts = parseBlockMetadataValueParts(value);
+    if (parts) {
+      for (const part of parts) {
+        if (typeof part === 'string') {
+          parentEl.appendText(part);
+        } else if (part.kind === 'internal') {
+          renderInternalLink(params, parentEl, part);
+        } else {
+          renderExternalLink(parentEl, part);
+        }
+      }
     } else if (isDailyNoteDate(value)) {
       renderDate(params, parentEl, value);
     } else {
