@@ -707,6 +707,15 @@ two patches was installed first.
 
 `canvas-cache.desktop.integration.test.ts` asserts the persisted hash stays empty, and it fails on the old code.
 
+**The backlink index reads a canvas from that entry directly, never through `getCache`** (issue #17). `getCache`
+may answer another plugin's canvas entry, and `Advanced Canvas`'s (its `Metadata compatibility` option, on by
+default) gives every text-node link `position.start.offset` 0, telling them apart only by `position.nodeId`.
+`getReferences` drops a reference at the same start offset as the one before it, so through that entry the index
+kept only the canvas's first link, and those references carry no `node` for the Backlinks pane to show either.
+`BacklinkCacheComponent.getCanvasCache` reads `CanvasComponent.getCache` for `refreshBacklinks` and for the pre-build
+`getUnresolvedBacklinks` path. `canvas-foreign-cache-entry.desktop.integration.test.ts` serves an entry of that shape
+without loading the third-party plugin, and its second target came back with no backlinks on the old code.
+
 ## Persistence boundaries
 
 `src/persistence/` separates derived caches from authoritative state. `LocalIndexStorage` stores property/path, unlinked-mention/note, external-link/note and HTML-range/note records in vault-scoped IndexedDB, committing only changed records and removals. `PluginIndexStorage` serializes lazy opening, migration, writes and closing. Async completions check the owning lifetime, so unloading cannot reopen a store or repopulate a cleared index. Legacy JSON files are removed only after durable replacement and a local migration marker; malformed sources stay intact. File-backed interchange storage remains an injectable test boundary; the plugin always supplies `PluginIndexStorage`.
