@@ -1,5 +1,22 @@
 # CHANGELOG
 
+## 2.18.0
+
+This release has 1 new feature, 1 fix and 2 documentation changes.
+
+### New
+
+- Block metadata panel: render embeds and values holding several links, as `Frontmatter Markdown Links` does for properties ([#15](https://github.com/mnaoumov/obsidian-advanced-metadata-cache/issues/15))
+
+### Fixed
+
+- **docs:** keep the demo vault welcome off the docs site
+
+### Documentation
+
+- **agents:** note the docs site's vault-only check
+- **agents:** name the release command
+
 ## 2.17.0
 
 This release has 1 new feature and 1 fix. 1 maintenance commit (tests, build, CI, refactoring, dependencies) is not listed.
