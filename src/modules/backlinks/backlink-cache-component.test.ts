@@ -93,8 +93,16 @@ vi.mock('./backlink-core-plugin.ts', () => ({
   reloadBacklinksView: vi.fn().mockResolvedValue(undefined)
 }));
 
+const canvasMocks = vi.hoisted(() => ({
+  getCache: vi.fn()
+}));
+
 vi.mock('./canvas.ts', () => ({
-  CanvasComponent: class MockCanvasComponent extends Component {},
+  CanvasComponent: class MockCanvasComponent extends Component {
+    public getCache(path: string): unknown {
+      return canvasMocks.getCache(path);
+    }
+  },
   isCanvasPluginEnabled: vi.fn().mockReturnValue(true)
 }));
 
@@ -558,6 +566,45 @@ describe('BacklinkCacheComponent', () => {
       await processPendingActions();
 
       expect(isCanvasPluginEnabled).toHaveBeenCalled();
+    });
+
+    it('should read a canvas from the canvas component, not from the metadata cache another plugin may answer', async () => {
+      const canvasFile = Object.create(TFile.prototype);
+      Object.assign(canvasFile, { path: 'board.canvas' });
+      const targetFile = Object.create(TFile.prototype);
+      Object.assign(targetFile, { path: 'target.md' });
+      const canvasCache = strictProxy<CachedMetadata>({ frontmatterLinks: [] });
+      const link = createLink('target');
+
+      vi.mocked(getFileOrNull).mockReturnValue(canvasFile);
+      vi.mocked(isCanvasFile).mockReturnValue(true);
+      vi.mocked(isCanvasPluginEnabled).mockReturnValue(true);
+      canvasMocks.getCache.mockReturnValue(canvasCache);
+      vi.mocked(getReferences).mockReturnValue([link]);
+      vi.mocked(extractReferenceFile).mockReturnValue(targetFile);
+
+      await setupOnLayoutReady();
+      asInternals(context.component).refreshBacklinks.call(context.component, 'board.canvas');
+
+      expect(canvasMocks.getCache).toHaveBeenCalledWith('board.canvas');
+      expect(getReferences).toHaveBeenCalledWith({ cache: canvasCache });
+      expect(context.app.metadataCache.getFileCache).not.toHaveBeenCalled();
+      expect(asInternals(context.component).backlinksMap.get('target.md')?.get('board.canvas')?.has(link)).toBe(true);
+    });
+
+    it('should index nothing for a canvas refreshed before the canvas component exists', () => {
+      const canvasFile = Object.create(TFile.prototype);
+      Object.assign(canvasFile, { path: 'board.canvas' });
+
+      vi.mocked(getFileOrNull).mockReturnValue(canvasFile);
+      vi.mocked(isCanvasFile).mockReturnValue(true);
+      vi.mocked(isCanvasPluginEnabled).mockReturnValue(true);
+
+      asInternals(context.component).refreshBacklinks.call(context.component, 'board.canvas');
+
+      expect(canvasMocks.getCache).not.toHaveBeenCalled();
+      expect(context.app.metadataCache.getFileCache).not.toHaveBeenCalled();
+      expect(getReferences).not.toHaveBeenCalled();
     });
 
     it('should handle null cache in refreshBacklinks', async () => {
@@ -1059,6 +1106,24 @@ describe('BacklinkCacheComponent', () => {
       expect(keysOf(dict)).toEqual(['a.md']);
       expect(linksOf(dict, 'a.md')).toEqual(['Ghost#Plan']);
       expect(context.app.metadataCache.getCache).not.toHaveBeenCalledWith('b.md');
+    });
+
+    it('should read a canvas source from the canvas component until the walk has filled the index', async () => {
+      context.component.load();
+      await asInternals(context.component).onLayoutReady();
+      asInternals(context.component).isBuilt = false;
+      castTo<Record<string, Record<string, number>>>(context.app.metadataCache.unresolvedLinks)['board.canvas'] = { Ghost: 1 };
+      const canvasCache = strictProxy<CachedMetadata>({ frontmatterLinks: [] });
+      const links = [createLink('Ghost')];
+      vi.mocked(isCanvasFile).mockImplementation((pathOrFile) => typeof pathOrFile === 'string' && pathOrFile.endsWith('.canvas'));
+      canvasMocks.getCache.mockReturnValue(canvasCache);
+      vi.mocked(getReferences).mockReturnValue(links);
+
+      const dict = context.component.getUnresolvedBacklinks('Ghost');
+
+      expect(keysOf(dict)).toEqual(['board.canvas']);
+      expect(getReferences).toHaveBeenCalledWith({ cache: canvasCache });
+      expect(context.app.metadataCache.getCache).not.toHaveBeenCalledWith('board.canvas');
     });
 
     it('should process the pending actions first in the Safe variant', async () => {

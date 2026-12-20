@@ -5,6 +5,7 @@ import type { PathOrFile } from '@mnaoumov/obsidian-lib/file-system';
 import type { CustomArrayDict } from '@obsidian-typings/obsidian-public-latest';
 import type {
   App,
+  CachedMetadata,
   Debouncer,
   Reference
 } from 'obsidian';
@@ -89,6 +90,7 @@ export class BacklinkCacheComponent extends LayoutReadyComponent {
   private readonly abortSignalComponent: AbortSignalComponent;
   private backlinksForFilePatchComponent: MetadataCacheGetBacklinksForFilePatchComponent | null = null;
   private readonly backlinksMap = new Map<string, Map<string, Set<Reference>>>();
+  private canvasComponent: CanvasComponent | null = null;
 
   private readonly consoleDebugComponent: ConsoleDebugComponent;
   private debouncedProcessPendingActions?: Debouncer<[], Promise<void>>;
@@ -190,7 +192,7 @@ export class BacklinkCacheComponent extends LayoutReadyComponent {
           continue;
         }
 
-        const cache = this.app.metadataCache.getCache(sourcePath);
+        const cache = isCanvasFile(sourcePath) ? this.getCanvasCache(sourcePath) : this.app.metadataCache.getCache(sourcePath);
         const references = cache ? getReferences({ cache }).filter((reference) => getLinkPathKey(reference.link) === linkPathKey) : [];
         this.addUnresolvedReferences({ dict, references, sourcePath });
       }
@@ -268,7 +270,7 @@ export class BacklinkCacheComponent extends LayoutReadyComponent {
     this.debouncedProcessPendingActions = debounce(this.processPendingActions.bind(this), INTERVAL_IN_MILLISECONDS, true);
 
     this.addChild(new BacklinksCorePluginComponent(this.app));
-    this.addChild(
+    this.canvasComponent = this.addChild(
       new CanvasComponent({
         abortSignalComponent: this.abortSignalComponent,
         app: this.app,
@@ -328,6 +330,18 @@ export class BacklinkCacheComponent extends LayoutReadyComponent {
   private async getBacklinksForFileSafe(pathOrFile: PathOrFile): Promise<CustomArrayDict<Reference>> {
     await this.processPendingActions();
     return this.getBacklinksForFile(pathOrFile);
+  }
+
+  /*
+   * A canvas is read from the canvas component's OWN entry, never from `getCache`, which may answer another
+   * plugin's entry instead (this plugin's issue #17). `Advanced Canvas` builds one whose text-node links all carry
+   * `position.start.offset` 0 and differ only in `position.nodeId`, so `getReferences` drops every one of them
+   * but the first as a duplicate position, and its references carry no node to show in the Backlinks pane. The
+   * component's entry gives every reference its own key and the node it sits in, and it is rebuilt on every
+   * create and modify of the canvas, each followed by a refresh.
+   */
+  private getCanvasCache(path: string): CachedMetadata | null {
+    return this.canvasComponent?.getCache(path) ?? null;
   }
 
   private getSourcePathsToReResolve(fileNames: string[]): Set<string> {
@@ -454,9 +468,9 @@ export class BacklinkCacheComponent extends LayoutReadyComponent {
     // of the note first, and every caller here runs on an automatic trigger — a `modify`, a `changed`, a
     // backlinks-pane recompute — so it forced a second save of whatever the user or another plugin had
     // just put into the editor. A `modify` read can see the pre-edit cache; the `changed` Obsidian fires
-    // once it has re-parsed the note queues a second refresh, which sees the new one. `getFileCache`
-    // goes through `getCache`, so a canvas still reaches the canvas patch.
-    const cache = this.app.metadataCache.getFileCache(noteFile);
+    // once it has re-parsed the note queues a second refresh, which sees the new one. A canvas is read from
+    // the canvas component's own entry instead (`getCanvasCache`).
+    const cache = isCanvasFile(noteFile) ? this.getCanvasCache(noteFile.path) : this.app.metadataCache.getFileCache(noteFile);
 
     if (!cache) {
       return;
@@ -494,7 +508,7 @@ export class BacklinkCacheComponent extends LayoutReadyComponent {
         // includes the changed note itself: whatever resolved it already resolved it. Indexing it would
         // make `updateRelatedLinks` queue the note for re-resolution in response to its own change,
         // which fires `changed`, which refreshes its backlinks, which queues it again — a feedback
-        // cycle that stalls the editor for as long as it runs (issue #17). The self-backlink itself is
+        // cycle that stalls the editor for as long as it runs (`Backlink Cache` issue #17). The self-backlink itself is
         // still recorded above, so the backlink panel is unaffected.
         if (resolvedLinkFile.path !== notePath) {
           addToMapSet({ key: getBasenameLower(resolvedLinkFile.path), map: this.resolvedBasenameMap, value: notePath });
