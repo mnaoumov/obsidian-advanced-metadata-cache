@@ -688,6 +688,10 @@ note first, and every refresh runs on an automatic trigger (`modify`, `changed`,
 recompute), so it forced a save of whatever the user or another plugin had just put into the editor.
 It also dropped the note's entries and then awaited, so a reader in that window saw backlinks missing.
 
+The build itself ends with one `refreshBacklinkPanels()` whatever `shouldAutomaticallyRefreshBacklinkPanels` says
+(issue #18): the patch is installed BEFORE the walk, so every panel drawn at startup holds core's answer or a
+half-filled index's, and that setting only follows later edits. An aborted walk refreshes nothing.
+
 A `modify` refresh may read the pre-edit cache; the `changed` Obsidian fires after re-parsing queues the
 note again and fixes it. That is why the listeners are registered before the initial walk, which also
 waits for `ensureMetadataCacheReady`. `refresh-does-not-save-editor.desktop.integration.test.ts` pins

@@ -346,11 +346,40 @@ describe('BacklinkCacheComponent', () => {
     async function setupOnLayoutReady(): Promise<void> {
       context.component.load();
       await asInternals(context.component).onLayoutReady();
+      // The build ends with one panel refresh of its own; the cases below count the refreshes that follow it.
+      vi.mocked(reloadBacklinksView).mockClear();
     }
 
     async function processPendingActions(): Promise<void> {
       await asInternals(context.component).processPendingActions.call(context.component);
     }
+
+    it('should refresh the backlink panels once the initial walk has filled the index, with automatic refreshing off (issue #18)', async () => {
+      context.settings.shouldAutomaticallyRefreshBacklinkPanels = false;
+      context.component.load();
+
+      await asInternals(context.component).onLayoutReady();
+
+      const walkCallOrder = vi.mocked(loop).mock.invocationCallOrder.at(-1) ?? Infinity;
+      const refreshCallOrder = vi.mocked(reloadBacklinksView).mock.invocationCallOrder.at(-1) ?? -Infinity;
+
+      expect(reloadBacklinksView).toHaveBeenCalledTimes(1);
+      expect(refreshCallOrder).toBeGreaterThan(walkCallOrder);
+      expect(asInternals(context.component).isBuilt).toBe(true);
+    });
+
+    it('should not refresh the backlink panels when the initial walk was aborted', async () => {
+      context.component.load();
+      vi.mocked(loop).mockImplementationOnce(async () => {
+        context.abortSignal.aborted = true;
+        await noopAsync();
+      });
+
+      await asInternals(context.component).onLayoutReady();
+
+      expect(reloadBacklinksView).not.toHaveBeenCalled();
+      expect(asInternals(context.component).isBuilt).toBe(false);
+    });
 
     it('should set up patches, handlers, and process all notes', async () => {
       await setupOnLayoutReady();
