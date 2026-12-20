@@ -9,8 +9,9 @@
  *   its YAML is edited and the module is switched off and on, since the state is in local storage by fence ordinal.
  * - With `blockMetadataSummaryPropertyNames` set, the folded line shows the chosen values in both views, a link by its
  *   text.
- * - A markdown link and a bare URL render as the Properties panel renders them, an external link opens through
- *   `window.open`, and a quoted wikilink or markdown link to a note in the fence resolves as a link of the note.
+ * - A markdown link and a bare URL render as the Properties panel renders them, an embed and each link of a value
+ *   holding several render as `Frontmatter Markdown Links` renders them (issue #15), an external link opens through
+ *   `window.open`, and every link or embed of a note in the fence resolves as a link of the note.
  * - A date gets the Properties panel's daily note button only while the core Daily notes plugin is on, and a click
  *   creates and opens that day's note; a date with a time gets none.
  * - The code block processor lives exactly as long as the module: switching it off removes it from Obsidian's
@@ -495,12 +496,17 @@ describe('Block metadata panel', () => {
         await app.vault.createFolder(folderPath);
         await app.vault.create(`${folderPath}/wiki target.md`, 'Wiki target.\n');
         await app.vault.create(`${folderPath}/markdown target.md`, 'Markdown target.\n');
+        await app.vault.create(`${folderPath}/embed target.md`, 'Embed target.\n');
+        await app.vault.create(`${folderPath}/first target.md`, 'First target.\n');
+        await app.vault.create(`${folderPath}/second target.md`, 'Second target.\n');
         const content = [
           '```advanced-metadata-cache',
           'site: "[Example](https://example.com/page)"',
           'bare: https://example.com/bare',
           'wiki: "[[wiki target]]"',
           'note: "[Markdown target](markdown%20target.md)"',
+          'embed: "![[embed target]]"',
+          'several: "[[first target]] and [Second](second%20target.md)"',
           '```',
           ''
         ].join('\n');
@@ -519,7 +525,7 @@ describe('Block metadata panel', () => {
           await waitUntil({
             intervalInMilliseconds: pollMs,
             message: 'the panel to render its links',
-            predicate: () => leaf.view.containerEl.querySelectorAll(`${panelSelector} a`).length === 4,
+            predicate: () => leaf.view.containerEl.querySelectorAll(`${panelSelector} a`).length === 7,
             timeoutInMilliseconds: renderWaitMs
           });
           const linkEls = [...leaf.view.containerEl.querySelectorAll<HTMLAnchorElement>(`${panelSelector} a`)];
@@ -534,7 +540,7 @@ describe('Block metadata panel', () => {
             await waitUntil({
               intervalInMilliseconds: pollMs,
               message: 'the fence links to resolve',
-              predicate: () => isResolved(`${folderPath}/wiki target.md`) && isResolved(`${folderPath}/markdown target.md`),
+              predicate: () => ['wiki', 'markdown', 'embed', 'first', 'second'].every((name) => isResolved(`${folderPath}/${name} target.md`)),
               timeoutInMilliseconds: renderWaitMs
             });
           } catch {
@@ -564,10 +570,19 @@ describe('Block metadata panel', () => {
         'external-link: Example',
         'external-link: https://example.com/bare',
         'internal-link: wiki target',
-        'internal-link: Markdown target'
+        'internal-link: Markdown target',
+        'internal-link: embed target',
+        'internal-link: first target',
+        'internal-link: Second'
       ],
       openedUrls: ['https://example.com/page'],
-      resolvedTargets: [`${LINKS_FOLDER_PATH}/markdown target.md`, `${LINKS_FOLDER_PATH}/wiki target.md`]
+      resolvedTargets: [
+        `${LINKS_FOLDER_PATH}/embed target.md`,
+        `${LINKS_FOLDER_PATH}/first target.md`,
+        `${LINKS_FOLDER_PATH}/markdown target.md`,
+        `${LINKS_FOLDER_PATH}/second target.md`,
+        `${LINKS_FOLDER_PATH}/wiki target.md`
+      ]
     });
   }, SCENARIO_TIMEOUT_IN_MS);
 
