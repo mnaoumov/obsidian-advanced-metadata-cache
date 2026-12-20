@@ -27,7 +27,9 @@ minutes, so start it detached and watch its log. `.github/workflows/release.yml`
 numbered note therefore moves its URL, which the README, other plugins and release notes link to. The generated pages
 under `docs/src/content/docs/` are gitignored. A note the site cannot carry, such as `Materials/13 External links/Typo.md`
 whose misspelled host fails the site's link check, sets `obsidian-dev-toolkit: docs-site: publish: false` in its
-frontmatter. `docs/api.md`, `docs/html.md` and `docs/storage.md` sit outside `docs/src` and are not on the site.
+frontmatter. The build also refuses text that works only inside the vault (a welcome to the demo vault, a code button
+calling `demoSetup.ts`): wrap such lines in `%% docs-site: vault-only %%` and `%% docs-site: end %%`, as `00 Start.md`
+does with its welcome sentence. `docs/api.md`, `docs/html.md` and `docs/storage.md` sit outside `docs/src` and are not on the site.
 
 ## Every index is a module, and a module is a component
 
