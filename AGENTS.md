@@ -9,6 +9,14 @@ Open issues through the [issue forms](https://github.com/mnaoumov/obsidian-advan
 
 Filing from the CLI or the API (`gh issue create --body`, or an AI agent filing for you) skips the form, and `gh issue create --template` cannot load an issue form. In that case, open the matching form in [`.github/ISSUE_TEMPLATE/`](https://github.com/mnaoumov/obsidian-advanced-metadata-cache/tree/HEAD/.github/ISSUE_TEMPLATE), copy every field as a `### <label>` heading in the form's order, and fill in each one. Always state the plugin version, the Obsidian version and your operating system.
 
+## Cutting a release
+
+The release script is `release`, not `version` (`npm` would run a script named `version` as a hook of `npm version`):
+`npm run release -- <major|minor|patch> --no-changelog-editing`. It runs the whole preflight locally, the Android
+integration leg on the `obsidian_test` AVD included, then tags, publishes and pushes `main`; a run takes about 15
+minutes, so start it detached and watch its log. `.github/workflows/release.yml` can cut the same release on CI
+(`gh workflow run release.yml -f bump=<bump>`), without the desktop integration suite.
+
 ## The documentation site is the demo vault
 
 `https://mnaoumov.dev/obsidian-advanced-metadata-cache/` is built from `demo-vault/` by `npm run docs:build`
