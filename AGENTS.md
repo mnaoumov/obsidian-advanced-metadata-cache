@@ -17,6 +17,12 @@ integration leg on the `obsidian_test` AVD included, then tags, publishes and pu
 minutes, so start it detached and watch its log. `.github/workflows/release.yml` can cut the same release on CI
 (`gh workflow run release.yml -f bump=<bump>`), without the desktop integration suite.
 
+Use the CI path when the local Android leg cannot run (the emulator refuses to boot, for example when the drive holding
+the `obsidian_test` AVD is full). Before you dispatch it, run `npm run test:integration:desktop` locally on the same
+commit, since CI skips that suite. The CI run publishes the release with the workflow token, and `GitHub` starts no
+workflow for a release published with that token, so `build-pages.yml` does not deploy the docs site on its own. After
+the release, dispatch `gh workflow run build-pages.yml --ref main` and wait for it to finish (2.18.0 needed that).
+
 ## The documentation site is the demo vault
 
 `https://mnaoumov.dev/obsidian-advanced-metadata-cache/` is built from `demo-vault/` by `npm run docs:build`
