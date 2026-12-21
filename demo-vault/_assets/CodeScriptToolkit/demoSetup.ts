@@ -466,7 +466,7 @@ export async function showBlockMetadata(app: App, params: ShowBlockMetadataOptio
 }
 
 /**
- * Opens the note everything links to and reveals the core Backlinks pane beside it.
+ * Opens the note everything links to in a new tab and reveals the core Backlinks pane in the right sidebar.
  *
  * The existing buttons query the cache through the API; this puts the UI that the same cache feeds on
  * screen, which is what the settings below are actually about.
@@ -480,8 +480,9 @@ export async function showCentralTopicBacklinks(app: App): Promise<void> {
     return;
   }
 
-  await app.workspace.getLeaf(false).openFile(note);
-  app.commands.executeCommandById('backlink:open-backlinks');
+  // A tab of its own, so the note holding the button stays where the reader left it.
+  await app.workspace.getLeaf('tab').openFile(note, { active: true });
+  await hasRevealedBacklinksPane(app);
 }
 
 /**
@@ -938,15 +939,16 @@ export async function showUnlinkedMentionsPane(app: App, path: string): Promise<
 
   await configureCommunityPlugin({ app, pluginId: PLUGIN_ID, settings: { isUnlinkedMentionsModuleEnabled: true } });
   await app.workspace.getLeaf(false).openFile(file);
-  app.internalPlugins.getPluginById('backlink')?.instance.openBacklinksForActiveFile(true);
 
-  const backlinkLeaf = app.workspace.getLeavesOfType('backlink')[0];
-  if (!backlinkLeaf) {
-    new Notice('The core Backlinks plugin is off.');
+  if (!await hasRevealedBacklinksPane(app)) {
     return;
   }
 
-  await backlinkLeaf.loadIfDeferred();
+  const backlinkLeaf = app.workspace.getLeavesOfType('backlink')[0];
+  if (!backlinkLeaf) {
+    return;
+  }
+
   await (backlinkLeaf.view as BacklinkView).backlink.setUnlinkedCollapsed(false, true);
 }
 
@@ -1058,6 +1060,28 @@ async function getApi(app: App): Promise<AdvancedMetadataCacheApi> {
   } finally {
     component.unload();
   }
+}
+
+/**
+ * Reveals the core Backlinks pane in the right sidebar, where **Backlinks: Show backlinks** puts it, and waits until
+ * it has loaded. The pane follows the active note, and the note keeps the focus.
+ *
+ * Not `backlink:open-backlinks`: that command splits the active leaf into a second Backlinks pane in the main area
+ * and activates it through a `setViewState` promise it never returns, so the focus moves after the button has
+ * reported, into whatever runs next. The demo-vault buttons suite saw the next button's note lose the focus that way.
+ *
+ * @param app - The Obsidian app.
+ * @returns Whether the pane is there, `false` when the core Backlinks plugin is off.
+ */
+async function hasRevealedBacklinksPane(app: App): Promise<boolean> {
+  if (!app.internalPlugins.getEnabledPluginById('backlink')) {
+    new Notice('The core Backlinks plugin is off.');
+    return false;
+  }
+
+  const leaf = await app.workspace.ensureSideLeaf('backlink', 'right', { active: false, reveal: true });
+  await leaf.loadIfDeferred();
+  return true;
 }
 
 async function openPlaygroundEditor(app: App): Promise<Editor> {
