@@ -37,6 +37,12 @@ frontmatter. The build also refuses text that works only inside the vault (a wel
 calling `demoSetup.ts`): wrap such lines in `%% docs-site: vault-only %%` and `%% docs-site: end %%`, as `00 Start.md`
 does with its welcome sentence. `docs/api.md`, `docs/html.md` and `docs/storage.md` sit outside `docs/src` and are not on the site.
 
+A demo button must finish moving the focus before it returns, because the buttons suite clicks the next button as
+soon as one reports. So a button that shows the core Backlinks pane reveals it in the right sidebar through the awaited
+`hasRevealedBacklinksPane` in `demoSetup.ts`, and never runs `backlink:open-backlinks`: that command splits the active
+leaf and activates a main-area pane through a promise it does not return, which flaked `04 Settings.md`. A button that
+opens another note opens it in a new tab, so its own note stays where it was.
+
 ## Every index is a module, and a module is a component
 
 `src/modules/` holds one folder per index. Each is declared to `ModulesComponent`
