@@ -19,6 +19,7 @@ import {
   vi
 } from 'vitest';
 
+import type { BlockMetadataIndex } from './modules/block-metadata/block-metadata-index.ts';
 import type { HeadingTimesIndex } from './modules/headings/heading-times-index.ts';
 import type { ModuleDefinition } from './modules/modules-component.ts';
 import type { TitleIndex } from './modules/titles/title-index.ts';
@@ -40,6 +41,8 @@ const hoisted = vi.hoisted(() => ({
   pluginDataSyncClose: vi.fn(),
   pluginSettingsComponentConstructor: vi.fn(),
   pluginSettingsTabConstructor: vi.fn(),
+  refreshOpenBases: vi.fn(),
+  registerBlockMetadataFormulaFunctions: vi.fn(),
   titleIndexComponentConstructor: vi.fn()
 }));
 
@@ -131,6 +134,14 @@ vi.mock('./persistence/plugin-data-folder-exclusion-component.ts', () => ({
   PluginDataFolderExclusionComponent: class extends Component {}
 }));
 
+vi.mock('./modules/block-metadata/block-metadata-formula-functions.ts', () => ({
+  registerBlockMetadataFormulaFunctions: hoisted.registerBlockMetadataFormulaFunctions
+}));
+
+vi.mock('./modules/block-metadata/open-bases-refresh.ts', () => ({
+  refreshOpenBases: hoisted.refreshOpenBases
+}));
+
 vi.mock('./modules/headings/heading-times-component.ts', () => ({
   HeadingTimesComponent: class extends Component {
     public constructor(params: unknown) {
@@ -158,6 +169,10 @@ interface ApiModuleGetters {
   readonly getPropertyValueIndexComponent: () => unknown;
   readonly getTagIndexComponent: () => unknown;
   readonly getUnlinkedMentionsComponent: () => unknown;
+}
+
+interface BlockMetadataIndexHolder {
+  readonly blockMetadataIndex: BlockMetadataIndex;
 }
 
 interface HeadingTimesIndexHolder {
@@ -588,6 +603,24 @@ describe('Plugin', () => {
     expect(moduleGetters.getExternalLinkIndexComponent()).toBe(externalLinkIndexComponent);
     expect(moduleGetters.getHtmlIndexComponent()).toBe(htmlIndexComponent);
     expect(moduleGetters.getBlockMetadataComponent()).toBe(blockMetadataComponent);
+  });
+
+  it('should register the block metadata formula functions, answering null while the module is off, and refresh open bases on a whole-index change', async () => {
+    const app = createApp();
+    const plugin = await createLoadedPlugin(app);
+    const [registeredPlugin, getBlockMetadata] = castTo<[unknown, (path: string) => unknown]>(hoisted.registerBlockMetadataFormulaFunctions.mock.calls[0]);
+    expect(registeredPlugin).toBe(plugin);
+    expect(getBlockMetadata('Alpha.md')).toBeNull();
+
+    const blockMetadataComponent = getModuleDefinitions().find((definition) => definition.moduleId === 'block-metadata')?.createComponent();
+    hoisted.loadedModules.set('block-metadata', blockMetadataComponent);
+    expect(getBlockMetadata('Alpha.md')).toEqual([]);
+
+    const { blockMetadataIndex } = castTo<BlockMetadataIndexHolder>(blockMetadataComponent);
+    blockMetadataIndex.notify(['Alpha.md']);
+    expect(hoisted.refreshOpenBases).not.toHaveBeenCalled();
+    blockMetadataIndex.notify(null);
+    expect(hoisted.refreshOpenBases).toHaveBeenCalledWith(app);
   });
 
   it('should register the open demo vault command via its command handler', async () => {

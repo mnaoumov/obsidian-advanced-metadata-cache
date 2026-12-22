@@ -18,8 +18,10 @@ import type { BacklinkCacheComponent } from './modules/backlinks/backlink-cache-
 
 import { BacklinksModuleComponent } from './modules/backlinks/backlinks-module-component.ts';
 import { BlockMetadataComponent } from './modules/block-metadata/block-metadata-component.ts';
+import { registerBlockMetadataFormulaFunctions } from './modules/block-metadata/block-metadata-formula-functions.ts';
 import { BlockMetadataIndex } from './modules/block-metadata/block-metadata-index.ts';
 import { HeadingPropertySuggest } from './modules/block-metadata/heading-property-suggest.ts';
+import { refreshOpenBases } from './modules/block-metadata/open-bases-refresh.ts';
 import { CodeBlockLanguages } from './modules/code-block-links/code-block-languages.ts';
 import { CodeBlockLinksComponent } from './modules/code-block-links/code-block-links-component.ts';
 import { ExternalLinkIndexComponent } from './modules/external-links/external-link-index-component.ts';
@@ -327,6 +329,19 @@ export class Plugin extends PluginBase {
       propertyValueIndex,
       titleIndex
     });
+
+    const pluginApi = this.pluginApi;
+    /*
+     * Owned here, not by the `block-metadata` module: Obsidian's formula registry is emptied only by the plugin's
+     * unload. The functions answer `null` while the module is off, and open bases run their queries again whenever
+     * the whole index changes: at the end of the build and when the module goes off.
+     */
+    registerBlockMetadataFormulaFunctions(this, (path) => pluginApi.getBlockMetadata(path));
+    this.register(blockMetadataIndex.onChange((paths) => {
+      if (paths === null) {
+        refreshOpenBases(this.app);
+      }
+    }));
 
     this.addChild(modulesComponent);
     new PluginMarkdownPostProcessorRegistrar(this).registerMarkdownPostProcessor({
