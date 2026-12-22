@@ -1,5 +1,22 @@
 # CHANGELOG
 
+## 2.19.0
+
+This release has 1 new feature, 2 fixes and 1 documentation change. 1 maintenance commit (tests, build, CI, refactoring, dependencies) is not listed.
+
+### New
+
+- **block-metadata:** add Bases formula functions that read block metadata
+
+### Fixed
+
+- **demo-vault:** stop the Central topic button flaking the buttons suite
+- **manifest:** give manifest.json and the README one description
+
+### Documentation
+
+- **agents:** note the CI release path's docs-site dispatch and local desktop run
+
 ## 2.18.0
 
 This release has 1 new feature, 1 fix and 2 documentation changes.
