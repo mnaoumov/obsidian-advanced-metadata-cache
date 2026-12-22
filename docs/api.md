@@ -343,6 +343,8 @@ due: 2026-12-01
 
 The index is built at startup from the notes whose cache lists a code section, and follows each note Obsidian parses again, renames and deletes after that. Nothing is kept on disk. The `Safe` variants wait for the build. All answer **`null` while the Block metadata module is off**, which it is by default. While the module is on, the plugin renders each block in Reading view and Live Preview as a folded, read-only properties panel; that rendering is not part of the API, and a consumer reads the properties through the members above. Ask for the range `^1.16`. [16 Block metadata](<../demo-vault/16 Block metadata.md>) shows it.
 
+The same blocks reach a base with no API call: the plugin registers three Bases formula functions on files, `file.blockMetadata()`, `file.blockProperty(name)` and `file.hasBlockProperty(name, value?)`, matched as `getBlockMetadataWithProperty` matches. They answer `null` while the module is off. They are Obsidian formula functions, not API members, so a consumer neither calls nor depends on them; [16 Block metadata](<../demo-vault/16 Block metadata.md>) describes them.
+
 ## External links
 
 Added in contract `1.13.0`:

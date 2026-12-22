@@ -74,7 +74,7 @@ export class BlockMetadataIndex {
           continue;
         }
 
-        if (value === undefined || getStringValues(blockMetadata.properties[propertyName]).includes(value)) {
+        if (value === undefined || getBlockMetadataStringValues(blockMetadata.properties[propertyName]).includes(value)) {
           matches.push({ blockMetadata: cloneJson(blockMetadata), path });
         }
       }
@@ -175,6 +175,18 @@ export class BlockMetadataIndex {
   }
 }
 
+/**
+ * The string forms a value matches, read the way the `Properties` module reads a frontmatter value: a scalar is one,
+ * a list contributes each scalar member, and `null` or a mapping contributes nothing.
+ *
+ * @param value - The property's value.
+ * @returns Its string forms.
+ */
+export function getBlockMetadataStringValues(value: unknown): string[] {
+  const members: unknown[] = Array.isArray(value) ? value : [value];
+  return members.filter((member) => typeof member === 'string' || typeof member === 'number' || typeof member === 'boolean').map(String);
+}
+
 // The same order on every machine, whatever its locale. Only ever sorts a set's members, so no two are equal.
 function compareByCodeUnits(a: string, b: string): number {
   return a < b ? -1 : 1;
@@ -188,16 +200,4 @@ function getPropertyNames(blockMetadataList: readonly BlockMetadata[]): Set<stri
     }
   }
   return propertyNames;
-}
-
-/**
- * The string forms a value matches, read the way the `Properties` module reads a frontmatter value: a scalar is one,
- * a list contributes each scalar member, and `null` or a mapping contributes nothing.
- *
- * @param value - The property's value.
- * @returns Its string forms.
- */
-function getStringValues(value: unknown): string[] {
-  const members: unknown[] = Array.isArray(value) ? value : [value];
-  return members.filter((member) => typeof member === 'string' || typeof member === 'number' || typeof member === 'boolean').map(String);
 }

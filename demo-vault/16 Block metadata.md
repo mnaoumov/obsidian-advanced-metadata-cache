@@ -37,6 +37,29 @@ You don't have to write the block by hand. In Source mode or Live Preview:
 
 The command adds the property to the heading's block, the first `advanced-metadata-cache` block right under the heading, and creates that block when the heading has none. The names come from your notes' properties, the most used first, as the core `Add file property` command offers them. The values are the ones your notes already give that property. A list property, such as `tags` or `aliases` or one whose type is **List**, gets its value on a `-` line under its name. A value that would read as something else in YAML, such as a link `[[Release plan]]`, is quoted for you. Press Esc to close the list and type the rest yourself. The command is there only while the module is on.
 
+## Use it in a base
+
+A base can filter, sort and show notes by the properties of their blocks, with three functions you can use on any note in a base formula or filter:
+
+1. `file.blockProperty("status")` lists every value of `status` across the note's blocks. A list value gives each of its members.
+2. `file.hasBlockProperty("status", "open")` tells whether one of the note's blocks has `status: open`. A value is matched as a property value is: `channel: [forum, discord]` matches `forum`. Leave the value out to ask whether any block has `status` at all.
+3. `file.blockMetadata()` lists the note's blocks, each with its `properties`, the `heading` text or `blockId` of what it describes, and its `line`, counted from 0.
+
+[Open blocks](<./Materials/16 Block metadata/Open blocks.base>) lists the notes above that have a status, with their statuses and whether one is open:
+
+```yaml
+filters:
+  and:
+    - file.inFolder("Materials/16 Block metadata")
+    - file.hasBlockProperty("status")
+formulas:
+  statuses: file.blockProperty("status")
+  open: file.hasBlockProperty("status", "open")
+  blocks: file.blockMetadata().length
+```
+
+A row of a base is still a note: a block is never a row of its own. While the module is off, the three functions answer nothing (empty cells), and an open base fills in again when you switch it back on. The plugin refreshes open base tabs when the module starts or stops. A base embedded in a note catches up the next time you edit a note it lists or open it again.
+
 ## What it is for
 
 Other plugins read the blocks through the API: one note's blocks, every block naming a property and value across the vault, and a notice whenever they change. A value is matched the way a property value is: `status: open` matches `open`, and `channel: [forum, discord]` matches `forum`. A block whose YAML does not parse is still listed, with the parser's message. A link to a note written as a value, quoted as in a property (`related: "[[Release plan]]"` or `related: "[Release plan](Release%20plan.md)"`), is a real link: it shows in backlinks and the graph, and a rename updates it, as long as the **Code block links** module is on, which it is by default. A link to a web page (`docs: "[Docs](https://example.com)"` or a bare `https://example.com`) is not counted anywhere, just as Obsidian counts no web link in a note.

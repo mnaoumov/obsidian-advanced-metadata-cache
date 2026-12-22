@@ -1,0 +1,16 @@
+filters:
+  and:
+    - file.inFolder("Materials/16 Block metadata")
+    - file.hasBlockProperty("status")
+formulas:
+  statuses: file.blockProperty("status")
+  open: file.hasBlockProperty("status", "open")
+  blocks: file.blockMetadata().length
+views:
+  - type: table
+    name: Blocks by status
+    order:
+      - file.name
+      - formula.statuses
+      - formula.open
+      - formula.blocks
