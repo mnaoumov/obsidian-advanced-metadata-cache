@@ -18,6 +18,7 @@ import { noopAsync } from '@mnaoumov/typescript-lib/function';
 import type { PluginSettingsComponent } from '../../plugin-settings-component.ts';
 import type { MetadataParsers } from './metadata-parsers.ts';
 
+import { NoteReaderComponent } from '../../note-reader-component.ts';
 import { isPluginDataPath } from '../../persistence/storage-paths.ts';
 import { normalizeMetadataExtension } from './metadata-parsers.ts';
 
@@ -42,6 +43,7 @@ export class NonMarkdownComponent extends LayoutReadyComponent {
   private generation = 0;
   private hasCoreMetadata = false;
   private readonly metadataParsers: MetadataParsers;
+  private readonly noteReader: NoteReaderComponent;
   private pending = noopAsync();
   private readonly pluginSettingsComponent: PluginSettingsComponent;
   private readonly revisions = new Map<string, symbol>();
@@ -51,6 +53,7 @@ export class NonMarkdownComponent extends LayoutReadyComponent {
     super(params.app);
     this.metadataParsers = params.metadataParsers;
     this.pluginSettingsComponent = params.pluginSettingsComponent;
+    this.noteReader = new NoteReaderComponent({ app: params.app, handleSkippedNote: this.enqueue.bind(this) });
   }
 
   public override onunload(): void {
@@ -59,6 +62,7 @@ export class NonMarkdownComponent extends LayoutReadyComponent {
   }
 
   protected override async onLayoutReady(): Promise<void> {
+    this.addChild(this.noteReader);
     const patches = this.addChild(new MonkeyAroundComponent());
     const metadataCache = this.app.metadataCache;
     patches.registerMethodPatch({
@@ -163,7 +167,10 @@ export class NonMarkdownComponent extends LayoutReadyComponent {
       if (!this.isCurrent({ file, generation, path, revision })) {
         return;
       }
-      const content = await this.app.vault.cachedRead(file);
+      const content = await this.noteReader.read(file);
+      if (content === null) {
+        return;
+      }
       const parser = this.metadataParsers.getRegistration(file.extension)?.parser;
       const cache = parser
         ? await parser({ content, file })

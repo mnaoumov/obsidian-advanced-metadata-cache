@@ -7,6 +7,7 @@ import { ReconfigurableEditorExtensionComponent } from '@mnaoumov/obsidian-lib/c
 import { PluginDataHandler } from '@mnaoumov/obsidian-lib/data-handler';
 import { PluginEditorExtensionRegistrar } from '@mnaoumov/obsidian-lib/editor-extension-registrar';
 import { PluginEditorSuggestRegistrar } from '@mnaoumov/obsidian-lib/editor-suggest-registrar';
+import { retryOnFileSystemTimeout } from '@mnaoumov/obsidian-lib/file-system-timeout';
 import { PluginMarkdownCodeBlockProcessorRegistrar } from '@mnaoumov/obsidian-lib/markdown-code-block-processor-registrar';
 import { PluginMarkdownPostProcessorRegistrar } from '@mnaoumov/obsidian-lib/markdown-post-processor-registrar';
 import { PluginBase } from '@mnaoumov/obsidian-lib/plugin/plugin';
@@ -99,7 +100,12 @@ export class Plugin extends PluginBase {
     });
     // Read once the settings are, so the settings tab shows this device's choice even before any store opens.
     this.app.workspace.onLayoutReady(() => {
-      invokeAsyncSafely(() => pluginDataSync.ensureLoaded());
+      invokeAsyncSafely(() =>
+        retryOnFileSystemTimeout({
+          operationFunction: () => pluginDataSync.ensureLoaded(),
+          operationName: 'Read whether this device syncs'
+        })
+      );
     });
     this.addChild(new PluginDataFolderExclusionComponent({ app: this.app, pluginDataSync, pluginSettingsComponent }));
 

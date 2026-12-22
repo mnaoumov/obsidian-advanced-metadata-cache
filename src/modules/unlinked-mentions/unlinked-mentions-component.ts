@@ -8,6 +8,7 @@ import type {
 import { IncrementalFileIndexComponent } from '@mnaoumov/obsidian-lib/components/incremental-file-index-component';
 import { LayoutReadyComponent } from '@mnaoumov/obsidian-lib/components/layout-ready-component';
 import { isFolder } from '@mnaoumov/obsidian-lib/file-system';
+import { retryOnFileSystemTimeout } from '@mnaoumov/obsidian-lib/file-system-timeout';
 import { ensureMetadataCacheReady } from '@mnaoumov/obsidian-lib/metadata-cache';
 import { invokeAsyncSafely } from '@mnaoumov/typescript-lib/async';
 import {
@@ -309,7 +310,10 @@ export class UnlinkedMentionsComponent extends LayoutReadyComponent {
       return null;
     }
 
-    const content = await this.app.vault.cachedRead(mentioningFile);
+    const content = await retryOnFileSystemTimeout({
+      operationFunction: () => this.app.vault.cachedRead(mentioningFile),
+      operationName: `Read '${mentioningFile.path}'`
+    });
     const ranges = findMentionRanges({ cache: this.app.metadataCache.getFileCache(mentioningFile), content, names });
     return ranges.length === 0 ? null : { content, file: mentioningFile, ranges };
   }

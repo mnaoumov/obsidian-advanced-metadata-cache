@@ -2,6 +2,7 @@ import type { SharedDataStore } from '@mnaoumov/obsidian-lib/data-stores/shared-
 import type { App } from 'obsidian';
 
 import { LocalDataStore } from '@mnaoumov/obsidian-lib/data-stores/local-data-store';
+import { retryOnFileSystemTimeout } from '@mnaoumov/obsidian-lib/file-system-timeout';
 import { noopAsync } from '@mnaoumov/typescript-lib/function';
 
 import type { IndexStorage } from './index-storage.ts';
@@ -39,6 +40,12 @@ interface PluginIndexStorageConstructorParams {
  * vault. At the 5 s save cadence this is one compaction per hour of continuous editing.
  */
 export const COMPACT_AFTER_WRITES = 720;
+
+/**
+ * How often opening is tried while the vault is too busy, over about a minute in all. More than the usual retry, because
+ * a module whose index does not open stays off until the plugin is loaded again.
+ */
+export const OPEN_MAX_ATTEMPTS = 8;
 
 interface LegacyNotes {
   readonly notes: Readonly<Record<string, unknown>>;
@@ -173,9 +180,14 @@ export class PluginIndexStorage implements IndexStorage {
   }
 
   private async open(): Promise<OpenStorage> {
-    if (this.opened) {
-      return this.opened;
-    }
+    return this.opened ?? await retryOnFileSystemTimeout({
+      maxAttempts: OPEN_MAX_ATTEMPTS,
+      operationFunction: () => this.openOnce(),
+      operationName: `Open the ${this.params.kind} index`
+    });
+  }
+
+  private async openOnce(): Promise<OpenStorage> {
     const { app, kind, pluginId } = this.params;
     const connections: LocalDataStore[] = [];
     async function openLocal(storeId: string): Promise<LocalDataStore> {

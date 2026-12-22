@@ -7,6 +7,7 @@ import type {
 } from 'obsidian';
 
 import { LayoutReadyComponent } from '@mnaoumov/obsidian-lib/components/layout-ready-component';
+import { retryOnFileSystemTimeout } from '@mnaoumov/obsidian-lib/file-system-timeout';
 import { ensureMetadataCacheReady } from '@mnaoumov/obsidian-lib/metadata-cache';
 import { invokeAsyncSafely } from '@mnaoumov/typescript-lib/async';
 import { noop } from '@mnaoumov/typescript-lib/function';
@@ -16,6 +17,7 @@ import type { PluginSettingsComponent } from '../../plugin-settings-component.ts
 import type { CodeBlockLanguages } from './code-block-languages.ts';
 import type { CodeBlockReference } from './code-block-references.ts';
 
+import { NoteReaderComponent } from '../../note-reader-component.ts';
 import { isPluginDataPath } from '../../persistence/storage-paths.ts';
 import {
   findCodeBlockReferences,
@@ -86,6 +88,7 @@ export class CodeBlockLinksComponent extends LayoutReadyComponent {
   private injections = new WeakMap<CachedMetadata, Injection>();
   private isBuiltValue = false;
   private languagesKey = '';
+  private readonly noteReader: NoteReaderComponent;
   private readonly pluginSettingsComponent: PluginSettingsComponent;
   private resolveBuiltPromise: () => void = noop;
 
@@ -94,6 +97,7 @@ export class CodeBlockLinksComponent extends LayoutReadyComponent {
 
     this.codeBlockLanguages = params.codeBlockLanguages;
     this.pluginSettingsComponent = params.pluginSettingsComponent;
+    this.noteReader = new NoteReaderComponent({ app: params.app, handleSkippedNote: this.processFromDisk.bind(this) });
     this.builtPromise = new Promise<void>((resolve) => {
       this.resolveBuiltPromise = resolve;
     });
@@ -132,6 +136,7 @@ export class CodeBlockLinksComponent extends LayoutReadyComponent {
   }
 
   protected override async onLayoutReady(): Promise<void> {
+    this.addChild(this.noteReader);
     this.languagesKey = this.getLanguagesKey();
 
     // Registered BEFORE the pass waits for the cache: a note changed meanwhile is handled here, and the pass
@@ -247,25 +252,29 @@ export class CodeBlockLinksComponent extends LayoutReadyComponent {
         return;
       }
 
-      const cache = this.app.metadataCache.getFileCache(file);
-      // Only a note Obsidian lists a code section for is read at all.
-      if (!cache || this.injections.has(cache) || !hasCodeSection(cache)) {
-        continue;
-      }
-
-      // A note whose entry is behind its file is about to be parsed again, and its `changed` handles it.
-      const fileInfo = this.app.metadataCache.getFileInfo(file.path);
-      if (fileInfo?.mtime !== file.stat.mtime || fileInfo.size !== file.stat.size) {
-        continue;
-      }
-
-      const data = await this.app.vault.cachedRead(file);
-      if (this.app.metadataCache.getFileCache(file) !== cache) {
-        continue;
-      }
-
-      await this.processNote(file, data, cache);
+      await this.processFromDisk(file);
     }
+  }
+
+  private async processFromDisk(file: TFile): Promise<void> {
+    const cache = this.app.metadataCache.getFileCache(file);
+    // Only a note Obsidian lists a code section for is read at all.
+    if (!cache || this.injections.has(cache) || !hasCodeSection(cache)) {
+      return;
+    }
+
+    // A note whose entry is behind its file is about to be parsed again, and its `changed` handles it.
+    const fileInfo = this.app.metadataCache.getFileInfo(file.path);
+    if (fileInfo?.mtime !== file.stat.mtime || fileInfo.size !== file.stat.size) {
+      return;
+    }
+
+    const data = await this.noteReader.read(file);
+    if (data === null || this.app.metadataCache.getFileCache(file) !== cache) {
+      return;
+    }
+
+    await this.processNote(file, data, cache);
   }
 
   private async processNote(file: TFile, data: string, cache: CachedMetadata): Promise<void> {
@@ -321,7 +330,10 @@ export class CodeBlockLinksComponent extends LayoutReadyComponent {
 
     for (const { cache, file } of injectedNotes) {
       invokeAsyncSafely(async () => {
-        const data = await this.app.vault.cachedRead(file);
+        const data = await retryOnFileSystemTimeout({
+          operationFunction: () => this.app.vault.cachedRead(file),
+          operationName: `Read '${file.path}'`
+        });
         this.notifyChanged(file, data, cache);
       });
     }

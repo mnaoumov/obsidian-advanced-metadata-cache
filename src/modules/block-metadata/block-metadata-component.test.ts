@@ -31,6 +31,7 @@ import {
 
 import type { PluginSettingsComponent } from '../../plugin-settings-component.ts';
 
+import { skipNextRead } from '../../../scripts/helpers/skipped-note.ts';
 import { PluginSettings } from '../../plugin-settings.ts';
 import { CodeBlockLanguages } from '../code-block-links/code-block-languages.ts';
 import { BlockMetadataIndex } from './block-metadata-index.ts';
@@ -222,6 +223,18 @@ describe('BlockMetadataComponent', () => {
     resolveReady();
     await waitPromise;
 
+    expect(getStatusPaths()).toEqual(['Alpha.md']);
+  });
+
+  it('should build without a note the busy vault did not let it read, and add it later', async () => {
+    createFile('Alpha.md', NOTE);
+    const skippedNote = skipNextRead();
+
+    await load();
+    expect(component.isBuilt).toBe(true);
+    expect(getStatusPaths()).toEqual([]);
+
+    await skippedNote.handBack();
     expect(getStatusPaths()).toEqual(['Alpha.md']);
   });
 

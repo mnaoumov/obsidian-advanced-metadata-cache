@@ -25,6 +25,7 @@ import type { PluginSettingsComponent } from '../../plugin-settings-component.ts
 import type { HeadingTimesIndex } from './heading-times-index.ts';
 import type { VisibleLineRange } from './visible-lines.ts';
 
+import { NoteReaderComponent } from '../../note-reader-component.ts';
 import { isPluginDataPath } from '../../persistence/storage-paths.ts';
 import { SetHeadingCreatedTimeCommandHandler } from './command-handlers/set-heading-created-time-command-handler.ts';
 import { HeadingAnchorsComponent } from './heading-anchors-component.ts';
@@ -97,6 +98,7 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
   private readonly headingAnchorsComponent: HeadingAnchorsComponent;
   private readonly headingTimesIndex: HeadingTimesIndex;
   private lastInputTime = 0;
+  private readonly noteReader: NoteReaderComponent;
   private readonly pluginSettingsComponent: PluginSettingsComponent;
   private previousPollTime = 0;
   private previousVisibleLineRange: null | VisibleLineRange = null;
@@ -108,6 +110,7 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
     this.commandHandlerComponent = params.commandHandlerComponent;
     this.headingTimesIndex = params.headingTimesIndex;
     this.pluginSettingsComponent = params.pluginSettingsComponent;
+    this.noteReader = new NoteReaderComponent({ app: params.app, handleSkippedNote: this.readFromDisk.bind(this) });
     this.headingAnchorsComponent = this.addChild(
       new HeadingAnchorsComponent({
         app: params.app,
@@ -156,6 +159,7 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
       await loadPromise;
       return;
     }
+    this.addChild(this.noteReader);
     const requestSynchronize = debounce(() => {
       invokeAsyncSafely(() => this.headingTimesIndex.synchronize());
     }, SYNCHRONIZE_DEBOUNCE_IN_MILLISECONDS);
@@ -244,18 +248,22 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
         continue;
       }
 
-      if (this.headingTimesIndex.get(path)?.mtime === file.stat.mtime) {
-        continue;
-      }
-
-      const content = await this.app.vault.cachedRead(file);
-
-      if (this.isUnloaded() || this.headingTimesIndex.get(path)?.mtime === file.stat.mtime) {
-        continue;
-      }
-
-      this.recordNow({ cache: this.app.metadataCache.getFileCache(file), content, file, time: file.stat.mtime });
+      await this.catchUpNote(file);
     }
+  }
+
+  private async catchUpNote(file: TFile): Promise<void> {
+    if (this.headingTimesIndex.get(file.path)?.mtime === file.stat.mtime) {
+      return;
+    }
+
+    const content = await this.noteReader.read(file);
+
+    if (content === null || this.isUnloaded() || this.headingTimesIndex.get(file.path)?.mtime === file.stat.mtime) {
+      return;
+    }
+
+    this.recordNow({ cache: this.app.metadataCache.getFileCache(file), content, file, time: file.stat.mtime });
   }
 
   private handleDelete(abstractFile: TAbstractFile): void {
@@ -325,6 +333,19 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
     this.requestSave();
   }
 
+  /**
+   * Reads a note the busy vault did not let the module read: a tracked one is caught up, any other starts being tracked.
+   *
+   * @param file - The note.
+   */
+  private async readFromDisk(file: TFile): Promise<void> {
+    if (this.headingTimesIndex.get(file.path)) {
+      await this.catchUpNote(file);
+    } else {
+      await this.track(file);
+    }
+  }
+
   private recordNow(params: HeadingTimesComponentRecordNowParams): void {
     if (isPluginDataPath(params.file.path)) {
       return;
@@ -353,10 +374,10 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
       return;
     }
 
-    const content = await this.app.vault.cachedRead(file);
+    const content = await this.noteReader.read(file);
 
     // A `changed` or a second open may have started tracking it during the read, with a newer answer.
-    if (this.isUnloaded() || this.headingTimesIndex.get(file.path)) {
+    if (content === null || this.isUnloaded() || this.headingTimesIndex.get(file.path)) {
       return;
     }
 

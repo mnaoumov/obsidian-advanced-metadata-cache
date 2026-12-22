@@ -70,6 +70,14 @@ own commit (2.14.0 stopped on `headingCreatedTimeFormat` this way). Run
 `npx vitest run src/demo-vault.no-app.integration.test.ts --project integration-tests:no-app` after
 adding a setting.
 
+**A background pass reads notes through `NoteReaderComponent`** (`src/note-reader-component.ts`), never through
+`vault.cachedRead`. Obsidian rejects a read with `File system operation timed out.` when the vault is too busy, and one
+such rejection used to end a module's whole start-up pass. The reader retries it, answers `null` for a note that keeps
+timing out, and hands that note back to the module a minute later. The library's `IncrementalFileIndexComponent` does
+its own reads, so the modules built on it do not use the reader. `PluginIndexStorage` retries its opening for about a
+minute, because a module whose index does not open stays off until the plugin is loaded again. A test that needs a
+skipped note uses `scripts/helpers/skipped-note.ts`.
+
 ## The `non-markdown` module: core metadata without persistent synthetic hashes
 
 `NonMarkdownComponent` supplies configured extensions through Obsidian's Markdown worker, or a runtime parser from `MetadataParsers`. Registrations belong to the plugin rather than the component, so toggling the module does not revoke a consumer's registration. The newest registration wins; unregister restores the previous registration or the setting. Native `md`, `canvas` and `base` are reserved.

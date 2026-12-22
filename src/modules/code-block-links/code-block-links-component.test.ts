@@ -22,6 +22,7 @@ import {
 
 import type { PluginSettingsComponent } from '../../plugin-settings-component.ts';
 
+import { skipNextRead } from '../../../scripts/helpers/skipped-note.ts';
 import { PluginSettings } from '../../plugin-settings.ts';
 import { CodeBlockLanguages } from './code-block-languages.ts';
 
@@ -127,6 +128,19 @@ describe('CodeBlockLinksComponent', () => {
     expect(component.isBuilt).toBe(true);
     // Announced again with the same entry, for the indexes that read the cache on `changed`.
     expect(changedPaths.filter((path) => path === 'Note.md').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('should end the pass without a note the busy vault did not let it read, and add its links later', async () => {
+    pluginSettingsComponent.settings.codeBlockLinkLanguages = ['ad-*'];
+    const file = createNote('Note.md', NOTE);
+    const skippedNote = skipNextRead();
+
+    await load();
+    expect(component.isBuilt).toBe(true);
+    expect(getLinks(file).map(([link]) => link)).toEqual(['Bravo']);
+
+    await skippedNote.handBack();
+    expect(getLinks(file).map(([link]) => link)).toEqual(['Alpha', 'Bravo']);
   });
 
   it('should answer nothing for a missing path, a file with no entry and a note with nothing added', async () => {

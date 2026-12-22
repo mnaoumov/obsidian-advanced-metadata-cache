@@ -8,6 +8,7 @@ import type { CanvasData } from 'obsidian/canvas.js';
 
 import { MonkeyAroundComponent } from '@mnaoumov/obsidian-lib/components/monkey-around-component';
 import { isCanvasFile } from '@mnaoumov/obsidian-lib/file-system';
+import { retryOnFileSystemTimeout } from '@mnaoumov/obsidian-lib/file-system-timeout';
 import { isFrontmatterLinkCacheWithOffsets } from '@mnaoumov/obsidian-lib/frontmatter-link-cache-with-offsets';
 import { getBacklinksForFileSafe } from '@mnaoumov/obsidian-lib/metadata-cache';
 import {
@@ -95,7 +96,10 @@ export class BacklinkComponentRecomputeBacklinkPatchComponent extends MonkeyArou
   private async showBacklinks(params: BacklinkComponentRecomputeBacklinkPatchComponentShowBacklinksParams): Promise<void> {
     const { backlinkComponent, backlinkNoteFile, links } = params;
     const app = backlinkComponent.app;
-    let content = await app.vault.read(backlinkNoteFile);
+    let content = await retryOnFileSystemTimeout({
+      operationFunction: () => app.vault.read(backlinkNoteFile),
+      operationName: `Read '${backlinkNoteFile.path}'`
+    });
     if (!backlinkComponent.passSearchFilter(backlinkNoteFile, content)) {
       return;
     }

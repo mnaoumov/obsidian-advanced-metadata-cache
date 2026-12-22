@@ -281,8 +281,17 @@ export class PluginDataSync {
   }
 
   private async getLocal(): Promise<LocalDataStore> {
-    this.loading ??= this.load();
-    return await this.loading;
+    const loading = this.loading ?? this.load();
+    this.loading = loading;
+    try {
+      return await loading;
+    } catch (error) {
+      // A failed load is not kept, so the next caller loads again: a busy vault must not turn sync off for the session.
+      if (this.loading === loading) {
+        this.loading = null;
+      }
+      throw error;
+    }
   }
 
   private async load(): Promise<LocalDataStore> {

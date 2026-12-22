@@ -6,6 +6,7 @@ import type {
 
 import { LocalDataStore } from '@mnaoumov/obsidian-lib/data-stores/local-data-store';
 import { SharedDataStore } from '@mnaoumov/obsidian-lib/data-stores/shared-data-store';
+import { FILE_SYSTEM_TIMEOUT_MESSAGE } from '@mnaoumov/obsidian-lib/file-system-timeout';
 import { noopAsync } from '@mnaoumov/typescript-lib/function';
 import { strictProxy } from '@mnaoumov/typescript-test-toolkit/strict-proxy';
 import { IDBFactory } from 'fake-indexeddb';
@@ -111,6 +112,21 @@ describe('PluginIndexStorage', () => {
     const storage = new PluginIndexStorage({ app: strictProxy<App>({ appId: 'alpha' }), kind: 'mentions', pluginId: 'test' });
     storages.push(storage);
     expect(await storage.read()).toBeNull();
+  });
+  it('should open again after the busy vault timed out', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const checkExists = vi.fn().mockRejectedValueOnce(new Error(FILE_SYSTEM_TIMEOUT_MESSAGE)).mockResolvedValue(false);
+    const storage = new PluginIndexStorage({
+      app: strictProxy<App>({ appId: 'alpha', vault: { adapter: { exists: checkExists } } }),
+      getLegacyPath: (): string => 'legacy.json',
+      kind: 'mentions',
+      pluginId: 'test'
+    });
+    storages.push(storage);
+
+    expect(await storage.read()).toBeNull();
+    expect(checkExists).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenCalledOnce();
   });
   it('should restore external-link records from local IndexedDB without creating vault files', async () => {
     const files = new Map<string, string>();
