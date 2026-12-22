@@ -60,8 +60,8 @@ This release has 2 new features and 1 documentation change. 1 maintenance commit
 
 ### New
 
-- **headings:** record the time spent on each heading's section (#13)
-- **block-metadata:** open the daily note of a date value, as the Properties panel does (#12)
+- **headings:** record the time spent on each heading's section ([#13](https://github.com/mnaoumov/obsidian-advanced-metadata-cache/issues/13))
+- **block-metadata:** open the daily note of a date value, as the Properties panel does ([#12](https://github.com/mnaoumov/obsidian-advanced-metadata-cache/issues/12))
 
 ### Documentation
 
@@ -73,7 +73,7 @@ This release has 1 new feature and 1 documentation change. 1 maintenance commit 
 
 ### New
 
-- **headings:** accept a custom date format when setting a created time by hand (#10)
+- **headings:** accept a custom date format when setting a created time by hand ([#10](https://github.com/mnaoumov/obsidian-advanced-metadata-cache/issues/10))
 
 ### Documentation
 
@@ -85,7 +85,7 @@ This release has 3 new features, 2 fixes and 1 documentation change. 5 maintenan
 
 ### New
 
-- Set the created time of a heading by hand (#9)
+- Set the created time of a heading by hand ([#9](https://github.com/mnaoumov/obsidian-advanced-metadata-cache/issues/9))
 - **headings:** keep heading ids and created times in the note, opt-in
 - **headings:** keep a heading times line unfolded by heading, not by its text
 
@@ -125,7 +125,7 @@ This release has 3 new features and 2 documentation changes. 4 maintenance commi
 
 ### New
 
-- Show the recorded heading times next to each heading, without writing them into the note (#7)
+- Show the recorded heading times next to each heading, without writing them into the note ([#7](https://github.com/mnaoumov/obsidian-advanced-metadata-cache/issues/7))
 - **block-metadata:** remember whether each panel was unfolded across navigation
 - **block-metadata:** show chosen property values in the folded line of the panel
 
@@ -218,7 +218,7 @@ This release has 1 new feature and 1 fix. 1 maintenance commit (tests, build, CI
 
 ### New
 
-- create the plugin data folder only on a device that turns sync on, make it configurable, and add it to Excluded files (#2)
+- create the plugin data folder only on a device that turns sync on, make it configurable, and add it to Excluded files ([#2](https://github.com/mnaoumov/obsidian-advanced-metadata-cache/issues/2))
 
 ### Fixed
 
