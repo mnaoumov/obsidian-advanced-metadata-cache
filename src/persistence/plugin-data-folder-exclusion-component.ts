@@ -20,6 +20,10 @@ import type { App } from 'obsidian';
 
 import { registerAsyncEvent } from '@mnaoumov/obsidian-lib/components/async-events-component';
 import { LayoutReadyComponent } from '@mnaoumov/obsidian-lib/components/layout-ready-component';
+import {
+  isFileSystemTimeoutError,
+  retryOnFileSystemTimeout
+} from '@mnaoumov/obsidian-lib/file-system-timeout';
 import { invokeAsyncSafely } from '@mnaoumov/typescript-lib/async';
 import { noopAsync } from '@mnaoumov/typescript-lib/function';
 
@@ -31,6 +35,11 @@ import { PLUGIN_ID } from './storage-paths.ts';
 const USER_IGNORE_FILTERS_CONFIG_KEY = 'userIgnoreFilters';
 const MANAGED_IGNORE_FILTERS_LOCAL_STORAGE_KEY = `${PLUGIN_ID}:managed-ignore-filters-v1`;
 const README_FILE_NAME = 'README.md';
+
+/**
+ * How long a reconciliation waits to run again after the vault stayed busy through every retry.
+ */
+export const RECONCILE_RETRY_DELAY_IN_MILLISECONDS = 60_000;
 
 /**
  * Where a README sends a user who wants the whole story.
@@ -77,9 +86,11 @@ interface PluginDataFolderExclusionComponentConstructorParams {
  * Keeps Excluded files in step with the store's folders, and writes their READMEs.
  */
 export class PluginDataFolderExclusionComponent extends LayoutReadyComponent {
+  private isActive = false;
   private readonly pluginDataSync: PluginDataSync;
   private readonly pluginSettingsComponent: PluginSettingsComponent;
   private reconciliation: Promise<void> = noopAsync();
+  private retryTimeoutId: null | number = null;
 
   public constructor(params: PluginDataFolderExclusionComponentConstructorParams) {
     super(params.app);
@@ -93,12 +104,22 @@ export class PluginDataFolderExclusionComponent extends LayoutReadyComponent {
    * @returns Completion of this reconciliation.
    */
   public reconcile(): Promise<void> {
-    const run = this.reconciliation.catch(() => undefined).then(() => this.reconcileImpl());
+    const run = this.reconciliation.catch(() => undefined).then(() =>
+      retryOnFileSystemTimeout({
+        operationFunction: () => this.reconcileImpl(),
+        operationName: 'Plugin data folder: update Excluded files and the README files'
+      })
+    );
     this.reconciliation = run;
     return run;
   }
 
   protected override onLayoutReady(): void {
+    this.isActive = true;
+    this.register(() => {
+      this.isActive = false;
+      this.cancelRetry();
+    });
     const schedule = this.scheduleReconcile.bind(this);
     registerAsyncEvent(
       this,
@@ -110,6 +131,15 @@ export class PluginDataFolderExclusionComponent extends LayoutReadyComponent {
     );
     this.register(this.pluginDataSync.onChanged(schedule));
     schedule();
+  }
+
+  private cancelRetry(): void {
+    if (this.retryTimeoutId === null) {
+      return;
+    }
+
+    window.clearTimeout(this.retryTimeoutId);
+    this.retryTimeoutId = null;
   }
 
   /**
@@ -155,8 +185,28 @@ export class PluginDataFolderExclusionComponent extends LayoutReadyComponent {
     }
   }
 
+  /**
+   * The reconciliation nobody waits for. A vault that stays busy through every retry is not an error: the
+   * reconciliation runs again a minute later.
+   */
+  private async reconcileInBackground(): Promise<void> {
+    try {
+      await this.reconcile();
+    } catch (error) {
+      if (!isFileSystemTimeoutError(error)) {
+        throw error;
+      }
+      if (!this.isActive) {
+        return;
+      }
+      this.cancelRetry();
+      this.retryTimeoutId = window.setTimeout(this.scheduleReconcile.bind(this), RECONCILE_RETRY_DELAY_IN_MILLISECONDS);
+    }
+  }
+
   private scheduleReconcile(): void {
-    invokeAsyncSafely(() => this.reconcile());
+    this.cancelRetry();
+    invokeAsyncSafely(() => this.reconcileInBackground());
   }
 
   private updateFilters(desiredFilters: readonly string[]): void {

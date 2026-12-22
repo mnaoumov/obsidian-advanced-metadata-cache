@@ -276,7 +276,20 @@ describe('PluginDataSync', () => {
     await expect(device.sync.ensureLoaded()).rejects.toThrow('blocked');
 
     expect(close).toHaveBeenCalledOnce();
+    // The failure is not kept: the next caller loads again.
+    await expect(device.sync.ensureLoaded()).resolves.toBeUndefined();
     await device.sync.close();
+  });
+
+  it('should stay closed when a failing load outlives the close', async () => {
+    const device = await createDevice(new Map());
+    vi.spyOn(LocalDataStore.prototype, 'get').mockRejectedValueOnce(new Error('blocked'));
+
+    const loading = device.sync.ensureLoaded();
+    const closing = device.sync.close();
+
+    await expect(loading).rejects.toThrow('blocked');
+    await closing;
   });
 
   it('should recognize the plugin data of every folder it uses, and nothing else', async () => {

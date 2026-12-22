@@ -12,6 +12,7 @@ import {
 import { ensureMetadataCacheReady } from '@mnaoumov/obsidian-lib/metadata-cache';
 import { sleep } from '@mnaoumov/typescript-lib/async';
 
+import { NoteReaderComponent } from '../../note-reader-component.ts';
 import { isPluginDataPath } from '../../persistence/storage-paths.ts';
 import {
   getFrontmatterParseError,
@@ -39,10 +40,12 @@ interface UnparsedFrontmatterReporterComponentConstructorParams {
  * memory Obsidian already holds plus one read per such note.
  */
 export class UnparsedFrontmatterReporterComponent extends LayoutReadyComponent {
+  private readonly noteReader: NoteReaderComponent;
   private readonly reportedErrors = new Map<string, string>();
 
   public constructor(params: UnparsedFrontmatterReporterComponentConstructorParams) {
     super(params.app);
+    this.noteReader = new NoteReaderComponent({ app: params.app, handleSkippedNote: this.checkFromDisk.bind(this) });
   }
 
   public override onunload(): void {
@@ -51,6 +54,7 @@ export class UnparsedFrontmatterReporterComponent extends LayoutReadyComponent {
   }
 
   protected override async onLayoutReady(): Promise<void> {
+    this.addChild(this.noteReader);
     this.registerEvent(this.app.metadataCache.on('changed', (file, data, cache) => {
       this.check(file, cache, data);
     }));
@@ -129,10 +133,10 @@ export class UnparsedFrontmatterReporterComponent extends LayoutReadyComponent {
       return;
     }
 
-    const text = await this.app.vault.cachedRead(file);
+    const text = await this.noteReader.read(file);
 
     // Parsed again while it was read: that parse fires its own `changed`, with the text it parsed.
-    if (this.isUnloaded() || this.app.metadataCache.getFileCache(file) !== cache) {
+    if (text === null || this.isUnloaded() || this.app.metadataCache.getFileCache(file) !== cache) {
       return;
     }
 

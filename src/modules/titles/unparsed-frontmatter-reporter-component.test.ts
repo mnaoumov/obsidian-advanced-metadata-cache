@@ -25,6 +25,7 @@ vi.mock('@mnaoumov/obsidian-lib/metadata-cache', async (importOriginal) => ({
 }));
 
 /* eslint-disable import-x/first -- vi.mock must precede imports. */
+import { skipNextRead } from '../../../scripts/helpers/skipped-note.ts';
 import {
   STARTUP_BATCH_SIZE,
   UnparsedFrontmatterReporterComponent
@@ -217,6 +218,17 @@ describe('UnparsedFrontmatterReporterComponent', () => {
 
     await load();
 
+    expect(getReportedPaths()).toEqual(['Case.md']);
+  });
+
+  it('should check a note later when the busy vault did not let it be read', async () => {
+    app.vault.createSync__('Case.md', BROKEN);
+    const skippedNote = skipNextRead();
+
+    await load();
+    expect(getReportedPaths()).toEqual([]);
+
+    await skippedNote.handBack();
     expect(getReportedPaths()).toEqual(['Case.md']);
   });
 

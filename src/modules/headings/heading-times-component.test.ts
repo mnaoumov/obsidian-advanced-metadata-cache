@@ -28,6 +28,7 @@ import type { HeadingSnapshot } from './heading-snapshot.ts';
 import type { HeadingTimesRecord } from './heading-times-index.ts';
 import type { VisibleLineRange } from './visible-lines.ts';
 
+import { skipNextRead } from '../../../scripts/helpers/skipped-note.ts';
 import { PluginSettings } from '../../plugin-settings.ts';
 import { HeadingTimesIndex } from './heading-times-index.ts';
 
@@ -254,6 +255,31 @@ describe('HeadingTimesComponent', () => {
 
       await load();
 
+      expect(timesOf('Alpha.md')).toEqual([{ created: null, modified: null, seen: null, text: 'One' }]);
+    });
+
+    it('should catch up a changed note later when the busy vault did not let it be read', async () => {
+      const file = createNote('Alpha.md', '# One\n');
+      index.record({ mtime: file.stat.mtime - 1, path: 'Alpha.md', snapshots: [], time: 1 });
+      await index.save();
+      const skippedNote = skipNextRead();
+
+      await load();
+      expect(timesOf('Alpha.md')).toEqual([]);
+
+      await skippedNote.handBack();
+      expect(timesOf('Alpha.md')).toEqual([{ created: file.stat.mtime, modified: file.stat.mtime, seen: null, text: 'One' }]);
+    });
+
+    it('should start tracking an opened note later when the busy vault did not let it be read', async () => {
+      await load();
+      createNote('Alpha.md', '# One\n');
+      const skippedNote = skipNextRead();
+      app.workspace.trigger('file-open', getFile('Alpha.md'));
+      await waitForAllAsyncOperations();
+      expect(index.get('Alpha.md')).toBeNull();
+
+      await skippedNote.handBack();
       expect(timesOf('Alpha.md')).toEqual([{ created: null, modified: null, seen: null, text: 'One' }]);
     });
 

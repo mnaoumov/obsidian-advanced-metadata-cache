@@ -25,6 +25,7 @@ import {
 
 import type { PluginSettingsComponent } from '../../plugin-settings-component.ts';
 
+import { skipNextRead } from '../../../scripts/helpers/skipped-note.ts';
 import { PluginSettings } from '../../plugin-settings.ts';
 import {
   MetadataParsers,
@@ -117,6 +118,17 @@ describe('NonMarkdownComponent', () => {
     });
     expect(links).toEqual(['alpha.mdx:bravo', 'ignored.mdx:charlie']);
     expect(app.metadataCache.fileCache['alpha.mdx']?.hash ?? '').toBe('');
+  });
+
+  it('parses a file the busy vault did not let it read once it is handed back', async () => {
+    app.vault.createSync__('alpha.mdx', '# Alpha');
+    const skippedNote = skipNextRead();
+    await load();
+    expect(app.metadataCache.getCache('alpha.mdx')).toEqual({});
+
+    await skippedNote.handBack();
+    await settle();
+    expect(app.metadataCache.getCache('alpha.mdx')?.headings?.[0]?.heading).toBe('Alpha');
   });
 
   it('preserves another metadata owner and avoids duplicate enumeration', async () => {

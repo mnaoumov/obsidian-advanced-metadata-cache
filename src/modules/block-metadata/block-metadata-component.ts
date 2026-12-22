@@ -22,6 +22,7 @@ import type { BlockMetadataIndex } from './block-metadata-index.ts';
 import type { HeadingPropertySuggest } from './heading-property-suggest.ts';
 
 import { createOrdinalNoteFoldState } from '../../note-fold-state.ts';
+import { NoteReaderComponent } from '../../note-reader-component.ts';
 import {
   isPluginDataPath,
   PLUGIN_ID
@@ -93,6 +94,7 @@ export class BlockMetadataComponent extends LayoutReadyComponent {
   private readonly headingPropertySuggest: HeadingPropertySuggest;
   private isBuiltValue = false;
   private readonly markdownCodeBlockProcessorRegistrar: MarkdownCodeBlockProcessorRegistrar;
+  private readonly noteReader: NoteReaderComponent;
   private readonly pluginSettingsComponent: PluginSettingsComponent;
   private resolveBuiltPromise: () => void = noop;
 
@@ -105,6 +107,7 @@ export class BlockMetadataComponent extends LayoutReadyComponent {
     this.headingPropertySuggest = params.headingPropertySuggest;
     this.markdownCodeBlockProcessorRegistrar = params.markdownCodeBlockProcessorRegistrar;
     this.pluginSettingsComponent = params.pluginSettingsComponent;
+    this.noteReader = new NoteReaderComponent({ app: params.app, handleSkippedNote: this.processFromDisk.bind(this) });
     this.foldState = createOrdinalNoteFoldState({
       load: (): unknown => this.app.loadLocalStorage(BLOCK_METADATA_FOLD_STATE_LOCAL_STORAGE_KEY),
       save: (value): void => {
@@ -180,6 +183,7 @@ export class BlockMetadataComponent extends LayoutReadyComponent {
   }
 
   protected override async onLayoutReady(): Promise<void> {
+    this.addChild(this.noteReader);
     this.foldState.retainExistingPaths((path) => this.app.vault.getFileByPath(path) !== null);
     // Registered BEFORE the build waits for the cache: a note parsed meanwhile is read again by the build, and reading
     // it twice gives the same answer.
@@ -202,18 +206,7 @@ export class BlockMetadataComponent extends LayoutReadyComponent {
         return;
       }
 
-      const cache = this.app.metadataCache.getFileCache(file);
-      if (!cache || !hasCodeSection(cache)) {
-        continue;
-      }
-
-      const data = await this.app.vault.cachedRead(file);
-      // A note parsed again meanwhile was handled by its own `changed`, from text that matches its entry.
-      if (this.isUnloaded() || this.app.metadataCache.getFileCache(file) !== cache) {
-        continue;
-      }
-
-      this.processNote(file, data, cache);
+      await this.processFromDisk(file);
     }
 
     if (this.isUnloaded()) {
@@ -244,6 +237,21 @@ export class BlockMetadataComponent extends LayoutReadyComponent {
         this.blockMetadataIndex.deletePath(path);
       }
     }
+  }
+
+  private async processFromDisk(file: TFile): Promise<void> {
+    const cache = this.app.metadataCache.getFileCache(file);
+    if (!cache || !hasCodeSection(cache)) {
+      return;
+    }
+
+    const data = await this.noteReader.read(file);
+    // A note parsed again meanwhile was handled by its own `changed`, from text that matches its entry.
+    if (data === null || this.isUnloaded() || this.app.metadataCache.getFileCache(file) !== cache) {
+      return;
+    }
+
+    this.processNote(file, data, cache);
   }
 
   private processNote(file: TFile, data: string, cache: CachedMetadata): void {
