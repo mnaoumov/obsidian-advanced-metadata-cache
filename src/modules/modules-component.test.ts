@@ -153,6 +153,14 @@ describe('ModulesComponent', () => {
     expect(harness.component.getModuleComponent('backlinks')).toBeNull();
   });
 
+  it('should tell whether the settings switch any module on', () => {
+    const harness = createHarness();
+    expect(harness.component.hasEnabledModule()).toBe(true);
+
+    harness.settings.isBacklinksModuleEnabled = false;
+    expect(harness.component.hasEnabledModule()).toBe(false);
+  });
+
   it('should stop listening for settings changes when unloaded', async () => {
     const harness = createHarness();
     await harness.component.loadWithPromises();

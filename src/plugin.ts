@@ -2,6 +2,7 @@ import type { PluginApiDeclaration } from '@mnaoumov/obsidian-lib/plugin/plugin-
 
 import { OpenBugReportCommandHandler } from '@mnaoumov/obsidian-lib/command-handlers/open-bug-report-command-handler';
 import { OpenDemoVaultCommandHandler } from '@mnaoumov/obsidian-lib/command-handlers/open-demo-vault-command-handler';
+import { CallbackMetadataCacheReadyComponent } from '@mnaoumov/obsidian-lib/components/metadata-cache-ready-component';
 import { PluginSettingsTabComponent } from '@mnaoumov/obsidian-lib/components/plugin-settings-tab-component';
 import { ReconfigurableEditorExtensionComponent } from '@mnaoumov/obsidian-lib/components/reconfigurable-editor-extension-component';
 import { PluginDataHandler } from '@mnaoumov/obsidian-lib/data-handler';
@@ -13,6 +14,7 @@ import { PluginMarkdownPostProcessorRegistrar } from '@mnaoumov/obsidian-lib/mar
 import { PluginBase } from '@mnaoumov/obsidian-lib/plugin/plugin';
 import { PluginEventSourceImpl } from '@mnaoumov/obsidian-lib/plugin/plugin-event-source';
 import { invokeAsyncSafely } from '@mnaoumov/typescript-lib/async';
+import { noop } from '@mnaoumov/typescript-lib/function';
 import { normalizePath } from 'obsidian';
 
 import type { BacklinkCacheComponent } from './modules/backlinks/backlink-cache-component.ts';
@@ -350,6 +352,13 @@ export class Plugin extends PluginBase {
     }));
 
     this.addChild(modulesComponent);
+    // Every module waits for Obsidian's indexing on its own, so one component shows the indexing notice for all of them.
+    this.addChild(
+      new CallbackMetadataCacheReadyComponent(this.app, noop, {
+        pluginNoticeComponent: this.pluginNoticeComponent,
+        shouldShowIndexingNotice: (): boolean => modulesComponent.hasEnabledModule()
+      })
+    );
     new PluginMarkdownPostProcessorRegistrar(this).registerMarkdownPostProcessor({
       postProcessor: (el, context): void => {
         const moduleComponent = modulesComponent.getModuleComponent('heading-times-display');
