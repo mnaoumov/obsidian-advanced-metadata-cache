@@ -6,6 +6,7 @@ import type {
   PluginManifest
 } from 'obsidian';
 
+import { PluginNoticeComponent } from '@mnaoumov/obsidian-lib/components/plugin-notice-component';
 import { noopAsync } from '@mnaoumov/typescript-lib/function';
 import { castTo } from '@mnaoumov/typescript-lib/object-utils';
 import { strictProxy } from '@mnaoumov/typescript-test-toolkit/strict-proxy';
@@ -34,6 +35,7 @@ import { PluginSettings } from './plugin-settings.ts';
 const hoisted = vi.hoisted(() => ({
   backlinkCacheComponent: { isBacklinkCacheComponent: true },
   backlinksModuleComponentConstructor: vi.fn(),
+  hasEnabledModule: true,
   headingTimesComponentConstructor: vi.fn(),
   loadedModules: new Map<string>(),
   modulesComponentConstructor: vi.fn(),
@@ -78,6 +80,10 @@ vi.mock('./modules/modules-component.ts', () => ({
 
     public getModuleComponent(moduleId: string): unknown {
       return hoisted.loadedModules.get(moduleId) ?? null;
+    }
+
+    public hasEnabledModule(): boolean {
+      return hoisted.hasEnabledModule;
     }
   }
 }));
@@ -213,6 +219,8 @@ interface TitleIndexHolder {
 
 function createApp(): AppOriginal {
   const appMock = App.createConfigured__();
+  // The mock metadata cache lacks `initialized`, which the wait for Obsidian's indexing reads.
+  Object.defineProperty(appMock.metadataCache, 'initialized', { configurable: true, value: true });
   appMock.workspace.onLayoutReady = vi.fn((callback: () => void) => {
     callback();
   });
@@ -240,9 +248,16 @@ function getModuleDefinitions(): readonly ModuleDefinition[] {
   return castTo<ModuleDefinitionsHolder>(hoisted.modulesComponentConstructor.mock.calls[0]?.[0]).moduleDefinitions;
 }
 
+async function waitForTimers(): Promise<void> {
+  await new Promise<void>((resolve) => {
+    window.setTimeout(resolve, 0);
+  });
+}
+
 afterEach(() => {
   vi.clearAllMocks();
   hoisted.loadedModules.clear();
+  hoisted.hasEnabledModule = true;
 });
 
 describe('Plugin', () => {
@@ -283,6 +298,18 @@ describe('Plugin', () => {
   it('should add the plugin settings tab via its child component', async () => {
     const plugin = await createLoadedPlugin(createApp());
     expect(castTo<SettingTabsHolder>(plugin).settingTabs__).toHaveLength(1);
+  });
+
+  it.each([
+    { expectedNoticeCount: 1, hasEnabledModule: true },
+    { expectedNoticeCount: 0, hasEnabledModule: false }
+  ])('should start $expectedNoticeCount indexing notice(s) when having an enabled module is $hasEnabledModule', async ({ expectedNoticeCount, hasEnabledModule }) => {
+    const showNoticeAfterDelay = vi.spyOn(PluginNoticeComponent.prototype, 'showNoticeAfterDelay');
+    hoisted.hasEnabledModule = hasEnabledModule;
+    await createLoadedPlugin(createApp());
+    await waitForTimers();
+    expect(showNoticeAfterDelay).toHaveBeenCalledTimes(expectedNoticeCount);
+    showNoticeAfterDelay.mockRestore();
   });
 
   it('should declare every module', async () => {

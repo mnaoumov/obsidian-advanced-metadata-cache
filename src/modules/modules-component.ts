@@ -74,6 +74,18 @@ export class ModulesComponent extends ComponentEx {
     return this.loadedModules.get(moduleId) ?? null;
   }
 
+  /**
+   * Tells whether the settings switch any module on.
+   *
+   * Read from the settings rather than from the running modules, so the answer does not depend on whether the modules
+   * have been started yet.
+   *
+   * @returns Whether at least one module is switched on.
+   */
+  public hasEnabledModule(): boolean {
+    return this.moduleDefinitions.some((moduleDefinition) => moduleDefinition.getIsEnabled(this.pluginSettingsComponent.settings));
+  }
+
   public override onload(): void {
     const eventRef = this.pluginSettingsComponent.on('saveSettings', () => {
       this.syncModules();
