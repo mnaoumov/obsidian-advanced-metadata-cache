@@ -1,5 +1,27 @@
 # CHANGELOG
 
+## 2.20.0
+
+This release has 2 new features, 1 fix, 2 improvements and 1 documentation change. 4 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
+
+### New
+
+- **commands:** add `Request a feature` and `Start a discussion`
+- **notices:** show a notice while waiting for Obsidian indexing
+
+### Fixed
+
+- build every index on a vault that is too busy to read
+
+### Improved
+
+- **data-stores:** save heading times without freezing Obsidian
+- **headings:** read only the changed heading times on a synchronize
+
+### Documentation
+
+- **changelog:** link issue references
+
 ## 2.19.0
 
 This release has 1 new feature, 2 fixes and 1 documentation change. 1 maintenance commit (tests, build, CI, refactoring, dependencies) is not listed.
