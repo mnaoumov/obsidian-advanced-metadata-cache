@@ -68,6 +68,10 @@ import {
 /* eslint-enable import-x/first -- End of the mocked imports. */
 
 const DATA_FILE_PATH = 'unlinked-mentions.json';
+// Past every retry of one read, and past the file index's later scan with the save that follows it.
+const RETRIES_IN_MILLISECONDS = 30_000;
+const POSTPONED_SCAN_IN_MILLISECONDS = 70_000;
+
 describe('UnlinkedMentionsComponent', () => {
   let app: App;
   let component: UnlinkedMentionsComponent;
@@ -559,6 +563,32 @@ describe('UnlinkedMentionsComponent', () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(write).toHaveBeenCalledOnce();
+  });
+
+  it('should not call a note the busy vault did not let it read scanned, and find its mention once it can be read', async () => {
+    const alpha = createNote('Alpha.md');
+    const busy = createNote('Busy.md', 'alpha');
+    vi.spyOn(console, 'warn').mockReturnValue(undefined);
+    let isVaultBusy = true;
+    vi.spyOn(app.vault, 'cachedRead').mockImplementation(async (file) => {
+      if (isVaultBusy && file === busy) {
+        throw new Error('File system operation timed out.');
+      }
+      return await app.vault.read(file);
+    });
+    vi.useFakeTimers();
+    await component.loadWithPromises();
+    app.workspace.setLayoutReady__();
+    await vi.advanceTimersByTimeAsync(RETRIES_IN_MILLISECONDS);
+    expect(component.isBuilt).toBe(true);
+    expect(JSON.parse(await app.vault.adapter.read(DATA_FILE_PATH))).not.toHaveProperty(['notes', 'Busy.md']);
+
+    isVaultBusy = false;
+    // The note has no record yet, so the query reads it rather than answering without it.
+    expect(summarize(await component.getUnlinkedMentions(asOriginal(alpha)))).toEqual([['Busy.md', [[0, 5]]]]);
+
+    await vi.advanceTimersByTimeAsync(POSTPONED_SCAN_IN_MILLISECONDS);
+    expect(JSON.parse(await app.vault.adapter.read(DATA_FILE_PATH))).toHaveProperty(['notes', 'Busy.md']);
   });
 
   function createComponent(): UnlinkedMentionsComponent {

@@ -74,7 +74,8 @@ adding a setting.
 `vault.cachedRead`. Obsidian rejects a read with `File system operation timed out.` when the vault is too busy, and one
 such rejection used to end a module's whole start-up pass. The reader retries it, answers `null` for a note that keeps
 timing out, and hands that note back to the module a minute later. The library's `IncrementalFileIndexComponent` does
-its own reads, so the modules built on it do not use the reader. `PluginIndexStorage` retries its opening for about a
+its own reads, with the same retry and second read a minute later, so the modules built on it do not use the reader. Until then such a note
+has no record: `html` answers `null` for it, `external-links` lists nothing for it, and `unlinked-mentions` reads it at each query. `PluginIndexStorage` retries its opening for about a
 minute, because a module whose index does not open stays off until the plugin is loaded again. A test that needs a
 skipped note uses `scripts/helpers/skipped-note.ts`.
 

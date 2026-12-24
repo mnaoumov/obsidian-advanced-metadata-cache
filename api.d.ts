@@ -322,7 +322,8 @@ export interface AdvancedMetadataCacheApi {
    * of them.
    *
    * Answered from the `External links` module's index; it is empty until built at startup, and a note being parsed
-   * again after an edit has no links in it until Obsidian has parsed it, so use
+   * again after an edit has no links in it until Obsidian has parsed it, nor has one a busy vault did not let it read
+   * until it is read again about a minute later. So use
    * {@link AdvancedMetadataCacheApi.getExternalLinksSafe} when you may be asked early.
    *
    * Added in contract `1.13.0`.
