@@ -22,10 +22,7 @@ import type { App } from 'obsidian';
 
 import { appendCodeBlock } from '@mnaoumov/obsidian-lib/html-element';
 import { invokeAsyncSafely } from '@mnaoumov/typescript-lib/async';
-import {
-  castTo,
-  extractDefaultExportInterop
-} from '@mnaoumov/typescript-lib/object-utils';
+import { extractDefaultExportInterop } from '@mnaoumov/typescript-lib/object-utils';
 import { ensureNonNullable } from '@mnaoumov/typescript-lib/type-guards';
 import { InternalPluginName } from '@obsidian-typings/obsidian-public-latest/implementations';
 import {
@@ -245,9 +242,7 @@ function renderDate(params: RenderBlockMetadataPanelParams, parentEl: HTMLElemen
       }
 
       // Like the Properties panel: the note of that day, created from the plugin's template when it is missing.
-      // `obsidian-typings` declares the parameter as the `moment` function itself; Obsidian calls `format` on it.
-      const date = castTo<Parameters<typeof dailyNotesPlugin.getDailyNote>[0]>(moment(value, DAILY_NOTE_DATE_FORMAT, true));
-      const dailyNote = await dailyNotesPlugin.getDailyNote(date);
+      const dailyNote = await dailyNotesPlugin.getDailyNote(moment(value, DAILY_NOTE_DATE_FORMAT, true));
       if (!dailyNote) {
         return;
       }

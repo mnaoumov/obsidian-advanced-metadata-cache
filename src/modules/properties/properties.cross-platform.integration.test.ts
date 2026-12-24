@@ -332,7 +332,8 @@ async function runDatedValuesScenario(): Promise<DatedValuesResult> {
           return { ...empty, error: 'The property was indexed before it had a date type' };
         }
 
-        await app.metadataTypeManager.setType(propertyName, 'date');
+        // What the Properties UI calls when the user picks a type.
+        await app.metadataTypeManager.setUserType(propertyName, 'date');
 
         try {
           await waitUntil({

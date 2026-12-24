@@ -1,7 +1,9 @@
+import type { DailyNotesPluginInstance } from '@obsidian-typings/obsidian-public-latest';
 import type {
   App as AppOriginal,
   TFile
 } from 'obsidian';
+import type { Mock } from 'vitest';
 
 import { castTo } from '@mnaoumov/typescript-lib/object-utils';
 import { waitForAllAsyncOperations } from '@mnaoumov/typescript-test-toolkit/async-operation-tracking';
@@ -24,24 +26,18 @@ import { NOT_A_MAPPING_ERROR } from './block-metadata-parser.ts';
 
 const DAILY_NOTE_BUTTON_SELECTOR = `.${BLOCK_METADATA_PANEL_CLASS}-daily-note`;
 
-/**
- * What the panel hands `getDailyNote`, as far as a test reads it.
- */
-interface DailyNoteDate {
-  readonly format: (format: string) => string;
-}
-
 describe('renderBlockMetadataPanel', () => {
+  type GetDailyNote = DailyNotesPluginInstance['getDailyNote'];
   let app: App;
   let el: HTMLElement;
-  let getDailyNote: ReturnType<typeof vi.fn<(date: DailyNoteDate) => Promise<null | TFile | undefined>>>;
+  let getDailyNote: Mock<GetDailyNote>;
   let isDailyNotesEnabled: boolean;
 
   beforeEach(() => {
     app = App.createConfigured__();
     el = createDiv();
     isDailyNotesEnabled = false;
-    getDailyNote = vi.fn<(date: DailyNoteDate) => Promise<null | TFile | undefined>>();
+    getDailyNote = vi.fn<GetDailyNote>();
     Object.assign(app, {
       internalPlugins: {
         getEnabledPluginById: vi.fn((id: string) => (isDailyNotesEnabled && id === 'daily-notes' ? { getDailyNote } : null))
@@ -297,7 +293,7 @@ describe('renderBlockMetadataPanel', () => {
     await vi.waitFor(() => {
       expect(openFile).toHaveBeenCalledWith(dailyNote);
     });
-    expect(getDailyNote.mock.calls[0]?.[0].format('YYYY-MM-DD')).toBe('2026-12-31');
+    expect(getDailyNote.mock.calls[0]?.[0]?.format('YYYY-MM-DD')).toBe('2026-12-31');
     expect(getLeaf).toHaveBeenCalledWith(false);
   });
 
