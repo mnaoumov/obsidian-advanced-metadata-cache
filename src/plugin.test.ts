@@ -657,11 +657,14 @@ describe('Plugin', () => {
     expect(addCommandSpy).toHaveBeenCalledWith(expect.objectContaining({ id: 'open-demo-vault' }));
   });
 
-  it('should register the report bug command via its command handler', async () => {
+  it('should register each community command once', async () => {
     const plugin = new Plugin(createApp(), createManifest());
     const addCommandSpy = vi.spyOn(plugin, 'addCommand');
     await plugin.onload();
-    expect(addCommandSpy).toHaveBeenCalledWith(expect.objectContaining({ id: 'report-bug' }));
+    const commandIds = addCommandSpy.mock.calls.map(([command]) => command.id);
+    for (const commandId of ['report-bug', 'request-feature', 'start-discussion']) {
+      expect(commandIds.filter((id) => id === commandId)).toHaveLength(1);
+    }
   });
 });
 /* eslint-enable @typescript-eslint/no-extraneous-class -- End of test file. */
