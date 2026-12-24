@@ -20,11 +20,59 @@ import {
 const HEADING = { bodyHash: 'body', created: 10, id: 'alpha-alpha', level: 1, line: 0, modified: 20, seen: null, subtreeHash: 'subtree', text: 'A' };
 const NOTE = { headings: [HEADING], mtime: 1 };
 
+/**
+ * Follows the revision contract of `SharedDataStore`: every change moves it, and a rebuild forgets the changed keys.
+ */
+class FakeSharedStore {
+  private readonly values: Map<string, unknown>;
+  public readonly entries = vi.fn<SharedDataStore['entries']>(() => [...this.values]);
+  public readonly get = vi.fn<SharedDataStore['get']>((key) => this.values.get(key));
+  public readonly shared: SharedDataStore;
+  private baseRevision = 0;
+  private readonly changedRevisions = new Map<string, number>();
+  private revision = 0;
+
+  public constructor(values: readonly [string, unknown][]) {
+    this.values = new Map(values);
+    const getRevision = (): number => this.revision;
+    this.shared = strictProxy<SharedDataStore>({
+      changedKeys: (since) => since < this.baseRevision ? null : [...this.changedRevisions].filter(([, revision]) => revision > since).map(([key]) => key),
+      entries: this.entries,
+      get: this.get,
+      get revision() {
+        return getRevision();
+      },
+      synchronize: noopAsync
+    });
+  }
+
+  public delete(key: string): void {
+    this.values.delete(key);
+    this.touch(key);
+  }
+
+  public rebuild(): void {
+    this.revision++;
+    this.baseRevision = this.revision;
+    this.changedRevisions.clear();
+  }
+
+  public set(key: string, value: unknown): void {
+    this.values.set(key, value);
+    this.touch(key);
+  }
+
+  private touch(key: string): void {
+    this.revision++;
+    this.changedRevisions.set(key, this.revision);
+  }
+}
+
 describe('shared heading observations', () => {
   it('should ignore invalid shared records and keep valid history', async () => {
     const invalid: unknown[] = [null, false, {}, { path: 1 }, { path: 'A.md' }, { changedAt: 'now', path: 'A.md' }, { changedAt: Infinity, path: 'A.md' }, { changedAt: 1, path: 'A.md' }, { changedAt: 1, path: 'A.md', resetAt: 'then' }, { changedAt: 1, path: 'A.md', resetAt: Infinity }, { changedAt: 1, path: 'A.md', resetAt: 0 }, { changedAt: 1, note: false, path: 'A.md', resetAt: 0 }];
     const values = [...invalid, { changedAt: 1, note: NOTE, path: 'A.md', resetAt: 0 }, { changedAt: 2, note: null, path: 'Gone.md', resetAt: 2 }];
-    const shared = strictProxy<SharedDataStore>({ entries: () => values.map((value, index) => [String(index), value]), synchronize: noopAsync });
+    const shared = strictProxy<SharedDataStore>({ entries: () => values.map((value, index) => [String(index), value]), revision: 1, synchronize: noopAsync });
     const storage = new SharedHeadingStorage({ device: 'one', shared });
     expect(JSON.parse(await storage.read())).toEqual({ notes: { 'A.md': NOTE }, version: 1 });
   });
@@ -59,24 +107,54 @@ describe('shared heading observations', () => {
     expect(setMany.mock.calls[2]?.[0]).toHaveLength(1);
   });
 
-  it('should read only the paths whose records changed, and nothing when none did', async () => {
-    let values: [string, unknown][] = [
+  it('should read no record while the revision stands still, and only the changed paths once it moves', async () => {
+    const store = new FakeSharedStore([
       ['a', { changedAt: 1, note: NOTE, path: 'A.md', resetAt: 0 }],
+      ['a-other-device', { changedAt: 1, note: { ...NOTE, headings: [{ ...HEADING, seen: 30 }] }, path: 'A.md', resetAt: 0 }],
       ['b', { changedAt: 1, note: NOTE, path: 'B.md', resetAt: 0 }],
       ['c', { changedAt: 1, note: NOTE, path: 'C.md', resetAt: 0 }],
       ['e', { changedAt: 1, note: NOTE, path: 'E.md', resetAt: 0 }]
-    ];
-    const storage = new SharedHeadingStorage({ device: 'one', shared: strictProxy<SharedDataStore>({ entries: () => values, synchronize: noopAsync }) });
+    ]);
+    const storage = new SharedHeadingStorage({ device: 'one', shared: store.shared });
     await storage.read();
     expect(await storage.readChanges()).toBeNull();
-    values = [
-      ['a', { changedAt: 2, note: { ...NOTE, mtime: 2 }, path: 'A.md', resetAt: 0 }],
-      ['b', { changedAt: 3, note: null, path: 'B.md', resetAt: 3 }],
-      ['d', { changedAt: 1, note: NOTE, path: 'D.md', resetAt: 0 }],
-      ['e', { changedAt: 1, note: NOTE, path: 'E.md', resetAt: 0 }]
-    ];
-    expect(JSON.parse(await storage.readChanges() ?? 'null')).toEqual({ notes: { 'A.md': { ...NOTE, mtime: 2 }, 'D.md': NOTE }, removed: ['B.md', 'C.md'], version: 1 });
+    expect(store.get).not.toHaveBeenCalled();
+    store.set('a', { changedAt: 2, note: { ...NOTE, mtime: 2 }, path: 'A.md', resetAt: 0 });
+    store.set('b', { changedAt: 3, note: null, path: 'B.md', resetAt: 3 });
+    store.delete('c');
+    store.set('d', { changedAt: 1, note: NOTE, path: 'D.md', resetAt: 0 });
+    store.set('invalid', { path: 'Invalid.md' });
+    // The other device's unchanged record still takes part in the merge of `A.md`.
+    expect(parseChanges(await storage.readChanges())).toEqual({ notes: { 'A.md': { headings: [{ ...HEADING, seen: 30 }], mtime: 2 }, 'D.md': NOTE }, removed: ['B.md', 'C.md'], version: 1 });
     expect(await storage.readChanges()).toBeNull();
+    store.set('invalid', { path: 'Still invalid.md' });
+    expect(await storage.readChanges()).toBeNull();
+    expect(store.get).not.toHaveBeenCalledWith('e');
+    expect(store.entries).toHaveBeenCalledTimes(1);
+  });
+
+  it('should compare every record once the shared store was rebuilt', async () => {
+    const store = new FakeSharedStore([
+      ['a', { changedAt: 1, note: NOTE, path: 'A.md', resetAt: 0 }],
+      ['b', { changedAt: 1, note: NOTE, path: 'B.md', resetAt: 0 }],
+      ['c', { changedAt: 1, note: NOTE, path: 'C.md', resetAt: 0 }]
+    ]);
+    const storage = new SharedHeadingStorage({ device: 'one', shared: store.shared });
+    await storage.read();
+    store.set('a', { changedAt: 2, note: { ...NOTE, mtime: 2 }, path: 'A.md', resetAt: 0 });
+    store.delete('b');
+    store.rebuild();
+    expect(parseChanges(await storage.readChanges())).toEqual({ notes: { 'A.md': { ...NOTE, mtime: 2 } }, removed: ['B.md'], version: 1 });
+    expect(store.entries).toHaveBeenCalledTimes(2);
+    expect(store.get.mock.calls).toEqual([['a']]);
+    expect(await storage.readChanges()).toBeNull();
+    expect(store.entries).toHaveBeenCalledTimes(2);
+  });
+
+  it('should answer every path when nothing was read before', async () => {
+    const store = new FakeSharedStore([['a', { changedAt: 1, note: NOTE, path: 'A.md', resetAt: 0 }]]);
+    const storage = new SharedHeadingStorage({ device: 'one', shared: store.shared });
+    expect(parseChanges(await storage.readChanges())).toEqual({ notes: { 'A.md': NOTE }, removed: [], version: 1 });
   });
 
   it('should commit changes alone without retiring the notes it was not handed', async () => {
@@ -92,3 +170,7 @@ describe('shared heading observations', () => {
     expect(setMany).toHaveBeenCalledTimes(3);
   });
 });
+
+function parseChanges(json: null | string): unknown {
+  return JSON.parse(json ?? 'null');
+}

@@ -34,6 +34,14 @@ interface SharedHeadingStorageConstructorParams {
 }
 
 /**
+ * What the previous read saw of one shared record: whose history it is, and its writer's `changedAt` and `resetAt`.
+ */
+interface TrackedRecord {
+  readonly path: string;
+  readonly stamp: string;
+}
+
+/**
 
  * Per-writer snapshots retain concurrent observations instead of overwriting another device's times.
 
@@ -41,19 +49,22 @@ interface SharedHeadingStorageConstructorParams {
 export class SharedHeadingStorage implements IndexStorage {
   private checkpoint = new Map<string, string>();
   private readonly epochs = new Map<string, number>();
-  private readonly params: SharedHeadingStorageConstructorParams;
   /**
-   * The path of every shared record key read so far, so a record that disappears can name its path.
+   * The keys of every tracked record of a path: a path is merged from all its writers' records, changed or not.
    */
-  private readonly paths = new Map<string, string>();
+  private readonly keysByPath = new Map<string, Set<string>>();
+  /**
+   * The shared store's revision at the previous read, or `null` before the first one.
+   */
+  private lastRevision: null | number = null;
+  private readonly params: SharedHeadingStorageConstructorParams;
   private queue: Promise<void> = noopAsync();
   private readonly removedPaths = new Set<string>();
-  /**
-   * What the previous read saw of each shared record, by key: its writer's `changedAt` and `resetAt`.
-   */
-  private stamps = new Map<string, string>();
-
   private time = 0;
+  /**
+   * Every valid shared record the previous read saw, by key.
+   */
+  private readonly trackedRecords = new Map<string, TrackedRecord>();
 
   public constructor(params: SharedHeadingStorageConstructorParams) {
     this.params = params;
@@ -88,40 +99,48 @@ export class SharedHeadingStorage implements IndexStorage {
   }
 
   public async read(): Promise<string> {
-    const records = await this.readObservations();
-    const notes = mergeHeadingObservations(records.map(([, observation]) => observation));
+    await this.synchronizeShared();
+    const observations: HeadingObservation[] = [];
+    this.trackedRecords.clear();
+    this.keysByPath.clear();
+    for (const [key, value] of this.params.shared.entries()) {
+      if (!isHeadingObservation(value)) {
+        continue;
+      }
+
+      this.track(key, value);
+      observations.push(value);
+    }
+    this.lastRevision = this.params.shared.revision;
+    const notes = mergeHeadingObservations(observations);
     this.checkpoint = new Map(Object.entries(notes).map(([path, note]) => [path, JSON.stringify(note)]));
-    this.stamps = new Map(records.map(([key, observation]) => [key, getObservationStamp(observation)]));
     return JSON.stringify({ notes, version: 1 });
   }
 
   /**
    * Reads only the paths whose observations changed since the previous read, so a periodic synchronize of a vault
-   * with tens of thousands of tracked notes does not merge and serialize every one of them again.
+   * with tens of thousands of tracked notes does not clone, merge and serialize every one of them again. While the
+   * shared store's revision stands still it reads no record at all.
    *
    * @returns The changed notes and the paths no longer observed, or `null` when nothing changed.
    */
   public async readChanges(): Promise<null | string> {
-    const records = await this.readObservations();
-    const stamps = new Map(records.map(([key, observation]) => [key, getObservationStamp(observation)]));
+    await this.synchronizeShared();
+    const { shared } = this.params;
+    if (shared.revision === this.lastRevision) {
+      return null;
+    }
     const changedPaths = new Set<string>();
-    for (const [key, observation] of records) {
-      if (this.stamps.get(key) !== stamps.get(key)) {
-        changedPaths.add(observation.path);
-      }
+    for (const [key, value] of this.readChangedEntries()) {
+      this.trackChange(key, value, changedPaths);
     }
-    for (const key of this.stamps.keys()) {
-      if (stamps.has(key)) {
-        continue;
-      }
-
-      changedPaths.add(ensureNonNullable(this.paths.get(key)));
-    }
-    this.stamps = stamps;
+    this.lastRevision = shared.revision;
     if (changedPaths.size === 0) {
       return null;
     }
-    const notes = mergeHeadingObservations(records.flatMap(([, observation]) => changedPaths.has(observation.path) ? [observation] : []));
+    const keys = [...changedPaths].flatMap((path) => [...(this.keysByPath.get(path) ?? [])]);
+    // Only the keys of valid observations are tracked, and nothing awaits between tracking them and this read.
+    const notes = mergeHeadingObservations(keys.map((key) => shared.get(key) as HeadingObservation));
     const removed = [...changedPaths].filter((path) => !Object.hasOwn(notes, path));
     for (const [path, note] of Object.entries(notes)) {
       this.checkpoint.set(path, JSON.stringify(note));
@@ -190,21 +209,75 @@ export class SharedHeadingStorage implements IndexStorage {
     await operation;
   }
 
-  private async readObservations(): Promise<[string, HeadingObservation][]> {
+  /**
+   * Reads the records whose keys changed since the previous read, or every record when the shared store cannot name
+   * them, because it was rebuilt since or nothing was read yet.
+   *
+   * @returns The records by key, `undefined` for one that is gone.
+   */
+  private readChangedEntries(): [string, unknown][] {
+    const { shared } = this.params;
+    const changedKeys = this.lastRevision === null ? null : shared.changedKeys(this.lastRevision);
+    if (changedKeys) {
+      return changedKeys.map((key) => [key, shared.get(key)]);
+    }
+    const entries = shared.entries();
+    const liveKeys = new Set(entries.map(([key]) => key));
+    const goneKeys = [...this.trackedRecords.keys()].filter((key) => !liveKeys.has(key));
+    return [...entries, ...goneKeys.map((key): [string, unknown] => [key, undefined])];
+  }
+
+  private async synchronizeShared(): Promise<void> {
     await this.queue;
     await this.params.shared.synchronize();
-    const records = this.params.shared.entries().flatMap(([key, value]): [string, HeadingObservation][] => isHeadingObservation(value) ? [[key, value]] : []);
-    for (const [key, observation] of records) {
-      this.time = Math.max(this.time, observation.changedAt, observation.resetAt);
-      this.epochs.set(observation.path, Math.max(this.epochs.get(observation.path) ?? 0, observation.resetAt));
-      this.paths.set(key, observation.path);
-    }
-    return records;
   }
 
   private tick(): number {
     this.time = Math.max(Date.now(), this.time + 1);
     return this.time;
+  }
+
+  private track(key: string, observation: HeadingObservation): void {
+    const { changedAt, path, resetAt } = observation;
+    this.time = Math.max(this.time, changedAt, resetAt);
+    this.epochs.set(path, Math.max(this.epochs.get(path) ?? 0, resetAt));
+    this.trackedRecords.set(key, { path, stamp: getObservationStamp(observation) });
+    const keys = this.keysByPath.get(path) ?? new Set();
+    keys.add(key);
+    this.keysByPath.set(path, keys);
+  }
+
+  /**
+   * Tracks a record as it now stands and names the paths it changes.
+   *
+   * @param key - The record's key.
+   * @param value - Its value, or `undefined` when it is gone.
+   * @param changedPaths - Gains the path the record belongs to, and the one it belonged to before.
+   */
+  private trackChange(key: string, value: unknown, changedPaths: Set<string>): void {
+    const previous = this.trackedRecords.get(key);
+    const observation = isHeadingObservation(value) ? value : null;
+    if (observation && previous?.stamp === getObservationStamp(observation) && previous.path === observation.path) {
+      return;
+    }
+    if (previous) {
+      changedPaths.add(previous.path);
+      this.untrack(key, previous.path);
+    }
+    if (!observation) {
+      return;
+    }
+    changedPaths.add(observation.path);
+    this.track(key, observation);
+  }
+
+  private untrack(key: string, path: string): void {
+    this.trackedRecords.delete(key);
+    const keys = ensureNonNullable(this.keysByPath.get(path));
+    keys.delete(key);
+    if (keys.size === 0) {
+      this.keysByPath.delete(path);
+    }
   }
 }
 
