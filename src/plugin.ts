@@ -1,6 +1,5 @@
 import type { PluginApiDeclaration } from '@mnaoumov/obsidian-lib/plugin/plugin-api';
 
-import { OpenBugReportCommandHandler } from '@mnaoumov/obsidian-lib/command-handlers/open-bug-report-command-handler';
 import { OpenDemoVaultCommandHandler } from '@mnaoumov/obsidian-lib/command-handlers/open-demo-vault-command-handler';
 import { CallbackMetadataCacheReadyComponent } from '@mnaoumov/obsidian-lib/components/metadata-cache-ready-component';
 import { PluginSettingsTabComponent } from '@mnaoumov/obsidian-lib/components/plugin-settings-tab-component';
@@ -54,9 +53,15 @@ import { PLUGIN_API_CONTRACT } from './plugin-api.ts';
 import { PluginSettingsComponent } from './plugin-settings-component.ts';
 import { PluginSettingsTab } from './plugin-settings-tab.ts';
 
+const GITHUB_REPO = 'mnaoumov/obsidian-advanced-metadata-cache';
+
 export class Plugin extends PluginBase {
   private pluginApi: null | PluginApiImpl = null;
   private pluginDataSync: null | PluginDataSync = null;
+
+  protected override getGitHubRepo(): string {
+    return GITHUB_REPO;
+  }
 
   /**
    * Declares the API for the base to publish, once `onloadImpl` has built it.
@@ -118,7 +123,8 @@ export class Plugin extends PluginBase {
     });
     this.addChild(
       new PluginSettingsTabComponent({
-        gitHubRepo: 'mnaoumov/obsidian-advanced-metadata-cache',
+        commandHandlerComponent: this.commandHandlerComponent,
+        gitHubRepo: GITHUB_REPO,
         plugin: this,
         pluginSettingsTab
       })
@@ -369,11 +375,6 @@ export class Plugin extends PluginBase {
     });
 
     await this.commandHandlerComponent.registerCommandHandlers(() => [
-      new OpenBugReportCommandHandler({
-        app: this.app,
-        gitHubRepo: 'mnaoumov/obsidian-advanced-metadata-cache',
-        pluginId: this.manifest.id
-      }),
       new OpenDemoVaultCommandHandler({
         app: this.app,
         pluginId: this.manifest.id,

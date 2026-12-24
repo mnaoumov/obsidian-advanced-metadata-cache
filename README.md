@@ -113,7 +113,7 @@ Last searched for similar plugins on 2026-11-22.
 
 Open issues through the [issue forms](https://github.com/mnaoumov/obsidian-advanced-metadata-cache/issues/new/choose), not as blank issues.
 
-To report a bug from inside Obsidian, run the `Advanced Metadata Cache: Report a bug` command. It opens the bug form with the plugin version, the Obsidian version and your operating system already filled in.
+To report a bug from inside Obsidian, run the `Advanced Metadata Cache: Report a bug` command. It opens the bug form with the plugin version, the Obsidian version and your operating system already filled in. `Advanced Metadata Cache: Request a feature` opens the feature request form with the plugin version filled in, and `Advanced Metadata Cache: Start a discussion` opens a new question in the repository's Discussions.
 
 Filing from the CLI or the API (`gh issue create --body`, or an AI agent filing for you) skips the form, and `gh issue create --template` cannot load an issue form. In that case, open the matching form in [`.github/ISSUE_TEMPLATE/`](https://github.com/mnaoumov/obsidian-advanced-metadata-cache/tree/HEAD/.github/ISSUE_TEMPLATE), copy every field as a `### <label>` heading in the form's order, and fill in each one. Always state the plugin version, the Obsidian version and your operating system.
 
