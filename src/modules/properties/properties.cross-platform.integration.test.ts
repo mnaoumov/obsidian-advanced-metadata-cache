@@ -146,6 +146,14 @@ interface PropertyPersistencePlugin {
   readonly pluginApi: PropertyApiPersistence;
 }
 /**
+ * The part of `app.metadataTypeManager` that assigns a type, across the app versions this suite runs on.
+ */
+interface PropertyTypeManager {
+  readonly setType: (name: string, type: string) => Promise<void>;
+  readonly setUserType?: (name: string, type: string) => Promise<void>;
+}
+
+/**
  * One of Obsidian's own property widgets, as far as this suite renders it.
  */
 interface PropertyWidget {
@@ -332,8 +340,13 @@ async function runDatedValuesScenario(): Promise<DatedValuesResult> {
           return { ...empty, error: 'The property was indexed before it had a date type' };
         }
 
-        // What the Properties UI calls when the user picks a type.
-        await app.metadataTypeManager.setUserType(propertyName, 'date');
+        // What the Properties UI calls when the user picks a type; an older app has only `setType`.
+        const typeManager: PropertyTypeManager = app.metadataTypeManager;
+        if (typeManager.setUserType) {
+          await typeManager.setUserType(propertyName, 'date');
+        } else {
+          await typeManager.setType(propertyName, 'date');
+        }
 
         try {
           await waitUntil({
