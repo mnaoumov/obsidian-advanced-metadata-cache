@@ -217,6 +217,19 @@ describe('PluginIndexStorage', () => {
     expect(await second.readChanges()).toBeNull();
   });
 
+  it('should answer a property synchronize with the names another device registered alone', async () => {
+    const files = new Map<string, string>();
+    const first = createStorage({ device: 'one', files, kind: 'properties' });
+    const second = createStorage({ device: 'two', files, kind: 'properties' });
+    await first.read();
+    await second.write(JSON.stringify({ properties: { local: { 'A.md': ['value'] } }, version: 1 }));
+    await second.read();
+    expect(await second.readChanges()).toBeNull();
+    await first.write(JSON.stringify({ properties: { remote: { 'B.md': ['private-cache-value'] } }, version: 1 }));
+    expect(JSON.parse(await second.readChanges() ?? 'null')).toEqual({ properties: { remote: {} }, version: 1 });
+    expect(await second.readChanges()).toBeNull();
+  });
+
   it('should refuse changes alone for an index kind that keeps whole records', async () => {
     const storage = createStorage({ device: 'one', files: new Map(), kind: 'mentions' });
     await expect(storage.readChanges()).rejects.toThrow('cannot read its changes alone');

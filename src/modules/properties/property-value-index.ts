@@ -435,11 +435,16 @@ export class PropertyValueIndex {
   }
 
   /**
-  Imports registrations from other devices; the component fills new names from core's cache.
-  */
+   * Imports registrations from other devices; the component fills new names from core's cache.
+   *
+   * Runs every 30 s and after each transport change, so it asks the storage for the new names alone where it can,
+   * rather than reading every saved value again.
+   *
+   * @returns Whether a name is new, and so has nothing indexed yet.
+   */
   public async synchronize(): Promise<boolean> {
     const generation = this.generation;
-    const json = await this.storage.read();
+    const json = await (this.storage.readChanges ? this.storage.readChanges() : this.storage.read());
     if (generation !== this.generation) {
       return false;
     }

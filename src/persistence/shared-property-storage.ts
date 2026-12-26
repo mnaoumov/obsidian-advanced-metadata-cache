@@ -18,6 +18,10 @@ interface SharedPropertyStorageConstructorParams {
 
  */
 export class SharedPropertyStorage implements IndexStorage {
+  /**
+   * The names store's revision at the previous read, or `null` before the first one.
+   */
+  private lastRevision: null | number = null;
   private readonly params: SharedPropertyStorageConstructorParams;
 
   public constructor(params: SharedPropertyStorageConstructorParams) {
@@ -33,7 +37,26 @@ export class SharedPropertyStorage implements IndexStorage {
         Object.defineProperty(document.properties, name, { enumerable: true, value: {} });
       }
     }
+    this.lastRevision = this.params.names.revision;
     return JSON.stringify(document);
+  }
+
+  /**
+   * Reads only the names registered since the previous read, each with no values, and never the local cache of values:
+   * a value is derived on each device, so another device can bring nothing but a name.
+   *
+   * @returns The new names, or `null` when there is none.
+   */
+  public async readChanges(): Promise<null | string> {
+    const { names } = this.params;
+    await names.synchronize();
+    if (names.revision === this.lastRevision) {
+      return null;
+    }
+    const changedKeys = this.lastRevision === null ? null : names.changedKeys(this.lastRevision);
+    const changedNames = changedKeys ?? names.entries().map(([name]) => name);
+    this.lastRevision = names.revision;
+    return JSON.stringify({ properties: Object.fromEntries(changedNames.map((name) => [name, {}])), version: 1 });
   }
 
   public async write(json: string): Promise<void> {
