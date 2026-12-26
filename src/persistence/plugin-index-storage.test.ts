@@ -38,7 +38,7 @@ interface CreateStorageParams {
 function createAdapter(files: Map<string, string>): DataAdapter {
   const directories = new Set<string>();
   return strictProxy<DataAdapter>({
-    exists: (path) => Promise.resolve(files.has(path) || directories.has(path) || [...files.keys()].some((file) => file.startsWith(`${path}/`))),
+    exists: (path) => Promise.resolve(hasPath(path)),
     list: (path) => {
       const prefix = `${path}/`;
       return Promise.resolve({
@@ -58,11 +58,16 @@ function createAdapter(files: Map<string, string>): DataAdapter {
       files.delete(path);
       return noopAsync();
     },
+    stat: (path) => Promise.resolve(hasPath(path) ? { ctime: 0, mtime: 0, size: files.get(path)?.length ?? 0, type: files.has(path) ? 'file' : 'folder' } : null),
     write: (path, value) => {
       files.set(path, value);
       return noopAsync();
     }
   });
+
+  function hasPath(path: string): boolean {
+    return files.has(path) || directories.has(path) || [...files.keys()].some((file) => file.startsWith(`${path}/`));
+  }
 }
 
 function createStorage(params: CreateStorageParams): PluginIndexStorage {
