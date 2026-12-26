@@ -73,10 +73,11 @@ const NOTE_COUNT = 35_000;
 const SAVE_COUNT = 5;
 /**
  * A save that encoded every record to find the changed one blocked for 61 ms (properties) to 436 ms (HTML) at this
- * size, each time, and one that takes the changed record alone for 5 ms at most. The bound is on the shortest of the
- * saves, because on a busy machine any of them can lose the processor for longer than that.
+ * size, and one that takes the changed record alone for 5 ms at most. The bound is on the shortest of the saves,
+ * because on a busy machine any of them can lose the processor for longer than that. There the shortest took at least
+ * 40 ms before and 20 ms at most after.
  */
-const MAX_SAVE_BLOCK_IN_MILLISECONDS = 50;
+const MAX_SAVE_BLOCK_IN_MILLISECONDS = 30;
 const TIMEOUT_IN_MILLISECONDS = 600_000;
 
 describe('local index saves at large-vault scale', () => {
