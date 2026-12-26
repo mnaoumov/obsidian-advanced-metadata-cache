@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## 2.20.1
+
+This release has 2 improvements and 2 documentation changes. 3 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
+
+### Improved
+
+- **data-stores:** save only the changed records of a local index
+- **properties:** synchronize the registered names without reading the cached values
+
+### Documentation
+
+- **agents:** state what a local index save still costs
+- **agents:** record the store blocking numbers and two release traps
+
 ## 2.20.0
 
 This release has 2 new features, 1 fix, 2 improvements and 1 documentation change. 4 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
