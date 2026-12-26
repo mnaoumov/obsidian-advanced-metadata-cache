@@ -1,9 +1,7 @@
 import type { LocalDataStore } from '@mnaoumov/obsidian-lib/data-stores/local-data-store';
 
-import { noopAsync } from '@mnaoumov/typescript-lib/function';
-
 import type { SavedNoteMentions } from '../modules/unlinked-mentions/persisted-unlinked-mentions.ts';
-import type { IndexStorage } from './index-storage.ts';
+import type { PartialIndexStorage } from './index-storage.ts';
 
 import {
   EXTERNAL_LINKS_VERSION,
@@ -23,41 +21,49 @@ interface LocalIndexStorageConstructorParams {
   readonly local: LocalDataStore;
 }
 
+interface NoteChanges {
+  readonly cleanKeys?: readonly string[];
+  readonly notes: Readonly<Record<string, unknown>>;
+  readonly removed: readonly string[];
+  readonly version: number;
+}
+
+interface PropertyChanges extends PropertyDocument {
+  readonly removed: readonly PropertyNotePair[];
+}
+
 interface PropertyDocument {
   readonly properties: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
   readonly version: number;
 }
 
+type PropertyNotePair = readonly [propertyName: string, path: string];
+
 /**
-
- * Stores individual records, comparing against the last durable checkpoint.
-
+ * Stores an index as individual records. A save commits the records it is given and reads or compares no other, so its
+ * cost follows the change, not the vault.
  */
-export class LocalIndexStorage implements IndexStorage {
-  private checkpoint = new Map<string, string>();
+export class LocalIndexStorage implements PartialIndexStorage {
   private readonly params: LocalIndexStorageConstructorParams;
-
-  private queue: Promise<void> = noopAsync();
 
   public constructor(params: LocalIndexStorageConstructorParams) {
     this.params = params;
   }
 
   public async read(): Promise<null | string> {
-    await this.queue;
     const entries = await this.params.local.entries();
-    this.checkpoint = new Map(entries.map(([key, value]) => [key, JSON.stringify(value) ?? 'null']));
-    const version = this.checkpoint.get('version');
+    const records = new Map(entries);
+    const version = records.get('version');
     if (version === undefined) {
       return null;
     }
     if (this.params.kind === 'external-links' || this.params.kind === 'html') {
-      return JSON.stringify({ notes: Object.fromEntries(entries.filter(([key]) => key.startsWith('note:')).map(([key, value]) => [key.slice('note:'.length), value])), version: JSON.parse(version) });
+      return JSON.stringify({ notes: Object.fromEntries(entries.filter(([key]) => key.startsWith('note:')).map(([key, value]) => [key.slice('note:'.length), value])), version });
     }
     if (this.params.kind === 'mentions') {
       const notes = entries.flatMap(([key, value]) => key.startsWith('note:') ? [[key.slice('note:'.length), value]] : []);
       return stringifyPersistedUnlinkedMentions({
-        cleanKeys: JSON.parse(this.checkpoint.get('cleanKeys') ?? '[]') as string[],
+        cleanKeys: (records.get('cleanKeys') ?? []) as string[],
         notes: new Map(notes as [string, SavedNoteMentions][])
       });
     }
@@ -76,48 +82,69 @@ export class LocalIndexStorage implements IndexStorage {
     return JSON.stringify({ properties: Object.fromEntries([...properties].map(([name, paths]) => [name, Object.fromEntries(paths)])), version: 1 });
   }
 
+  /**
+   * Replaces the whole index, in one transaction.
+   *
+   * @param json - The index.
+   */
   public async write(json: string): Promise<void> {
-    const next = this.encode(json);
-    const operation = this.queue.then(async () => {
-      const entries = [...next].filter(([key, value]) => this.checkpoint.get(key) !== value).map(([key, value]): [string, unknown] => [key, JSON.parse(value)]);
-      const removedKeys = [...this.checkpoint.keys()].filter((key) => !next.has(key));
-      await this.params.local.commit({ entries, removedKeys });
-      this.checkpoint = next;
-    });
-    this.queue = operation.catch(() => undefined);
-    await operation;
+    await this.params.local.commit({ entries: this.encode(json), shouldClear: true });
   }
 
-  private encode(json: string): Map<string, string> {
-    const entries = new Map<string, string>([['version', '1']]);
-    if (this.params.kind === 'external-links' || this.params.kind === 'html') {
-      entries.set('version', JSON.stringify(this.params.kind === 'html' ? HTML_VERSION : EXTERNAL_LINKS_VERSION));
-      for (const [path, note] of (this.params.kind === 'html' ? parsePersistedHtmlRanges(json) : parsePersistedExternalLinks(json))) {
-        entries.set(`note:${path}`, JSON.stringify(note));
-      }
-      return entries;
+  public async writeChanges(json: string): Promise<void> {
+    if (this.params.kind === 'properties') {
+      const { properties, removed, version } = JSON.parse(json) as PropertyChanges;
+      await this.params.local.commit({
+        entries: [['version', version], ...encodeProperties(properties)],
+        removedKeys: removed.map(([propertyName, path]) => getPropertyKey(propertyName, path))
+      });
+      return;
+    }
+    const { cleanKeys, notes, removed, version } = JSON.parse(json) as NoteChanges;
+    await this.params.local.commit({
+      entries: [['version', version], ...(cleanKeys ? [['cleanKeys', cleanKeys] as [string, unknown]] : []), ...encodeNotes(Object.entries(notes))],
+      removedKeys: removed.map((path) => getNoteKey(path))
+    });
+  }
+
+  private encode(json: string): [string, unknown][] {
+    if (this.params.kind === 'html') {
+      return [['version', HTML_VERSION], ...encodeNotes(parsePersistedHtmlRanges(json))];
+    }
+    if (this.params.kind === 'external-links') {
+      return [['version', EXTERNAL_LINKS_VERSION], ...encodeNotes(parsePersistedExternalLinks(json))];
     }
     if (this.params.kind === 'mentions') {
       const saved = parsePersistedUnlinkedMentions(json);
       if (!saved) {
         throw new Error('Invalid unlinked mentions checkpoint');
       }
-      entries.set('cleanKeys', JSON.stringify(saved.cleanKeys));
-      for (const [path, note] of saved.notes) {
-        entries.set(`note:${path}`, JSON.stringify(note));
-      }
-    } else {
-      const saved = JSON.parse(json) as PropertyDocument;
-      if (saved.version !== 1) {
-        throw new Error('Invalid property values checkpoint');
-      }
-      for (const [name, paths] of Object.entries(saved.properties)) {
-        entries.set(`property:${JSON.stringify([name, null])}`, 'null');
-        for (const [path, values] of Object.entries(paths)) {
-          entries.set(`property:${JSON.stringify([name, path])}`, JSON.stringify(values));
-        }
-      }
+      return [['version', 1], ['cleanKeys', saved.cleanKeys], ...encodeNotes(saved.notes)];
     }
-    return entries;
+    const saved = JSON.parse(json) as PropertyDocument;
+    if (saved.version !== 1) {
+      throw new Error('Invalid property values checkpoint');
+    }
+    return [['version', 1], ...encodeProperties(saved.properties)];
   }
+}
+
+function encodeNotes(notes: Iterable<readonly [string, unknown]>): [string, unknown][] {
+  return [...notes].map(([path, note]) => [getNoteKey(path), note]);
+}
+
+function encodeProperties(properties: PropertyDocument['properties']): [string, unknown][] {
+  return Object.entries(properties).flatMap(([propertyName, valuesByPath]): [string, unknown][] => [
+    // The name's own record keeps a property registered that no note carries.
+    [getPropertyKey(propertyName, null), null],
+    ...Object.entries(valuesByPath).map(([path, values]): [string, unknown] => [getPropertyKey(propertyName, path), values])
+  ]);
+}
+
+function getNoteKey(path: string): string {
+  return `note:${path}`;
+}
+
+function getPropertyKey(propertyName: string, path: null | string): string {
+  return `property:${JSON.stringify([propertyName, path])}`;
 }

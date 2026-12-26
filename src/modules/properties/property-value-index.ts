@@ -43,6 +43,14 @@ interface PersistedPropertyValues {
   readonly version: typeof PERSISTED_VERSION;
 }
 
+/**
+ * What a save of the changes alone holds: only the changed notes of each property, and the pairs of a property and a
+ * note that no longer carries it. A property registered since the last save is listed even with no notes.
+ */
+interface PropertyValueChanges extends PersistedPropertyValues {
+  readonly removed: readonly (readonly [propertyName: string, path: string])[];
+}
+
 interface PropertyValueIndexConstructorParams {
   readonly app: App;
   readonly getDataFilePath: () => string;
@@ -55,6 +63,12 @@ interface PropertyValueIndexRefreshParams {
   readonly path: string;
 }
 
+interface PropertyValuesConstructorParams {
+  readonly datedValueIndex: DatedValueIndex;
+  readonly markUnsaved: (path: string) => void;
+  readonly propertyName: string;
+}
+
 /**
  * One registered property: the values of each note carrying it, and the reverse.
  */
@@ -62,7 +76,11 @@ class PropertyValues {
   public readonly pathsByValue = new Map<string, Set<string>>();
   public readonly valuesByPath = new Map<string, readonly string[]>();
 
-  public constructor(private readonly propertyName: string, private readonly datedValueIndex: DatedValueIndex) {}
+  private readonly params: PropertyValuesConstructorParams;
+
+  public constructor(params: PropertyValuesConstructorParams) {
+    this.params = params;
+  }
 
   public delete(path: string): boolean {
     const values = this.valuesByPath.get(path);
@@ -72,9 +90,10 @@ class PropertyValues {
     }
 
     this.valuesByPath.delete(path);
+    this.params.markUnsaved(path);
 
     for (const value of values) {
-      this.datedValueIndex.remove({ path, propertyName: this.propertyName, value });
+      this.params.datedValueIndex.remove({ path, propertyName: this.params.propertyName, value });
       const paths = this.pathsByValue.get(value);
       paths?.delete(path);
 
@@ -108,9 +127,10 @@ class PropertyValues {
     }
 
     this.valuesByPath.set(path, values);
+    this.params.markUnsaved(path);
 
     for (const value of values) {
-      this.datedValueIndex.add({ path, propertyName: this.propertyName, value });
+      this.params.datedValueIndex.add({ path, propertyName: this.params.propertyName, value });
       let paths = this.pathsByValue.get(value);
 
       if (!paths) {
@@ -146,6 +166,10 @@ export class PropertyValueIndex {
   private readonly pluginSettingsComponent: PluginSettingsComponent;
   private readonly propertyValuesByName = new Map<string, PropertyValues>();
   private readonly storage: IndexStorage;
+  /*
+   * The properties the saved state may lack, each with the notes whose saved values may differ from the ones held here.
+   */
+  private readonly unsavedPathsByName = new Map<string, Set<string>>();
 
   public constructor(params: PropertyValueIndexConstructorParams) {
     this.app = params.app;
@@ -160,9 +184,10 @@ export class PropertyValueIndex {
   public clear(): void {
     this.generation++;
     this.datedValueIndex.clear();
+    this.unsavedPathsByName.clear();
 
     for (const propertyName of this.propertyValuesByName.keys()) {
-      this.propertyValuesByName.set(propertyName, new PropertyValues(propertyName, this.datedValueIndex));
+      this.addProperty(propertyName);
     }
 
     this.isDirtyValue = false;
@@ -320,13 +345,14 @@ export class PropertyValueIndex {
     const persisted = parsePersistedPropertyValues(json);
 
     for (const [propertyName, valuesByPath] of Object.entries(persisted?.properties ?? {})) {
-      const propertyValues = new PropertyValues(propertyName, this.datedValueIndex);
+      const propertyValues = this.addProperty(propertyName);
 
       for (const [path, values] of Object.entries(valuesByPath)) {
         propertyValues.set(path, values);
       }
 
-      this.propertyValuesByName.set(propertyName, propertyValues);
+      // Just read, so it is what is saved.
+      this.unsavedPathsByName.delete(propertyName);
     }
   }
 
@@ -355,7 +381,7 @@ export class PropertyValueIndex {
       return false;
     }
 
-    this.propertyValuesByName.set(propertyName, new PropertyValues(propertyName, this.datedValueIndex));
+    this.addProperty(propertyName);
     this.isDirtyValue = true;
     return true;
   }
@@ -412,22 +438,15 @@ export class PropertyValueIndex {
   }
 
   /**
-   * Writes the state to disk.
+   * Writes the state to disk: what changed since the last save alone, where the storage can take that.
    *
    * The JSON is built synchronously, before the first `await`, so a caller may clear the index straight
    * after calling this and still have the state it held saved.
    */
   public async save(): Promise<void> {
-    const persisted: PersistedPropertyValues = {
-      properties: Object.fromEntries(
-        [...this.propertyValuesByName].map(([propertyName, propertyValues]) => [propertyName, Object.fromEntries(propertyValues.valuesByPath)])
-      ),
-      version: PERSISTED_VERSION
-    };
-    const json = JSON.stringify(persisted);
     this.isDirtyValue = false;
     try {
-      await this.storage.write(json);
+      await (this.storage.writeChanges ? this.saveChanges(this.storage.writeChanges.bind(this.storage)) : this.saveWhole());
     } catch (error) {
       this.isDirtyValue = true;
       throw error;
@@ -456,6 +475,19 @@ export class PropertyValueIndex {
     return hasNewNames;
   }
 
+  private addProperty(propertyName: string): PropertyValues {
+    const propertyValues = new PropertyValues({
+      datedValueIndex: this.datedValueIndex,
+      markUnsaved: (path): void => {
+        this.getUnsavedPaths(propertyName).add(path);
+      },
+      propertyName
+    });
+    this.propertyValuesByName.set(propertyName, propertyValues);
+    this.getUnsavedPaths(propertyName);
+    return propertyValues;
+  }
+
   private getPathsUnder(folderPath: string): string[] {
     const prefix = `${folderPath}/`;
     const paths = new Set<string>();
@@ -473,6 +505,71 @@ export class PropertyValueIndex {
 
   private getPropertyValues(propertyName: string): null | PropertyValues {
     return this.pluginSettingsComponent.settings.isPropertiesModuleEnabled ? this.propertyValuesByName.get(propertyName) ?? null : null;
+  }
+
+  private getUnsavedPaths(propertyName: string): Set<string> {
+    let paths = this.unsavedPathsByName.get(propertyName);
+
+    if (!paths) {
+      paths = new Set();
+      this.unsavedPathsByName.set(propertyName, paths);
+    }
+
+    return paths;
+  }
+
+  private async saveChanges(writeChanges: (json: string) => Promise<void>): Promise<void> {
+    if (this.unsavedPathsByName.size === 0) {
+      return;
+    }
+
+    const generation = this.generation;
+    const unsavedPathsByName = [...this.unsavedPathsByName];
+    this.unsavedPathsByName.clear();
+    const removed: [string, string][] = [];
+    const properties = Object.fromEntries(unsavedPathsByName.map(([propertyName, paths]): [string, Record<string, readonly string[]>] => {
+      const valuesByPath = this.propertyValuesByName.get(propertyName)?.valuesByPath;
+      const changedValues: [string, readonly string[]][] = [];
+
+      for (const path of paths) {
+        const values = valuesByPath?.get(path);
+
+        if (values) {
+          changedValues.push([path, values]);
+        } else {
+          removed.push([propertyName, path]);
+        }
+      }
+
+      return [propertyName, Object.fromEntries(changedValues)];
+    }));
+
+    try {
+      await writeChanges(JSON.stringify({ properties, removed, version: PERSISTED_VERSION } satisfies PropertyValueChanges));
+    } catch (error) {
+      // Cleared since: the next load reads what is saved, and what differs from it is marked then.
+      if (generation === this.generation) {
+        for (const [propertyName, paths] of unsavedPathsByName) {
+          const unsavedPaths = this.getUnsavedPaths(propertyName);
+
+          for (const path of paths) {
+            unsavedPaths.add(path);
+          }
+        }
+      }
+
+      throw error;
+    }
+  }
+
+  private async saveWhole(): Promise<void> {
+    const persisted: PersistedPropertyValues = {
+      properties: Object.fromEntries(
+        [...this.propertyValuesByName].map(([propertyName, propertyValues]) => [propertyName, Object.fromEntries(propertyValues.valuesByPath)])
+      ),
+      version: PERSISTED_VERSION
+    };
+    await this.storage.write(JSON.stringify(persisted));
   }
 }
 

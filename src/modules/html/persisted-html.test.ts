@@ -5,10 +5,7 @@ import {
 } from 'vitest';
 
 import { findHtmlRanges } from './html-ranges.ts';
-import {
-  parsePersistedHtmlRanges,
-  stringifyPersistedHtmlRanges
-} from './persisted-html.ts';
+import { parsePersistedHtmlRanges } from './persisted-html.ts';
 
 describe('HTML checkpoints', () => {
   it('round trips empty and nonempty projections with observed stats', () => {
@@ -18,7 +15,7 @@ describe('HTML checkpoints', () => {
       ['Alpha.md', { mtime: 1, record: findHtmlRanges({ content, sections }), size: 6 }],
       ['Bravo.md', { mtime: 2, record: [], size: 0 }]
     ]);
-    expect(parsePersistedHtmlRanges(stringifyPersistedHtmlRanges(notes))).toEqual(notes);
+    expect(parsePersistedHtmlRanges(JSON.stringify({ notes: Object.fromEntries(notes), version: 1 }))).toEqual(notes);
   });
 
   it.each([null, '', '{', 'null', '[]', '{"version":2,"notes":{}}', '{"version":1,"notes":[]}'])('rejects incompatible documents: %s', (json) => {

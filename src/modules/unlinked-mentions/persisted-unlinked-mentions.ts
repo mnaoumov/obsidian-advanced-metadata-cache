@@ -42,6 +42,18 @@ export interface SavedUnlinkedMentions {
   readonly notes: ReadonlyMap<string, SavedNoteMentions>;
 }
 
+/**
+ * What changed in the index since it was last saved, with the keys spelled out.
+ */
+export interface UnlinkedMentionChanges {
+  /**
+   * The keys to replace the saved clean ones with, or `null` to leave those as they are.
+   */
+  readonly cleanKeys: null | readonly string[];
+  readonly notes: ReadonlyMap<string, SavedNoteMentions>;
+  readonly removedPaths: readonly string[];
+}
+
 /*
  * Bumped whenever what a key means changes, `obsidian-word-characters`'s tokenizing above all: a file saved under another
  * version is ignored, and the index is built by reading every note.
@@ -114,6 +126,21 @@ export function stringifyPersistedUnlinkedMentions(saved: SavedUnlinkedMentions)
     version: PERSISTED_VERSION
   };
   return JSON.stringify(persisted);
+}
+
+/**
+ * Writes the changes of an index for a storage that keeps a record per note.
+ *
+ * @param changes - The changes.
+ * @returns Their text.
+ */
+export function stringifyUnlinkedMentionChanges(changes: UnlinkedMentionChanges): string {
+  return JSON.stringify({
+    ...(changes.cleanKeys && { cleanKeys: changes.cleanKeys }),
+    notes: Object.fromEntries(changes.notes),
+    removed: changes.removedPaths,
+    version: PERSISTED_VERSION
+  });
 }
 
 // The position a key is written at, giving it the next one the first time it is seen.

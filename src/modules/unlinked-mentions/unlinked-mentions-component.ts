@@ -26,9 +26,11 @@ import type { MentionRange } from './unlinked-mention-ranges.ts';
 
 import { FileIndexStorage } from '../../persistence/file-index-storage.ts';
 import { isPluginDataPath } from '../../persistence/storage-paths.ts';
+import { UnsavedRecords } from '../../persistence/unsaved-records.ts';
 import {
   parsePersistedUnlinkedMentions,
-  stringifyPersistedUnlinkedMentions
+  stringifyPersistedUnlinkedMentions,
+  stringifyUnlinkedMentionChanges
 } from './persisted-unlinked-mentions.ts';
 import {
   getNameKey,
@@ -122,7 +124,13 @@ export class UnlinkedMentionsComponent extends LayoutReadyComponent {
    * scan.
    */
   private savedCleanKeys: null | readonly string[] = null;
+  /*
+   * The {@link UnlinkedMentionIndex.cleanKeysRevision} whose keys were last written, or `null` when that write is not
+   * known to have succeeded.
+   */
+  private savedCleanKeysRevision: null | number = null;
   private readonly storage: IndexStorage;
+  private readonly unsavedRecords = new UnsavedRecords<readonly string[]>();
 
   public constructor(params: UnlinkedMentionsComponentConstructorParams) {
     super(params.app);
@@ -141,13 +149,17 @@ export class UnlinkedMentionsComponent extends LayoutReadyComponent {
           return new Map();
         }
         this.savedCleanKeys = saved?.cleanKeys ?? null;
-        return new Map([...(saved?.notes ?? [])].map(([path, note]) => [path, { mtime: note.mtime, record: note.mentionKeys, size: note.size }]));
+        const records = new Map([...(saved?.notes ?? [])].map(([path, note]) => [path, { mtime: note.mtime, record: note.mentionKeys, size: note.size }]));
+        this.unsavedRecords.reset(records);
+        return records;
       },
       onRemove: (path): void => {
         this.index.removeText(path);
+        this.unsavedRecords.mark(path);
       },
       onSet: (path, keys): void => {
         this.index.restoreText(path, keys);
+        this.unsavedRecords.mark(path);
         this.markDirty();
       },
       save: async (): Promise<void> => this.save(),
@@ -394,25 +406,57 @@ export class UnlinkedMentionsComponent extends LayoutReadyComponent {
   }
 
   /**
-   * Writes the index to disk.
+   * Writes the index to disk: what changed since the last save alone, where the storage can take that.
    *
    * The JSON is built synchronously, before the first `await`, so a caller may clear the index straight after calling
    * this and still have the state it held saved.
    */
   private async save(): Promise<void> {
+    this.isDirty = false;
+    try {
+      await (this.storage.writeChanges ? this.saveChanges(this.storage.writeChanges.bind(this.storage)) : this.saveWhole());
+    } catch (error) {
+      this.isDirty = true;
+      throw error;
+    }
+  }
+
+  /**
+   * Writes the changed notes, and the clean keys only when they changed.
+   *
+   * A note keeps the keys it was found to mention when it was scanned, a name that is gone since included: a restore
+   * drops that key, and a name that comes back is dirty until every note was scanned again.
+   *
+   * @param writeChanges - Commits the changes.
+   */
+  private async saveChanges(writeChanges: (json: string) => Promise<void>): Promise<void> {
+    const { cleanKeysRevision } = this.index;
+    const cleanKeys = cleanKeysRevision === this.savedCleanKeysRevision ? null : this.index.getCleanKeys();
+    const changes = this.unsavedRecords.takeChanges(this.files.getRecords());
+    if (cleanKeys === null && changes.changedRecords.size === 0 && changes.removedPaths.length === 0) {
+      return;
+    }
+    this.savedCleanKeysRevision = cleanKeysRevision;
+    try {
+      await writeChanges(stringifyUnlinkedMentionChanges({
+        cleanKeys,
+        notes: new Map([...changes.changedRecords].map(([path, { mtime, record, size }]) => [path, { mentionKeys: record, mtime, size }])),
+        removedPaths: changes.removedPaths
+      }));
+    } catch (error) {
+      this.savedCleanKeysRevision = null;
+      this.unsavedRecords.restoreChanges(changes);
+      throw error;
+    }
+  }
+
+  private async saveWhole(): Promise<void> {
     const notes = new Map<string, SavedNoteMentions>();
     for (const [path, stat] of this.files.getRecords()) {
       notes.set(path, { mentionKeys: this.index.getMentionKeys(path), mtime: stat.mtime, size: stat.size });
     }
 
-    const json = stringifyPersistedUnlinkedMentions({ cleanKeys: this.index.getCleanKeys(), notes });
-    this.isDirty = false;
-    try {
-      await this.storage.write(json);
-    } catch (error) {
-      this.isDirty = true;
-      throw error;
-    }
+    await this.storage.write(stringifyPersistedUnlinkedMentions({ cleanKeys: this.index.getCleanKeys(), notes }));
   }
 }
 

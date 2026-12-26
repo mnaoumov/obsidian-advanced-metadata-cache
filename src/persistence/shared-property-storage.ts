@@ -1,6 +1,6 @@
 import type { SharedDataStore } from '@mnaoumov/obsidian-lib/data-stores/shared-data-store';
 
-import type { IndexStorage } from './index-storage.ts';
+import type { PartialIndexStorage } from './index-storage.ts';
 
 interface PropertyDocument {
   readonly properties: Record<string, unknown>;
@@ -8,7 +8,7 @@ interface PropertyDocument {
 }
 
 interface SharedPropertyStorageConstructorParams {
-  readonly local: IndexStorage;
+  readonly local: PartialIndexStorage;
   readonly names: SharedDataStore;
 }
 
@@ -17,7 +17,7 @@ interface SharedPropertyStorageConstructorParams {
  * Derived values stay local; the grow-only registration set is authoritative shared state.
 
  */
-export class SharedPropertyStorage implements IndexStorage {
+export class SharedPropertyStorage implements PartialIndexStorage {
   /**
    * The names store's revision at the previous read, or `null` before the first one.
    */
@@ -60,8 +60,18 @@ export class SharedPropertyStorage implements IndexStorage {
   }
 
   public async write(json: string): Promise<void> {
-    const document = JSON.parse(json) as PropertyDocument;
-    await this.params.names.setMany(Object.keys(document.properties).filter((name) => this.params.names.get(name) === undefined).map((name) => [name, 1]));
+    await this.shareNames(json);
     await this.params.local.write(json);
+  }
+
+  public async writeChanges(json: string): Promise<void> {
+    await this.shareNames(json);
+    await this.params.local.writeChanges(json);
+  }
+
+  private async shareNames(json: string): Promise<void> {
+    const document = JSON.parse(json) as PropertyDocument;
+    const newNames = Object.keys(document.properties).filter((name) => this.params.names.get(name) === undefined);
+    await this.params.names.setMany(newNames.map((name) => [name, 1]));
   }
 }

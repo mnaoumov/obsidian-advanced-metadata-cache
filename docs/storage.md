@@ -1,6 +1,6 @@
 # Storage and sync
 
-The unlinked-mention, property-value, external-link and HTML-range caches live in **IndexedDB on each device, outside the vault**. Databases are scoped by Obsidian's local vault identity and this plugin's id. Copying a vault does not copy these caches. Each checkpoint commits changed records and removals together; it does not rewrite a JSON cache file in the vault. The existing startup validation and `Safe` API readiness guarantees still apply.
+The unlinked-mention, property-value, external-link and HTML-range caches live in **IndexedDB on each device, outside the vault**. Databases are scoped by Obsidian's local vault identity and this plugin's id. Copying a vault does not copy these caches. Each checkpoint commits the changed records and removals together and touches no other record, so its cost follows the edit rather than the size of the vault; it does not rewrite a JSON cache file in the vault. The existing startup validation and `Safe` API readiness guarantees still apply.
 
 External-link records include each link's position and the note's observed modification time and size. On restart or switch-on, unchanged notes reuse those records; changed notes and missing or invalid records are read again. Notes with no links have records too. A same-size rewrite that preserves the modification time cannot be detected by this stat comparison. Clearing the local cache is safe: the next build reads the notes again.
 
