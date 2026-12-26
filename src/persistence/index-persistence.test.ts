@@ -148,6 +148,16 @@ describe('index persistence integration', () => {
     expect(mergeHeadingNotes(NOTE, { headings: [], mtime: 1 })).toEqual(NOTE);
   });
 
+  it('should import property registrations from the changes alone, without reading the saved values', async () => {
+    const read = vi.fn<IndexStorage['read']>();
+    const readChanges = vi.fn<NonNullable<IndexStorage['readChanges']>>().mockResolvedValueOnce(JSON.stringify({ properties: { remote: {} }, version: 1 })).mockResolvedValue(null);
+    const index = new PropertyValueIndex({ app: castTo<ObsidianApp>(App.createConfigured__()), getDataFilePath: (): string => 'legacy.json', pluginSettingsComponent: strictProxy<PluginSettingsComponent>({ settings: new PluginSettings() }), storage: { read, readChanges, write: noopAsync } });
+    expect(await index.synchronize()).toBe(true);
+    expect(index.getPropertyNames()).toEqual(['remote']);
+    expect(await index.synchronize()).toBe(false);
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it('should import shared property registrations once, tolerate an unavailable store and preserve dirty state on failure', async () => {
     const read = vi.fn<IndexStorage['read']>().mockResolvedValue(JSON.stringify({ properties: { remote: {} }, version: 1 }));
     const write = vi.fn<IndexStorage['write']>().mockRejectedValue(new Error('quota'));
