@@ -62,6 +62,7 @@ describe('record storage at large-vault scale', () => {
         // The journals are written only on a device that syncs.
         await plugin.pluginDataSync.setSyncEnabled(true);
         try {
+          // Every suite that fills the shared heading store uses these paths, so together they replace its records rather than outgrow a snapshot.
           const paths = Array.from({ length: count }, (_, index) => `Scale/${String(index)}.md`);
           const headingNotes = Object.fromEntries(paths.map((path, index) => [path, {
             headings: [{ bodyHash: String(index), created: index, level: 1, line: 0, modified: index, seen: null, subtreeHash: String(index), text: `Heading ${String(index)}` }],

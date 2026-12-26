@@ -145,7 +145,8 @@ describe('heading synchronize allocations at large-vault scale', () => {
         }
 
         function getPath(index: number): string {
-          return `Allocation/${String(index)}.md`;
+          // Every suite that fills the shared heading store uses these paths, so together they replace its records rather than outgrow a snapshot.
+          return `Scale/${String(index)}.md`;
         }
 
         function createNote(index: number, mtime: number): object {
