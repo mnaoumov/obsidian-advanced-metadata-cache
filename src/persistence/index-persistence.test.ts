@@ -14,6 +14,7 @@ import {
 import type { PluginSettingsComponent } from '../plugin-settings-component.ts';
 import type { IndexStorage } from './index-storage.ts';
 
+import { createInMemoryIndexStorage } from '../../scripts/helpers/in-memory-index-storage.ts';
 import {
   HeadingTimesIndex,
   mergeHeadingNotes
@@ -146,6 +147,53 @@ describe('index persistence integration', () => {
     expect(mergeHeadingNotes(NOTE, unknown)).toEqual(NOTE);
     expect(mergeHeadingNotes(unknown, NOTE)).toEqual(NOTE);
     expect(mergeHeadingNotes(NOTE, { headings: [], mtime: 1 })).toEqual(NOTE);
+  });
+
+  it('should save only the changed property values, and all of a failed save again', async () => {
+    const { commit, storage } = createInMemoryIndexStorage('properties');
+    const index = new PropertyValueIndex({ app: castTo<ObsidianApp>(App.createConfigured__()), getDataFilePath: (): string => 'legacy.json', pluginSettingsComponent: strictProxy<PluginSettingsComponent>({ settings: new PluginSettings() }), storage });
+    index.register('alpha');
+    index.register('bravo');
+    for (const path of ['A.md', 'B.md', 'C.md']) {
+      index.refresh({ frontmatter: { alpha: 'one' }, path });
+    }
+    expect(await save()).toHaveLength(6);
+    expect(await save()).toEqual([]);
+
+    index.refresh({ frontmatter: { alpha: 'two' }, path: 'A.md' });
+    index.rename('B.md', 'D.md');
+    commit.mockRejectedValueOnce(new Error('quota'));
+    await expect(index.save()).rejects.toThrow('quota');
+    commit.mockClear();
+    index.delete('C.md');
+    index.register('charlie');
+    const savedKeys = await save();
+    expect(savedKeys.sort()).toEqual([
+      'property:["alpha","A.md"]',
+      'property:["alpha","B.md"] removed',
+      'property:["alpha","C.md"] removed',
+      'property:["alpha","D.md"]',
+      'property:["alpha",null]',
+      'property:["charlie",null]',
+      'version'
+    ]);
+
+    // Cleared while a save fails: what is saved is read again, so nothing of the failed one is kept.
+    index.refresh({ frontmatter: { alpha: 'three' }, path: 'A.md' });
+    commit.mockRejectedValueOnce(new Error('quota'));
+    const savePromise = index.save();
+    index.clear();
+    await expect(savePromise).rejects.toThrow('quota');
+    await index.load();
+    expect(await save()).toEqual([]);
+    expect(index.getPropertyNames()).toEqual(['alpha', 'bravo', 'charlie']);
+    expect(index.getPathsByPropertyValue('alpha', 'two')).toEqual(['A.md']);
+
+    async function save(): Promise<string[]> {
+      commit.mockClear();
+      await index.save();
+      return commit.mock.calls.flatMap(([{ entries, removedKeys = [] }]) => [...entries.map(([key]) => key), ...removedKeys.map((key) => `${key} removed`)]);
+    }
   });
 
   it('should import property registrations from the changes alone, without reading the saved values', async () => {

@@ -5,10 +5,7 @@ import {
 } from 'vitest';
 
 import { findExternalLinks } from './external-links.ts';
-import {
-  parsePersistedExternalLinks,
-  stringifyPersistedExternalLinks
-} from './persisted-external-links.ts';
+import { parsePersistedExternalLinks } from './persisted-external-links.ts';
 
 describe('external-link checkpoints', () => {
   const link = findExternalLinks('---\nsource: https://www.alpha.com/path#section\n---')[0];
@@ -23,7 +20,7 @@ describe('external-link checkpoints', () => {
       ['Bravo.md', { mtime: 2, record: [], size: 0 }],
       ['Charlie.md', { mtime: 3, record: findExternalLinks('---\nsource: https://www.alpha.com/path#section\n---'), size: 50 }]
     ]);
-    expect(parsePersistedExternalLinks(stringifyPersistedExternalLinks(notes))).toEqual(notes);
+    expect(parsePersistedExternalLinks(JSON.stringify({ notes: Object.fromEntries(notes), version: 1 }))).toEqual(notes);
   });
 
   it.each([null, '{', 'null', '[]', '{}', '{"version":2,"notes":{}}', '{"version":1,"notes":null}', '{"version":1,"notes":[]}'])('should rebuild an incompatible document %s', (json) => {

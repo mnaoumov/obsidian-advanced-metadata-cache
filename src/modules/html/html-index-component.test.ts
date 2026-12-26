@@ -12,6 +12,7 @@ import {
   vi
 } from 'vitest';
 
+import { createInMemoryIndexStorage } from '../../../scripts/helpers/in-memory-index-storage.ts';
 import { HtmlIndexComponent } from './html-index-component.ts';
 
 describe('HTML incremental index', () => {
@@ -119,14 +120,12 @@ describe('HTML incremental index', () => {
     app.vault.createSync__('Bravo.md', 'Plain');
     app.vault.createSync__('Alpha.txt', '<span>');
     app.vault.createSync__('Plugin data/advanced-metadata-cache/Alpha.md', '<span>');
-    let saved: null | string = null;
+    const { commit, records, storage: localStorage } = createInMemoryIndexStorage('html');
     const storage = {
       close: vi.fn(noopAsync),
-      read: (): Promise<null | string> => Promise.resolve(saved),
-      write: (json: string): Promise<void> => {
-        saved = json;
-        return noopAsync();
-      }
+      read: localStorage.read.bind(localStorage),
+      write: localStorage.write.bind(localStorage),
+      writeChanges: localStorage.writeChanges.bind(localStorage)
     };
     const first = new HtmlIndexComponent({ app: castTo<AppOriginal>(app), storage });
     expect(first.getRanges(file.path)).toBeNull();
@@ -146,7 +145,8 @@ describe('HTML incremental index', () => {
     expect(first.getDiagnostics(file.path)).toEqual([]);
     first.unload();
     await waitForAllAsyncOperations();
-    expect(saved).not.toBeNull();
+    expect([...records.keys()]).toEqual(['version', 'note:Alpha.md', 'note:Bravo.md']);
+    commit.mockClear();
     expect(storage.close).toHaveBeenCalledOnce();
     const read = vi.spyOn(app.vault, 'cachedRead');
     const second = new HtmlIndexComponent({ app: castTo<AppOriginal>(app), storage });
@@ -174,6 +174,8 @@ describe('HTML incremental index', () => {
     expect(second.getRanges('Charlie.md')).toBeNull();
     second.unload();
     await waitForAllAsyncOperations();
+    // The note that never changed is in no save after the first.
+    expect(commit.mock.calls).toEqual([[{ entries: [['version', 1]], removedKeys: ['note:Alpha.md', 'note:Charlie.md'] }]]);
 
     async function load(component: HtmlIndexComponent): Promise<void> {
       await component.loadWithPromises();

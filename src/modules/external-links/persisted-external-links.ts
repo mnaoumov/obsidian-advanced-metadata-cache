@@ -3,11 +3,6 @@ import type { Loc } from 'obsidian';
 
 import type { ExternalLink } from '../../plugin-api.ts';
 
-interface ExternalLinkDocument {
-  readonly notes: Readonly<Record<string, IndexedFileRecord<readonly ExternalLink[]>>>;
-  readonly version: number;
-}
-
 // Bump both the schema and store identity whenever extraction or URL normalization changes.
 export const EXTERNAL_LINKS_VERSION = 1;
 
@@ -37,17 +32,6 @@ export function parsePersistedExternalLinks(json: null | string): ReadonlyMap<st
     }
   }
   return notes;
-}
-
-/**
- * Writes the exact records observed by the reader, including empty link lists and their original stats.
- *
- * @param notes - Per-note records.
- * @returns The versioned checkpoint.
- */
-export function stringifyPersistedExternalLinks(notes: ReadonlyMap<string, IndexedFileRecord<readonly ExternalLink[]>>): string {
-  const document: ExternalLinkDocument = { notes: Object.fromEntries(notes), version: EXTERNAL_LINKS_VERSION };
-  return JSON.stringify(document);
 }
 
 function isExternalLink(value: unknown): value is ExternalLink {

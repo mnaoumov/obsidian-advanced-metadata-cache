@@ -50,7 +50,7 @@ class FakeNamesStore {
 }
 
 function createStorage(store: FakeNamesStore, read: IndexStorage['read']): SharedPropertyStorage {
-  return new SharedPropertyStorage({ local: { read, write: noopAsync }, names: store.names });
+  return new SharedPropertyStorage({ local: { read, write: noopAsync, writeChanges: noopAsync }, names: store.names });
 }
 
 function parse(json: null | string): unknown {

@@ -26,6 +26,14 @@ const KEY_SEPARATOR = ' ';
  * cleans every name that was dirty when that scan began.
  */
 export class UnlinkedMentionIndex {
+  /**
+   * Moves each time {@link UnlinkedMentionIndex.getCleanKeys} may answer differently, so a save lists the keys only then.
+   */
+  public get cleanKeysRevision(): number {
+    return this.cleanKeysRevisionValue;
+  }
+
+  private cleanKeysRevisionValue = 0;
   private readonly dirtyKeyScanNumbers = new Map<string, number>();
   private readonly keyCounts = new Map<string, number>();
   private readonly keysByNameOwnerPath = new Map<string, string[]>();
@@ -49,6 +57,7 @@ export class UnlinkedMentionIndex {
    * Drops everything the index holds.
    */
   public clear(): void {
+    this.cleanKeysRevisionValue++;
     this.dirtyKeyScanNumbers.clear();
     this.keyCounts.clear();
     this.keysByNameOwnerPath.clear();
@@ -63,6 +72,7 @@ export class UnlinkedMentionIndex {
    * @param marker - What {@link UnlinkedMentionIndex.beginFullScan} returned.
    */
   public completeFullScan(marker: number): void {
+    this.cleanKeysRevisionValue++;
     for (const [key, scanNumber] of this.dirtyKeyScanNumbers) {
       if (scanNumber < marker) {
         this.dirtyKeyScanNumbers.delete(key);
@@ -120,6 +130,7 @@ export class UnlinkedMentionIndex {
    * @param keys - The keys, as {@link UnlinkedMentionIndex.getCleanKeys} listed them when the index was saved.
    */
   public markClean(keys: Iterable<string>): void {
+    this.cleanKeysRevisionValue++;
     for (const key of keys) {
       this.dirtyKeyScanNumbers.delete(key);
     }
@@ -270,7 +281,10 @@ export class UnlinkedMentionIndex {
     }
 
     this.keyCounts.delete(key);
-    this.dirtyKeyScanNumbers.delete(key);
+    // A dirty key was not among the clean ones.
+    if (!this.dirtyKeyScanNumbers.delete(key)) {
+      this.cleanKeysRevisionValue++;
+    }
     checkIsEmptyAfterRemoving(this.root, key.split(KEY_SEPARATOR), 0);
 
     for (const path of this.pathsByMentionKey.get(key) ?? []) {

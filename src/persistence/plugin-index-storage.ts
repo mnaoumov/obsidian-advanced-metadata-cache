@@ -5,7 +5,7 @@ import { LocalDataStore } from '@mnaoumov/obsidian-lib/data-stores/local-data-st
 import { retryOnFileSystemTimeout } from '@mnaoumov/obsidian-lib/file-system-timeout';
 import { noopAsync } from '@mnaoumov/typescript-lib/function';
 
-import type { IndexStorage } from './index-storage.ts';
+import type { PartialIndexStorage } from './index-storage.ts';
 import type { PluginDataSync } from './plugin-data-sync.ts';
 
 import { EXTERNAL_LINKS_VERSION } from '../modules/external-links/persisted-external-links.ts';
@@ -19,7 +19,7 @@ import { SharedPropertyStorage } from './shared-property-storage.ts';
 interface OpenStorage {
   readonly connections: readonly LocalDataStore[];
   readonly shared: null | SharedDataStore;
-  readonly storage: IndexStorage;
+  readonly storage: PartialIndexStorage;
 }
 
 interface PluginIndexStorageConstructorParams {
@@ -71,7 +71,7 @@ interface PropertyDocument {
  * Owns lazy connections, serializes migration and writes, and closes after the last queued operation.
 
  */
-export class PluginIndexStorage implements IndexStorage {
+export class PluginIndexStorage implements PartialIndexStorage {
   private readonly lifecycle: PendingLifecycle[] = [];
   private opened: null | OpenStorage = null;
   private readonly params: PluginIndexStorageConstructorParams;
@@ -153,13 +153,7 @@ export class PluginIndexStorage implements IndexStorage {
             opened.storage.forget?.(lifecycleEvent.path);
           }
         }
-        if (!isPartial) {
-          await opened.storage.write(json);
-        } else if (opened.storage.writeChanges) {
-          await opened.storage.writeChanges(json);
-        } else {
-          throw new Error(`The ${this.params.kind} index storage cannot commit a partial index.`);
-        }
+        await (isPartial ? opened.storage.writeChanges(json) : opened.storage.write(json));
         this.writes++;
         if (this.writes % COMPACT_AFTER_WRITES === 0) {
           await opened.shared?.compact();
@@ -197,7 +191,7 @@ export class PluginIndexStorage implements IndexStorage {
     }
     let shared: null | SharedDataStore = null;
     try {
-      let storage: IndexStorage;
+      let storage: PartialIndexStorage;
       if (kind === 'html') {
         storage = new LocalIndexStorage({ kind, local: await openLocal(`html-cache-v${String(HTML_VERSION)}`) });
         this.opened = { connections, shared, storage };
@@ -224,7 +218,10 @@ export class PluginIndexStorage implements IndexStorage {
           storage = new SharedPropertyStorage({ local: storage, names: shared });
         }
       }
-      const existing = await storage.read();
+      // Its lifecycle events are checked against what was read; a local cache is read by its module alone.
+      if (storage instanceof SharedHeadingStorage) {
+        await storage.read();
+      }
       const path = this.params.getLegacyPath?.();
       if (path && await app.vault.adapter.exists(path)) {
         const json = await app.vault.adapter.read(path);
@@ -236,7 +233,7 @@ export class PluginIndexStorage implements IndexStorage {
           if (storage instanceof SharedHeadingStorage) {
             await storage.importLegacy(json);
           } else {
-            await storage.write(mergeLegacyIndex({ existing, json, kind }));
+            await storage.write(mergeLegacyIndex({ existing: await storage.read(), json, kind }));
           }
           await migration.set('imported', true);
         }

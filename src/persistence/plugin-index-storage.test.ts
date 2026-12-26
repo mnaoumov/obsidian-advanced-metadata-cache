@@ -233,7 +233,16 @@ describe('PluginIndexStorage', () => {
   it('should refuse changes alone for an index kind that keeps whole records', async () => {
     const storage = createStorage({ device: 'one', files: new Map(), kind: 'mentions' });
     await expect(storage.readChanges()).rejects.toThrow('cannot read its changes alone');
-    await expect(storage.writeChanges('{}')).rejects.toThrow('cannot commit a partial index');
+  });
+
+  it('should share a name registered by a partial save, and leave the other saved values alone', async () => {
+    const files = new Map<string, string>();
+    const first = createStorage({ device: 'one', files, kind: 'properties' });
+    await first.write(JSON.stringify({ properties: { alpha: { 'A.md': ['one'], 'B.md': ['two'] } }, version: 1 }));
+    await first.writeChanges(JSON.stringify({ properties: { alpha: {}, bravo: { 'A.md': ['three'] } }, removed: [['alpha', 'B.md']], version: 1 }));
+    expect(JSON.parse(await first.read() ?? 'null')).toEqual({ properties: { alpha: { 'A.md': ['one'] }, bravo: { 'A.md': ['three'] } }, version: 1 });
+    const second = createStorage({ device: 'two', files, kind: 'properties' });
+    expect(JSON.parse(await second.read() ?? 'null')).toEqual({ properties: { alpha: {}, bravo: {} }, version: 1 });
   });
 
   it('should discard old incarnations after deletion and recreation, including a stale device write', async () => {

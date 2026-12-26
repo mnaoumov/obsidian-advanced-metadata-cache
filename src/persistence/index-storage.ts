@@ -34,7 +34,14 @@ export interface IndexStorage {
   readonly write: (json: string) => Promise<void>;
   /**
    * Commits only the notes the JSON holds and leaves every other saved note as it is. A storage without it is written
-   * whole.
+   * whole. A storage of local records takes a `removed` list too, of the notes (or property and note pairs) to drop.
    */
   readonly writeChanges?: (json: string) => Promise<void>;
+}
+
+/**
+ * A storage whose saves can carry the changes alone.
+ */
+export interface PartialIndexStorage extends IndexStorage {
+  readonly writeChanges: (json: string) => Promise<void>;
 }

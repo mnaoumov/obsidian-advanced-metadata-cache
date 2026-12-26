@@ -30,6 +30,7 @@ vi.mock('@mnaoumov/obsidian-lib/metadata-cache', async (importOriginal) => ({
 }));
 
 /* eslint-disable import-x/first -- vi.mock must precede imports. */
+import { createInMemoryIndexStorage } from '../../../scripts/helpers/in-memory-index-storage.ts';
 import { ExternalLinkIndexComponent } from './external-link-index-component.ts';
 /* eslint-enable import-x/first -- End of the mocked imports. */
 
@@ -59,20 +60,14 @@ describe('ExternalLinkIndexComponent', () => {
   it('should restore unchanged notes without reading text and read only changed notes after a restart', async () => {
     const alpha = createFile('Alpha.md', 'https://a.com');
     const bravo = createFile('Bravo.md', 'https://b.com');
-    let saved: null | string = null;
-    const storage = {
-      read: (): Promise<null | string> => Promise.resolve(saved),
-      write: (json: string): Promise<void> => {
-        saved = json;
-        return noopAsync();
-      }
-    };
+    const { commit, storage } = createInMemoryIndexStorage('external-links');
     component = new ExternalLinkIndexComponent({ app: castTo<AppOriginal>(app), storage });
     await load();
     const expected = component.externalLinkIndex.getLinks(alpha.path);
     component.unload();
     await waitForAllAsyncOperations();
-    expect(saved).not.toBeNull();
+    expect(commit).toHaveBeenCalledOnce();
+    commit.mockClear();
     await app.vault.modify(bravo, 'https://c.com/changed');
     const read = vi.spyOn(app.vault, 'cachedRead');
     // eslint-disable-next-line require-atomic-updates -- The previous lifetime was unloaded and drained before creating this one.
@@ -83,6 +78,7 @@ describe('ExternalLinkIndexComponent', () => {
     expect(getPaths('c.com')).toEqual(['Bravo.md']);
     component.unload();
     await waitForAllAsyncOperations();
+    expect(commit.mock.calls.map(([params]) => params.entries.map(([key]) => key))).toEqual([['version', 'note:Bravo.md']]);
   });
 
   it('should wait for the metadata cache before building, and let a caller wait for the build', async () => {
@@ -115,20 +111,22 @@ describe('ExternalLinkIndexComponent', () => {
       await noopAsync();
     });
     let finishWrite: () => void = noop;
-    const write = vi.fn(async (_json: string): Promise<void> => {
+    const writeChanges = vi.fn(async (_json: string): Promise<void> => {
       await new Promise<void>((resolve) => {
         finishWrite = resolve;
       });
     });
-    component = new ExternalLinkIndexComponent({ app: castTo<AppOriginal>(app), storage: { close, read: (): Promise<null> => Promise.resolve(null), write } });
+    component = new ExternalLinkIndexComponent({ app: castTo<AppOriginal>(app), storage: { close, read: (): Promise<null> => Promise.resolve(null), write: noopAsync, writeChanges } });
     await load();
     await app.vault.rename(alpha, 'Renamed.md');
     await app.fileManager.trashFile(bravo);
     component.unload();
-    expect(write).toHaveBeenCalledOnce();
-    expect(JSON.parse(write.mock.calls[0]?.[0] ?? 'null')).toMatchObject({ notes: { 'Renamed.md': { mtime: alpha.stat.mtime, size: alpha.stat.size } } });
-    expect(write.mock.calls[0]?.[0]).not.toContain('Alpha.md');
-    expect(write.mock.calls[0]?.[0]).not.toContain('Bravo.md');
+    expect(writeChanges).toHaveBeenCalledOnce();
+    expect(JSON.parse(writeChanges.mock.calls[0]?.[0] ?? 'null')).toEqual({
+      notes: { 'Renamed.md': { mtime: alpha.stat.mtime, record: [expect.objectContaining({ host: 'a.com' })], size: alpha.stat.size } },
+      removed: ['Alpha.md', 'Bravo.md'],
+      version: 1
+    });
     expect(close).not.toHaveBeenCalled();
     finishWrite();
     await waitForAllAsyncOperations();
@@ -138,7 +136,7 @@ describe('ExternalLinkIndexComponent', () => {
   it('should preserve the previous checkpoint when unloaded during restoration', async () => {
     createFile('Alpha.md', 'https://a.com');
     let finishRead: (json: null | string) => void = noop;
-    const write = vi.fn(async (_json: string): Promise<void> => {
+    const writeChanges = vi.fn(async (_json: string): Promise<void> => {
       await noopAsync();
     });
     const close = vi.fn(async (): Promise<void> => {
@@ -152,7 +150,8 @@ describe('ExternalLinkIndexComponent', () => {
           await new Promise<null | string>((resolve) => {
             finishRead = resolve;
           }),
-        write
+        write: noopAsync,
+        writeChanges
       }
     });
     await component.loadWithPromises();
@@ -163,7 +162,7 @@ describe('ExternalLinkIndexComponent', () => {
     await waitForAllAsyncOperations();
     expect(component.isBuilt).toBe(false);
     expect(getPaths('a.com')).toEqual([]);
-    expect(write).not.toHaveBeenCalled();
+    expect(writeChanges).not.toHaveBeenCalled();
     expect(close).toHaveBeenCalledOnce();
   });
 

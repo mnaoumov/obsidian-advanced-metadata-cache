@@ -61,7 +61,7 @@ interface CacheStorage {
   // eslint-disable-next-line typescript-dev-toolkit/readonly-interface-members -- The benchmark wraps the storage's own methods to time them.
   read: () => Promise<null | string>;
   // eslint-disable-next-line typescript-dev-toolkit/readonly-interface-members -- The benchmark wraps the storage's own methods to time them.
-  write: (json: string) => Promise<void>;
+  writeChanges: (json: string) => Promise<void>;
 }
 interface ColdTimings {
   readonly buildMs: number;
@@ -154,15 +154,15 @@ describe('the unlinked mentions module on a real vault', () => {
             let saveMs = 0;
             let savedPayloadBytes = 0;
             const coldStorage = coldOwner.storage;
-            const originalWrite = coldStorage.write.bind(coldStorage);
+            const originalWrite = coldStorage.writeChanges.bind(coldStorage);
             // Wrapped before the build can save anything: no save runs until the index is built.
-            coldStorage.write = async (json: string): Promise<void> => {
+            coldStorage.writeChanges = async (json: string): Promise<void> => {
               const writeStart = performance.now();
               const write = originalWrite(json);
               writes.push(write);
               await write;
-              saveMs = performance.now() - writeStart;
-              savedPayloadBytes = new TextEncoder().encode(json).byteLength;
+              saveMs += performance.now() - writeStart;
+              savedPayloadBytes += new TextEncoder().encode(json).byteLength;
             };
             await coldOwner.ensureBuilt();
             const coldBuildMs = performance.now() - coldStart;

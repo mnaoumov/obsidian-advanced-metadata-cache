@@ -3,11 +3,6 @@ import type { Loc } from 'obsidian';
 
 import type { HtmlRange } from '../../plugin-api.ts';
 
-interface HtmlDocument {
-  readonly notes: Readonly<Record<string, IndexedFileRecord<readonly HtmlRange[]>>>;
-  readonly version: number;
-}
-
 // Bump both the schema and store identity whenever HTML extraction changes.
 export const HTML_VERSION = 1;
 
@@ -37,17 +32,6 @@ export function parsePersistedHtmlRanges(json: null | string): ReadonlyMap<strin
     }
   }
   return notes;
-}
-
-/**
- * Writes the exact records observed by the reader, including empty range lists and their original stats.
- *
- * @param notes - Per-note records.
- * @returns The versioned checkpoint.
- */
-export function stringifyPersistedHtmlRanges(notes: ReadonlyMap<string, IndexedFileRecord<readonly HtmlRange[]>>): string {
-  const document: HtmlDocument = { notes: Object.fromEntries(notes), version: HTML_VERSION };
-  return JSON.stringify(document);
 }
 
 function isHtmlRange(value: unknown): value is HtmlRange {

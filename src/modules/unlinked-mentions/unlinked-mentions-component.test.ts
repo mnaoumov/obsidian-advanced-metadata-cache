@@ -26,6 +26,7 @@ import {
 
 import type { UnlinkedMentionMatch } from './unlinked-mentions-component.ts';
 
+import { createInMemoryIndexStorage } from '../../../scripts/helpers/in-memory-index-storage.ts';
 import { UnlinkedMentionIndex } from './unlinked-mention-index.ts';
 
 interface MentionsCheckpoint {
@@ -495,6 +496,51 @@ describe('UnlinkedMentionsComponent', () => {
     await unloadComponent();
     expect(write).toHaveBeenCalledTimes(2);
     expect(close).toHaveBeenCalledOnce();
+  });
+  it('should save only the changed notes, and the clean keys only when they changed, and restore from that', async () => {
+    const { commit, storage } = createInMemoryIndexStorage('mentions');
+    component = createStoredComponent();
+    const alpha = createNote('Alpha.md');
+    const one = createNote('One.md', 'alpha');
+    createNote('Two.md', 'alpha');
+    await load();
+    await save();
+    expect(getCommits()).toEqual([[['version', 'cleanKeys', 'note:Alpha.md', 'note:One.md', 'note:Two.md'], []]]);
+    await save();
+    expect(getCommits()).toEqual([]);
+
+    app.metadataCache.trigger('changed', castTo<TFile>(one), 'one alpha', castTo<never>({}));
+    await save();
+    expect(getCommits()).toEqual([[['version', 'note:One.md'], []]]);
+
+    await app.fileManager.renameFile(castTo<TFile>(app.vault.getFileByPath('Two.md')), 'Three.md');
+    commit.mockRejectedValueOnce(new Error('quota'));
+    await expect(castTo<MentionsCheckpoint>(component).save()).rejects.toThrow('quota');
+    commit.mockClear();
+    await save();
+    expect(getCommits()).toEqual([[['version', 'cleanKeys', 'note:Three.md'], ['note:Two.md']]]);
+    await unloadComponent();
+
+    const cachedRead = vi.spyOn(app.vault, 'cachedRead');
+    // eslint-disable-next-line require-atomic-updates -- The previous lifetime was unloaded and drained before creating this one.
+    component = createStoredComponent();
+    await load();
+    expect(cachedRead).not.toHaveBeenCalled();
+    expect(summarize(await component.getUnlinkedMentions(asOriginal(alpha))).map(([path]) => path)).toEqual(['One.md', 'Three.md']);
+
+    function createStoredComponent(): UnlinkedMentionsComponent {
+      return new UnlinkedMentionsComponent({ app: castTo<AppOriginal>(app), getDataFilePath: (): string => DATA_FILE_PATH, storage });
+    }
+
+    function getCommits(): unknown[] {
+      const commits = commit.mock.calls.map(([{ entries, removedKeys }]) => [entries.map(([key]) => key), removedKeys]);
+      commit.mockClear();
+      return commits;
+    }
+
+    async function save(): Promise<void> {
+      await castTo<MentionsCheckpoint>(component).save();
+    }
   });
   it.each(['metadata', 'persistence'] as const)('should not open or restore persistence after unloading during %s readiness', async (phase) => {
     const file = createNote('Alpha.md');

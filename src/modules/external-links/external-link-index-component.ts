@@ -7,20 +7,24 @@ import { ensureMetadataCacheReady } from '@mnaoumov/obsidian-lib/metadata-cache'
 import { invokeAsyncSafely } from '@mnaoumov/typescript-lib/async';
 import { noop } from '@mnaoumov/typescript-lib/function';
 
-import type { IndexStorage } from '../../persistence/index-storage.ts';
+import type { PartialIndexStorage } from '../../persistence/index-storage.ts';
 import type { ExternalLink } from '../../plugin-api.ts';
 
 import { isPluginDataPath } from '../../persistence/storage-paths.ts';
+import {
+  saveRecordChanges,
+  UnsavedRecords
+} from '../../persistence/unsaved-records.ts';
 import { ExternalLinkIndex } from './external-link-index.ts';
 import { findExternalLinks } from './external-links.ts';
 import {
-  parsePersistedExternalLinks,
-  stringifyPersistedExternalLinks
+  EXTERNAL_LINKS_VERSION,
+  parsePersistedExternalLinks
 } from './persisted-external-links.ts';
 
 interface ExternalLinkIndexComponentConstructorParams {
   readonly app: App;
-  readonly storage?: IndexStorage;
+  readonly storage?: PartialIndexStorage;
 }
 
 /**
@@ -49,6 +53,7 @@ export class ExternalLinkIndexComponent extends LayoutReadyComponent {
   private readonly files: IncrementalFileIndexComponent<readonly ExternalLink[]>;
   private isBuiltValue = false;
   private resolveBuiltPromise: () => void = noop;
+  private readonly unsavedRecords = new UnsavedRecords<readonly ExternalLink[]>();
 
   public constructor(params: ExternalLinkIndexComponentConstructorParams) {
     super(params.app);
@@ -62,15 +67,23 @@ export class ExternalLinkIndexComponent extends LayoutReadyComponent {
       accepts: (file): boolean => file.extension === 'md' && !isPluginDataPath(file.path),
       app: this.app,
       indexFile: ({ content }): readonly ExternalLink[] => findExternalLinks(content),
-      load: async (): Promise<ReadonlyMap<string, IndexedFileRecord<readonly ExternalLink[]>>> => parsePersistedExternalLinks(await params.storage?.read() ?? null),
+      load: async (): Promise<ReadonlyMap<string, IndexedFileRecord<readonly ExternalLink[]>>> => {
+        const records = parsePersistedExternalLinks(await params.storage?.read() ?? null);
+        this.unsavedRecords.reset(records);
+        return records;
+      },
       onRemove: (path): void => {
         this.externalLinkIndex.deletePath(path);
+        this.unsavedRecords.mark(path);
       },
       onSet: (path, links): void => {
         this.externalLinkIndex.setPath(path, links);
+        this.unsavedRecords.mark(path);
       },
       save: async (records): Promise<void> => {
-        await params.storage?.write(stringifyPersistedExternalLinks(records));
+        if (params.storage) {
+          await saveRecordChanges({ records, unsavedRecords: this.unsavedRecords, version: EXTERNAL_LINKS_VERSION, writeChanges: params.storage.writeChanges.bind(params.storage) });
+        }
       },
       shouldAwaitMetadataChange: (file): boolean => file.extension === 'md',
       // Links and their positions depend on the text alone.

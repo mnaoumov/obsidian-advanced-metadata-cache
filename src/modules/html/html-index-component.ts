@@ -7,23 +7,27 @@ import { ensureMetadataCacheReady } from '@mnaoumov/obsidian-lib/metadata-cache'
 import { invokeAsyncSafely } from '@mnaoumov/typescript-lib/async';
 import { noop } from '@mnaoumov/typescript-lib/function';
 
-import type { IndexStorage } from '../../persistence/index-storage.ts';
+import type { PartialIndexStorage } from '../../persistence/index-storage.ts';
 import type {
   HtmlDiagnostic,
   HtmlRange
 } from '../../plugin-api.ts';
 
 import { isPluginDataPath } from '../../persistence/storage-paths.ts';
+import {
+  saveRecordChanges,
+  UnsavedRecords
+} from '../../persistence/unsaved-records.ts';
 import { findHtmlRanges } from './html-ranges.ts';
 import { HtmlValidation } from './html-validation.ts';
 import {
-  parsePersistedHtmlRanges,
-  stringifyPersistedHtmlRanges
+  HTML_VERSION,
+  parsePersistedHtmlRanges
 } from './persisted-html.ts';
 
 interface HtmlIndexComponentConstructorParams {
   readonly app: App;
-  readonly storage?: IndexStorage;
+  readonly storage?: PartialIndexStorage;
 }
 
 /**
@@ -44,6 +48,7 @@ export class HtmlIndexComponent extends LayoutReadyComponent {
   private isBuiltValue = false;
   private readonly ranges = new Map<string, readonly HtmlRange[]>();
   private resolveBuiltPromise: () => void = noop;
+  private readonly unsavedRecords = new UnsavedRecords<readonly HtmlRange[]>();
   private readonly validation = new HtmlValidation();
 
   public constructor(params: HtmlIndexComponentConstructorParams) {
@@ -58,15 +63,23 @@ export class HtmlIndexComponent extends LayoutReadyComponent {
       accepts: (file): boolean => file.extension === 'md' && !isPluginDataPath(file.path),
       app: this.app,
       indexFile: ({ content, file }): readonly HtmlRange[] => findHtmlRanges({ content, sections: this.app.metadataCache.getFileCache(file)?.sections ?? [] }),
-      load: async (): Promise<ReadonlyMap<string, IndexedFileRecord<readonly HtmlRange[]>>> => parsePersistedHtmlRanges(await params.storage?.read() ?? null),
+      load: async (): Promise<ReadonlyMap<string, IndexedFileRecord<readonly HtmlRange[]>>> => {
+        const records = parsePersistedHtmlRanges(await params.storage?.read() ?? null);
+        this.unsavedRecords.reset(records);
+        return records;
+      },
       onRemove: (path): void => {
         this.ranges.delete(path);
+        this.unsavedRecords.mark(path);
       },
       onSet: (path, links): void => {
         this.ranges.set(path, links);
+        this.unsavedRecords.mark(path);
       },
       save: async (records): Promise<void> => {
-        await params.storage?.write(stringifyPersistedHtmlRanges(records));
+        if (params.storage) {
+          await saveRecordChanges({ records, unsavedRecords: this.unsavedRecords, version: HTML_VERSION, writeChanges: params.storage.writeChanges.bind(params.storage) });
+        }
       },
       shouldAwaitMetadataChange: (file): boolean => file.extension === 'md',
       // Links and their positions depend on the text alone.

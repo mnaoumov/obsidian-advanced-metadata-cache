@@ -4,7 +4,7 @@ import { noopAsync } from '@mnaoumov/typescript-lib/function';
 import { ensureNonNullable } from '@mnaoumov/typescript-lib/type-guards';
 
 import type { NoteHeadingTimes } from '../modules/headings/heading-times-index.ts';
-import type { IndexStorage } from './index-storage.ts';
+import type { PartialIndexStorage } from './index-storage.ts';
 
 import {
   isNoteHeadingTimes,
@@ -46,7 +46,7 @@ interface TrackedRecord {
  * Per-writer snapshots retain concurrent observations instead of overwriting another device's times.
 
  */
-export class SharedHeadingStorage implements IndexStorage {
+export class SharedHeadingStorage implements PartialIndexStorage {
   private checkpoint = new Map<string, string>();
   private readonly epochs = new Map<string, number>();
   /**
