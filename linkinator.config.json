@@ -1,0 +1,10 @@
+{
+  "comment": [
+    "Read automatically by linkinator, which the `lint:md` script runs from the project root over every Markdown file.",
+    "`githb.com` is misspelled on purpose, in the demo note about misspelled hosts. It is a stranger's server, so whether",
+    "it answers says nothing about this project. Every other link is still checked."
+  ],
+  "skip": [
+    "^https://githb\\.com(?:[/.?#]|$)"
+  ]
+}
