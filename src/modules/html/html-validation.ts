@@ -39,7 +39,7 @@ export class HtmlValidation {
 
   /**
    * Validates only indexed opening tags. Browser normalization alone is not a sanitizer change.
-   * Foreign vocabulary is judged by the sanitizer, never a handwritten tag-name blacklist.
+   * Foreign vocabulary is judged by the sanitizer, never a handwritten tag-name denylist.
    *
    * @param ranges - Indexed source candidates.
    * @returns Findings with original positions; source is never changed.

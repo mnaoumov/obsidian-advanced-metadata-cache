@@ -99,7 +99,7 @@ export class NameIndex {
   /**
    * Indexes every file in the vault.
    *
-   * Eager rather than lazy, which is the one way this differs from a memoizing index: a reverse
+   * Eager rather than deferred, which is the one way this differs from a memoizing index: a reverse
    * lookup has no "first use for this path" to memoize on — `getPathsByName` is asked about a name
    * and cannot know which paths might answer to it, so every path has to be in the map before the
    * first question.

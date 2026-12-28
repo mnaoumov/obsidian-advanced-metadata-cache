@@ -49,7 +49,7 @@ interface Injection {
 }
 
 /**
- * The `Code block links` module: puts the links and embeds written inside whitelisted code blocks into the
+ * The `Code block links` module: puts the links and embeds written inside allowlisted code blocks into the
  * cache entries Obsidian holds, so backlinks, outgoing links, the graph and rename updates find them like any
  * other reference.
  *

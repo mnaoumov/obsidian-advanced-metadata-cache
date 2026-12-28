@@ -20,7 +20,7 @@ interface TitleIndexComponentConstructorParams {
  * Keeps the {@link TitleIndex}'s memoized answers honest for as long as the `Titles` module is on.
  *
  * There is no build step here, which is the whole difference from the name index's component: the index
- * is lazy, so a path nobody has asked about has no answer to be wrong. All this owns is the
+ * is deferred, so a path nobody has asked about has no answer to be wrong. All this owns is the
  * invalidation, plus the two edges.
  *
  * **It clears at BOTH edges on purpose.** Nothing invalidates the index while the module is off, so a

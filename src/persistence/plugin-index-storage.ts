@@ -68,7 +68,7 @@ interface PropertyDocument {
 
 /**
 
- * Owns lazy connections, serializes migration and writes, and closes after the last queued operation.
+ * Owns deferred connections, serializes migration and writes, and closes after the last queued operation.
 
  */
 export class PluginIndexStorage implements PartialIndexStorage {

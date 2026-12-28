@@ -10,7 +10,7 @@ import type { PluginSettings } from '../plugin-settings.ts';
  * One independently switchable module: how to build it, and which setting decides whether it runs.
  *
  * Every index this plugin maintains is a module, so that a user who wants one of them does not pay for
- * the others. The module is built lazily, by {@link createComponent}, because a module that is switched
+ * the others. The module is built on demand, by {@link createComponent}, because a module that is switched
  * off must cost nothing at all — not a constructed object, and not the listeners its constructor would
  * otherwise register.
  */
