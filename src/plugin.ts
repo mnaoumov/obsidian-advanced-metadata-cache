@@ -119,6 +119,7 @@ export class Plugin extends PluginBase {
     const pluginSettingsTab = new PluginSettingsTab({
       plugin: this,
       pluginDataSync,
+      pluginNoticeComponent: this.pluginNoticeComponent,
       pluginSettingsComponent
     });
     this.addChild(

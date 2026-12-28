@@ -1,3 +1,4 @@
+import type { PluginNoticeComponent } from '@mnaoumov/obsidian-lib/components/plugin-notice-component';
 import type { PluginSettingsTabBaseConstructorParams } from '@mnaoumov/obsidian-lib/plugin/plugin-settings-tab';
 import type { SettingDefinitionItem } from 'obsidian';
 
@@ -7,7 +8,6 @@ import {
   convertAsyncToSync,
   invokeAsyncSafely
 } from '@mnaoumov/typescript-lib/async';
-import { Notice } from 'obsidian';
 
 import type { PluginDataSync } from './persistence/plugin-data-sync.ts';
 import type { PluginSettings } from './plugin-settings.ts';
@@ -17,14 +17,17 @@ import { parseNamePatterns } from './modules/titles/title-index.ts';
 
 interface PluginSettingsTabConstructorParams extends PluginSettingsTabBaseConstructorParams<PluginSettings> {
   readonly pluginDataSync: PluginDataSync;
+  readonly pluginNoticeComponent: PluginNoticeComponent;
 }
 
 export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
   private readonly pluginDataSync: PluginDataSync;
+  private readonly pluginNoticeComponent: PluginNoticeComponent;
 
   public constructor(params: PluginSettingsTabConstructorParams) {
     super(params);
     this.pluginDataSync = params.pluginDataSync;
+    this.pluginNoticeComponent = params.pluginNoticeComponent;
   }
 
   protected override getSettingDefinitionItems(): SettingDefinitionItem[] {
@@ -407,7 +410,7 @@ export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
               try {
                 await this.pluginDataSync.setSyncEnabled(isEnabled);
               } catch (error) {
-                showError('Sync between devices', error);
+                this.showError('Sync between devices', error);
               }
               this.refresh();
             }));
@@ -428,7 +431,7 @@ export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
               try {
                 await this.pluginDataSync.relocate(this.pluginSettingsComponent.settings.pluginDataFolder);
               } catch (error) {
-                showError('Plugin data folder', error);
+                this.showError('Plugin data folder', error);
               }
               this.refresh();
             }));
@@ -437,8 +440,8 @@ export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
       })
     ];
   }
-}
 
-function showError(title: string, error: unknown): void {
-  new Notice(`${title}: ${error instanceof Error ? error.message : String(error)}`);
+  private showError(title: string, error: unknown): void {
+    this.pluginNoticeComponent.showNotice(`${title}: ${error instanceof Error ? error.message : String(error)}`);
+  }
 }
