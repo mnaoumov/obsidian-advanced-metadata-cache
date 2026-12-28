@@ -106,7 +106,7 @@ describe('heading synchronize allocations at large-vault scale', () => {
         const remote = (electron as WindowElectron).remote;
         const electronDebugger = remote.getCurrentWebContents().debugger;
         // Made in the main process, because `@electron/remote` turns every property read of an object result into a round trip.
-        const stopSampling = (remote.require('vm') as MainProcessVm).runInThisContext(
+        const stopSampling = (remote.require('node:vm') as MainProcessVm).runInThisContext(
           '(async (electronDebugger) => JSON.stringify(await electronDebugger.sendCommand(\'HeapProfiler.stopSampling\')))'
         ) as StopSampling;
 
