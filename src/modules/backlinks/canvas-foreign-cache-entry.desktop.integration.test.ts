@@ -122,7 +122,7 @@ describe('canvas backlinks while another plugin answers the canvas entry', () =>
 
     expect(result.firstTargetBacklinkPaths).toEqual([CANVAS_PATH]);
     expect(result.secondTargetBacklinkPaths).toEqual([CANVAS_PATH]);
-    // The pane renders its results lazily, so the canvas's own row is not in the DOM to read; its node match is counted.
+    // The pane renders its results on demand, so the canvas's own row is not in the DOM to read; its node match is counted.
     expect(result.paneMatchCount).toBe(1);
   }, SCENARIO_TIMEOUT_IN_MS);
 });

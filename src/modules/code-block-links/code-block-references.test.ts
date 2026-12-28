@@ -117,7 +117,7 @@ function parseMarkdown(markdown: string): CachedMetadata {
 }
 
 describe('findCodeBlockReferences', () => {
-  it('should find the links inside a whitelisted block, at their place in the note', async () => {
+  it('should find the links inside an allowlisted block, at their place in the note', async () => {
     const text = '# Title\n\n```ad-note\nSee [[Alpha]] and ![[Image.png]].\n```\n';
 
     expect(await find(text, ['ad-note'])).toEqual([
@@ -209,7 +209,7 @@ describe('findCodeBlockReferences', () => {
     expect(found.map(({ link }) => link)).toEqual(['Alpha', 'Bravo']);
   });
 
-  it('should follow a whitelisted block nested inside a whitelisted one, and skip a nested other one', async () => {
+  it('should follow an allowlisted block nested inside an allowlisted one, and skip a nested other one', async () => {
     const text = '````ad-note\n[[Outer]]\n```ad-tip\n[[Inner]]\n```\n```js\n[[Code]]\n```\n````';
 
     expect(await find(text, ['ad-*'])).toEqual([

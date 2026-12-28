@@ -11,7 +11,7 @@
  *
  * Only blocks Obsidian lists as a `code` SECTION are looked at, which means top-level fences: Obsidian lists
  * a fence inside a list item or a blockquote as part of that list or quote, not as a section of its own. A
- * whitelisted block inside a whitelisted block is found, because the inner parse lists its own sections. That
+ * allowlisted block inside an allowlisted block is found, because the inner parse lists its own sections. That
  * recursion ends by itself: each inner text is shorter than the text holding it, by its fence lines at least.
  */
 
@@ -68,7 +68,7 @@ const OPENING_FENCE_REG_EXP = /^(?<Indent> {0,3})(?<Fence>`{3,}|~{3,})[ \t]*(?<L
 const CLOSING_FENCE_REG_EXP = /^ {0,3}(?<Fence>`{3,}|~{3,})\s*$/u;
 
 /**
- * Finds the links and embeds inside the note's whitelisted code blocks.
+ * Finds the links and embeds inside the note's allowlisted code blocks.
  *
  * @param params - The note's text and cache, and how to decide and parse.
  * @returns The references, in the order they appear in the note.
@@ -184,10 +184,10 @@ export function hasCodeSection(cache: CachedMetadata): boolean {
 }
 
 /**
- * Whether any of the note's fenced code blocks is of a language the whitelist includes, parsing nothing: the
+ * Whether any of the note's fenced code blocks is of a language the allowlist includes, parsing nothing: the
  * cheap check that decides whether a note is worth a parse at all.
  *
- * @param params - The note's text and cache, and the whitelist.
+ * @param params - The note's text and cache, and the allowlist.
  * @returns Whether any block's language is included.
  */
 export function hasIncludedCodeBlock(params: HasIncludedCodeBlockParams): boolean {

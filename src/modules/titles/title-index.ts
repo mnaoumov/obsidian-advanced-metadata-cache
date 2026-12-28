@@ -8,8 +8,8 @@
  *
  * - **Forward**, `file -> titles`, not `name -> paths`. The reverse direction is the name index's, and
  *   it consumes this one; a caller holding its own forward index of the vault wants this one.
- * - **Lazy**, memoized on first use per path, not built eagerly. A forward answer HAS a "first use for
- *   this path" to memoize on, which is precisely what a reverse lookup lacks — and laziness sidesteps
+ * - **Deferred**, memoized on first use per path, not built eagerly. A forward answer HAS a "first use for
+ *   this path" to memoize on, which is precisely what a reverse lookup lacks — and deferral sidesteps
  *   the metadata cache being unpopulated when a plugin loads, since a title read before the cache can
  *   answer would simply be wrong and no later event would say so for a file already parsed.
  *
