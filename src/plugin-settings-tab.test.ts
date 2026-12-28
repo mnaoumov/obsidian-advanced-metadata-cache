@@ -1,3 +1,4 @@
+import type { PluginNoticeComponent } from '@mnaoumov/obsidian-lib/components/plugin-notice-component';
 import type { PluginSettingsComponentBase } from '@mnaoumov/obsidian-lib/components/plugin-settings-component';
 import type {
   Plugin,
@@ -9,10 +10,7 @@ import type { Promisable } from 'type-fest';
 import { SettingEx } from '@mnaoumov/obsidian-lib/setting-ex';
 import { castTo } from '@mnaoumov/typescript-lib/object-utils';
 import { strictProxy } from '@mnaoumov/typescript-test-toolkit/strict-proxy';
-import {
-  Notice,
-  ToggleComponent
-} from 'obsidian-test-mocks/obsidian';
+import { ToggleComponent } from 'obsidian-test-mocks/obsidian';
 import {
   describe,
   expect,
@@ -39,6 +37,8 @@ vi.mock('@mnaoumov/obsidian-lib/markdown-view', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@mnaoumov/obsidian-lib/markdown-view')>()),
   rerenderPreviews: hoisted.rerenderPreviews
 }));
+
+const showNotice = vi.fn<PluginNoticeComponent['showNotice']>();
 
 interface Harness {
   readonly bindParams: Map<string, unknown>;
@@ -141,6 +141,7 @@ function createHarness(
   const tab = new PluginSettingsTab({
     plugin,
     pluginDataSync,
+    pluginNoticeComponent: strictProxy<PluginNoticeComponent>({ showNotice }),
     pluginSettingsComponent
   });
 
@@ -406,7 +407,7 @@ describe('PluginSettingsTab', () => {
 describe('PluginSettingsTab sync errors', () => {
   it('should report a failed switch or move in a notice, and still re-render', async () => {
     const onChange = vi.spyOn(ToggleComponent.prototype, 'onChange');
-    const notice = vi.spyOn(Notice.prototype, 'constructor__');
+    showNotice.mockClear();
     const pluginDataSync = strictProxy<PluginDataSync>({
       isSyncEnabled: true,
       relocate: vi.fn().mockRejectedValue('not a folder'),
@@ -421,7 +422,7 @@ describe('PluginSettingsTab sync errors', () => {
     await vi.waitFor(() => {
       expect(refresh).toHaveBeenCalledTimes(2);
     });
-    expect(notice.mock.calls.map(([message]) => message)).toEqual(['Sync between devices: offline', 'Plugin data folder: not a folder']);
+    expect(showNotice.mock.calls.map(([message]) => message)).toEqual(['Sync between devices: offline', 'Plugin data folder: not a folder']);
   });
 });
 
