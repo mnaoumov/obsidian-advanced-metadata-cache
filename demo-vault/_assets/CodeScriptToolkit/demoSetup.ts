@@ -143,6 +143,7 @@ interface DatedValuesQuery {
 
 interface DemoSettingsPatch {
   readonly codeBlockLinkLanguages?: string[];
+  readonly commonAliases?: string[][];
   readonly headingAnchorFolders?: string[];
   readonly isBacklinksModuleEnabled?: boolean;
   readonly isCodeBlockLinksModuleEnabled?: boolean;
@@ -843,6 +844,35 @@ export async function showPathsByPropertyValue(app: App, propertyName: string, v
   } finally {
     component.unload();
   }
+}
+
+/**
+ * Searches in the core Quick switcher and reports what it lists, in its order.
+ *
+ * Manual equivalent: open the Quick switcher (`Ctrl/Cmd + O`) and type the query.
+ *
+ * @param app - The Obsidian app.
+ * @param query - What to type.
+ */
+export function showSwitcherMatchesFor(app: App, query: string): void {
+  const switcher = app.internalPlugins.getEnabledPluginById('switcher');
+
+  if (!switcher) {
+    new Notice('The core Quick switcher is off.');
+    return;
+  }
+
+  const lines: string[] = [];
+
+  for (const suggestion of new switcher.QuickSwitcherModal(app, switcher.options).getSuggestions(query)) {
+    if (suggestion.type === 'alias') {
+      lines.push(`${suggestion.alias} -> ${suggestion.file.path}`);
+    } else if (suggestion.type === 'file') {
+      lines.push(suggestion.file.path);
+    }
+  }
+
+  new Notice([`The Quick switcher lists for "${query}":`, ...(lines.length > 0 ? lines : ['(nothing)'])].join('\n'));
 }
 
 /**

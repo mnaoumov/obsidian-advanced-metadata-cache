@@ -35,6 +35,17 @@ export class PluginSettings {
   public codeBlockLinkLanguages: string[] = [];
 
   /**
+   * Groups of words that mean one name, such as `['Alexander', 'Alex', 'Sasha']`: a search by one form finds a note
+   * whose name parts, the properties of {@link PluginSettings.titleNamePatterns}, hold another. A form may stand in
+   * several groups, and then finds the notes of all of them.
+   *
+   * Empty by default, because which short forms are usual depends on the language and on the user. What it builds only
+   * helps the Quick switcher and the `[[` autocomplete: it is no title, and no lookup by name answers with it. It is
+   * read only while {@link PluginSettings.isTitlesModuleEnabled} is on.
+   */
+  public commonAliases: string[][] = [];
+
+  /**
    * The frontmatter properties whose values are dates whatever type `types.json` assigns them: exact names,
    * or patterns in which `*` stands for any run of characters, matched case-sensitively over the whole name.
    *

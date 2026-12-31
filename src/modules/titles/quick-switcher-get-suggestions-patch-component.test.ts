@@ -114,6 +114,40 @@ describe('QuickSwitcherGetSuggestionsPatchComponent', () => {
     expect(summarize('Zulu Distinct')).toEqual([{ alias: 'Zulu Distinct Title', downranked: false, path: 'alpha.md', type: 'alias' }]);
   });
 
+  it('should offer a note by a common alias of a name part, which its titles do not hold', () => {
+    app.vault.createSync__('Smith Alexander.md', '---\nlastName: Smith\nfirstName: Alexander\n---\n');
+    settings.titleNamePatterns = [['firstName', 'lastName']];
+    component.load();
+    expect(summarize('Sasha')).toEqual([]);
+
+    settings.commonAliases = [['Alexander', 'Sasha']];
+
+    expect(summarize('Sasha')).toEqual([{ alias: 'Sasha Smith', downranked: false, path: 'Smith Alexander.md', type: 'alias' }]);
+  });
+
+  it('should offer a common alias only for the file types the modal offers', () => {
+    app.vault.createSync__('Smith Alexander.md', '---\nlastName: Smith\nfirstName: Alexander\n---\n');
+    settings.titleNamePatterns = [['firstName', 'lastName']];
+    settings.commonAliases = [['Alexander', 'Sasha']];
+    component.load();
+    modal.shouldShowMarkdown = false;
+
+    expect(summarize('Sasha')).toEqual([]);
+  });
+
+  it('should leave out a common alias of a note that Obsidian found better', () => {
+    const smith = app.vault.createSync__('Smith Alexander.md', '---\nlastName: Smith\nfirstName: Alexander\n---\n');
+    settings.titleNamePatterns = [['firstName', 'lastName']];
+    settings.commonAliases = [['Alexander', 'Sasha']];
+    component.load();
+    modal.coreSuggestions = [
+      { linktext: 'Sasha', match: { matches: [], score: 0 }, type: 'unresolved' },
+      { file: castTo(smith), match: { matches: [], score: 0 }, type: 'file' }
+    ];
+
+    expect(summarize('Sasha').map((suggestion) => suggestion.type)).toEqual(['unresolved', 'file']);
+  });
+
   it('should leave the empty query to Obsidian, which lists the recent files', () => {
     app.vault.createSync__('alpha.md', '---\ntitle: Zulu\n---\n');
     component.load();

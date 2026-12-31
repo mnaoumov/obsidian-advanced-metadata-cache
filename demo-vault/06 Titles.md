@@ -143,6 +143,46 @@ Manual equivalent: edit **Name patterns** in **Settings -> Community plugins -> 
 
 Obsidian's **Properties** view cannot edit a nested value like these; edit them in Source mode, or with a plugin that edits nested properties.
 
+## Finding a person by a short name
+
+Olena is Helen in English, and friends may call a Helen `Nell`. That short name is not in [Kovalenko Olena](<./People/Kovalenko Olena.md>), and writing every short name into every person's `aliases` is work that never ends. **Common aliases** are groups of words that mean one name, written once for the whole vault:
+
+```text
+Olena, Helen, Nell
+Eleanor, Nell
+```
+
+A search by one form of a group then finds the notes whose name parts hold another.
+
+```code-button
+---
+caption: Add the common aliases above
+---
+await require('/demoSetup.ts').changeSettings(app, { commonAliases: [['Olena', 'Helen', 'Nell'], ['Eleanor', 'Nell']], isTitlesModuleEnabled: true, titleNamePatterns: [['lastName', 'firstName'], ['firstName', 'lastName']] });
+```
+
+```code-button
+---
+caption: Search the Quick switcher for "Nell Kovalenko"
+---
+await require('/demoSetup.ts').showSwitcherMatchesFor(app, 'Nell Kovalenko');
+```
+
+- **They work on the parts of your name patterns**, so with no name pattern they do nothing. Any property of a pattern counts, not only a first name.
+- **A form may stand in several groups.** `Nell` is short for `Eleanor` too, so a search for it offers the people of both groups. `Helen` still never finds an `Eleanor`.
+- **A guess never crowds out what is written.** A note is listed under a common alias once, and only when nothing written in it matches as well, so a search for `Kovalenko` lists no short names. A person whose own `aliases` hold `Nell` comes first.
+- **A guess is not a name.** The names built this way help you search, in the Quick switcher and, with **Offer titles in the `[[` autocomplete** on, after `[[`. Other plugins do not get them as titles, and a lookup by name does not answer with them.
+- **The forms cross languages.** Put the forms of every language in one group, and any of them finds the person. A form that the note lists for one language is still never mixed with a last name of another.
+
+```code-button
+---
+caption: Remove the common aliases (the default)
+---
+await require('/demoSetup.ts').changeSettings(app, { commonAliases: [], titleNamePatterns: [] });
+```
+
+Manual equivalent: edit **Common aliases** in **Settings -> Community plugins -> `Advanced Metadata Cache`**, one group per line, its forms separated by commas.
+
 ## Names built from a property and the file name
 
 A subject often comes in several variants: the same firewall note for two Linux distributions, the same recipe for two ovens. Putting the variant in the file name (`Ubuntu Firewall setup`) works for one of them only. [Firewall setup](<./Topics/Firewall setup.md>) keeps the variants in a property instead:

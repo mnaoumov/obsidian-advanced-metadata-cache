@@ -33,6 +33,7 @@ export interface SettingsEditorPlugin extends Plugin {
 export interface SwitchablePluginSettings {
   readonly blockMetadataSummaryPropertyNames: string[];
   readonly codeBlockLinkLanguages: string[];
+  readonly commonAliases: string[][];
   readonly defaultTimeZone: string;
   readonly isBlockMetadataModuleEnabled: boolean;
   readonly isCodeBlockLinksModuleEnabled: boolean;

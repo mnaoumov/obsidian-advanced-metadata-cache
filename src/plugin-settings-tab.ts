@@ -13,7 +13,7 @@ import type { PluginDataSync } from './persistence/plugin-data-sync.ts';
 import type { PluginSettings } from './plugin-settings.ts';
 
 import { BLOCK_METADATA_LANGUAGE } from './modules/block-metadata/block-metadata-parser.ts';
-import { parseNamePatterns } from './modules/titles/title-index.ts';
+import { parseCommaSeparatedLines } from './modules/titles/title-index.ts';
 
 interface PluginSettingsTabConstructorParams extends PluginSettingsTabBaseConstructorParams<PluginSettings> {
   readonly pluginDataSync: PluginDataSync;
@@ -311,9 +311,24 @@ export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
         render: (setting) => {
           setting.addMultipleText((multipleText) => {
             this.bind({
-              componentToPluginSettingsValueConverter: (lines: readonly string[]) => parseNamePatterns(lines),
+              componentToPluginSettingsValueConverter: (lines: readonly string[]) => parseCommaSeparatedLines(lines),
               pluginSettingsToComponentValueConverter: (namePatterns: readonly (readonly string[])[]): readonly string[] => namePatterns.map((namePattern) => namePattern.join(', ')),
               propertyName: 'titleNamePatterns',
+              valueComponent: multipleText
+            });
+          });
+        },
+        visible: () => this.pluginSettingsComponent.settings.isTitlesModuleEnabled
+      }),
+      this.settingEx({
+        desc: 'Words that mean one name, one group per line, its forms separated by commas: with `Alexander, Alex, Sasha`, a search for `Sasha Smith` finds the note with `firstName: Alexander` and `lastName: Smith`. It works on the properties of the name patterns above, so set those first. A form may stand in several groups: with `Alexandra, Sasha` too, the search finds both people. These names only help you search, in the Quick switcher and, if titles are offered there, in the `[[` autocomplete. A note is listed under one of them only when nothing written in it matches as well.',
+        name: 'Common aliases',
+        render: (setting) => {
+          setting.addMultipleText((multipleText) => {
+            this.bind({
+              componentToPluginSettingsValueConverter: (lines: readonly string[]) => parseCommaSeparatedLines(lines),
+              pluginSettingsToComponentValueConverter: (groups: readonly (readonly string[])[]): readonly string[] => groups.map((group) => group.join(', ')),
+              propertyName: 'commonAliases',
               valueComponent: multipleText
             });
           });
