@@ -1,4 +1,7 @@
-import { pollInObsidian } from 'obsidian-integration-testing';
+import {
+  evalInObsidian,
+  pollInObsidian
+} from 'obsidian-integration-testing';
 import { getTemporaryVault } from 'obsidian-integration-testing/vitest-global-setup-plugin';
 import {
   describe,
@@ -19,10 +22,17 @@ import {
  * resolvedLinks/unresolvedLinks for canvas natively, and the plugin must not mirror into
  * them on top (which would inflate the count from 1 to 2). And it asserts the cache is never
  * written into Obsidian's persisted fileCache/metadataCache.
+ *
+ * The second test guards the time BEFORE the plugin has parsed the canvas. Core `resolveLinks` drops a file whose
+ * `getCache` is null, and Obsidian's canvas index queues a canvas for resolution only once, when its own parse ends.
+ * So a null answered in that window lost the canvas its `resolvedLinks` for the whole session, whenever Obsidian's
+ * parse ended first. The test asks inside the vault's `create` event, before any parse can end, so it does not
+ * depend on which of the two wins.
  */
 
 const TARGET_PATH = 'target.md';
 const CANVAS_PATH = 'diagram.canvas';
+const PENDING_CANVAS_PATH = 'pending.canvas';
 const TARGET_LINK = 'target';
 const CACHE_WAIT_IN_MS = 60_000;
 const CACHE_POLL_IN_MS = 1000;
@@ -73,5 +83,34 @@ describe('getCache exposes canvas node links', () => {
     // ...and the links-only entry stays in memory. Obsidian keeps a canvas's persisted hash empty; a real one
     // there is the partial entry `Advanced Canvas` adopted in place of its own, frontmatter and all.
     expect(result.fileInfoHash).toBe('');
+  }, SCENARIO_TIMEOUT_IN_MS);
+
+  it('lets Obsidian resolve the links of a canvas the plugin has not parsed yet', async () => {
+    const result = await evalInObsidian({
+      async callback({ app, PENDING_CANVAS_PATH: pendingCanvasPath }) {
+        const { metadataCache, vault } = app;
+        let hasCacheOnCreate = false;
+        let isResolvedOnCreate = false;
+        // Obsidian's own `create` listener is registered first, so it has already announced the file to the cache.
+        const eventReference = vault.on('create', (file) => {
+          if (file.path !== pendingCanvasPath) {
+            return;
+          }
+          hasCacheOnCreate = !!metadataCache.getCache(pendingCanvasPath);
+          metadataCache.resolveLinks(pendingCanvasPath);
+          isResolvedOnCreate = Object.hasOwn(metadataCache.resolvedLinks, pendingCanvasPath);
+        });
+        try {
+          await vault.create(pendingCanvasPath, JSON.stringify({ edges: [], nodes: [] }));
+        } finally {
+          vault.offref(eventReference);
+        }
+        return { hasCacheOnCreate, isResolvedOnCreate };
+      },
+      input: { PENDING_CANVAS_PATH },
+      vaultPath: getTemporaryVault().path
+    });
+
+    expect(result).toEqual({ hasCacheOnCreate: true, isResolvedOnCreate: true });
   }, SCENARIO_TIMEOUT_IN_MS);
 });
