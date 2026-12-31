@@ -1,5 +1,6 @@
 import type { SharedDataStore } from '@mnaoumov/obsidian-lib/data-stores/shared-data-store';
 
+import { forEachInTimeSlices } from '@mnaoumov/obsidian-lib/data-stores/time-slices';
 import { noopAsync } from '@mnaoumov/typescript-lib/function';
 import { ensureNonNullable } from '@mnaoumov/typescript-lib/type-guards';
 
@@ -7,6 +8,7 @@ import type { NoteHeadingTimes } from '../modules/headings/heading-times-index.t
 import type { PartialIndexStorage } from './index-storage.ts';
 
 import {
+  ensureHeadingIds,
   isNoteHeadingTimes,
   mergeHeadingNotes,
   parsePersistedHeadingTimes
@@ -99,22 +101,7 @@ export class SharedHeadingStorage implements PartialIndexStorage {
   }
 
   public async read(): Promise<string> {
-    await this.synchronizeShared();
-    const observations: HeadingObservation[] = [];
-    this.trackedRecords.clear();
-    this.keysByPath.clear();
-    for (const [key, value] of this.params.shared.entries()) {
-      if (!isHeadingObservation(value)) {
-        continue;
-      }
-
-      this.track(key, value);
-      observations.push(value);
-    }
-    this.lastRevision = this.params.shared.revision;
-    const notes = mergeHeadingObservations(observations);
-    this.checkpoint = new Map(Object.entries(notes).map(([path, note]) => [path, JSON.stringify(note)]));
-    return JSON.stringify({ notes, version: 1 });
+    return JSON.stringify({ notes: Object.fromEntries(await this.readNotes()), version: 1 });
   }
 
   /**
@@ -149,6 +136,44 @@ export class SharedHeadingStorage implements PartialIndexStorage {
       this.checkpoint.delete(path);
     }
     return JSON.stringify({ notes, removed, version: 1 });
+  }
+
+  /**
+   * Reads every record in time slices. The caller lets no other operation of this storage run meanwhile.
+   *
+   * @returns The merged notes by path, each heading with an id.
+   */
+  public async readNotes(): Promise<ReadonlyMap<string, NoteHeadingTimes>> {
+    await this.synchronizeShared();
+    const { shared } = this.params;
+    // Taken before the records are: a change that lands while they are copied is then read as a change, not missed.
+    const revision = shared.revision;
+    const entries = await shared.entriesInTimeSlices();
+    this.trackedRecords.clear();
+    this.keysByPath.clear();
+    const observationsByPath = new Map<string, HeadingObservation[]>();
+    await forEachInTimeSlices(entries, ([key, value]) => {
+      if (!isHeadingObservation(value)) {
+        return;
+      }
+
+      this.track(key, value);
+      addObservation(observationsByPath, value);
+    });
+    const checkpoint = new Map<string, string>();
+    const notes = new Map<string, NoteHeadingTimes>();
+    await forEachInTimeSlices(observationsByPath, ([path, observations]) => {
+      const note = mergePathObservations(observations);
+      if (!note) {
+        return;
+      }
+
+      checkpoint.set(path, JSON.stringify(note));
+      notes.set(path, ensureHeadingIds(note));
+    });
+    this.checkpoint = checkpoint;
+    this.lastRevision = revision;
+    return notes;
   }
 
   public reset(path: string): void {
@@ -285,26 +310,24 @@ export class SharedHeadingStorage implements PartialIndexStorage {
  * Resolves concurrent first observations and ignores snapshots from a deleted/recreated incarnation.
  */
 export function mergeHeadingObservations(observations: readonly HeadingObservation[]): Record<string, NoteHeadingTimes> {
-  const groups = new Map<string, HeadingObservation[]>();
+  const observationsByPath = new Map<string, HeadingObservation[]>();
   for (const observation of observations) {
-    const group = groups.get(observation.path) ?? [];
-    group.push(observation);
-    groups.set(observation.path, group);
+    addObservation(observationsByPath, observation);
   }
   const notes: Record<string, NoteHeadingTimes> = {};
-  for (const [path, group] of groups) {
-    const epoch = Math.max(...group.map((entry) => entry.resetAt));
-    const active = group.filter((entry): entry is ActiveHeadingObservation => entry.resetAt === epoch && entry.note !== null).sort((left, right) => right.note.mtime - left.note.mtime || right.changedAt - left.changedAt || compareObservation(left, right));
-    let note = active[0]?.note;
-    if (!note) {
-      continue;
+  for (const [path, pathObservations] of observationsByPath) {
+    const note = mergePathObservations(pathObservations);
+    if (note) {
+      notes[path] = note;
     }
-    for (const observation of active.slice(1)) {
-      note = mergeHeadingNotes(note, observation.note);
-    }
-    notes[path] = note;
   }
   return notes;
+}
+
+function addObservation(observationsByPath: Map<string, HeadingObservation[]>, observation: HeadingObservation): void {
+  const observations = observationsByPath.get(observation.path) ?? [];
+  observations.push(observation);
+  observationsByPath.set(observation.path, observations);
 }
 
 function compareObservation(left: HeadingObservation, right: HeadingObservation): number {
@@ -325,4 +348,23 @@ function getObservationStamp(observation: HeadingObservation): string {
 
 function isHeadingObservation(value: unknown): value is HeadingObservation {
   return typeof value === 'object' && value !== null && ('path' in value) && typeof value.path === 'string' && ('changedAt' in value) && typeof value.changedAt === 'number' && Number.isFinite(value.changedAt) && ('resetAt' in value) && typeof value.resetAt === 'number' && Number.isFinite(value.resetAt) && ('note' in value) && (value.note === null || isNoteHeadingTimes(value.note));
+}
+
+/**
+ * Merges every writer's observation of one path.
+ *
+ * @param observations - The path's observations.
+ * @returns The merged note, or `null` when its latest incarnation is deleted.
+ */
+function mergePathObservations(observations: readonly HeadingObservation[]): NoteHeadingTimes | null {
+  const epoch = Math.max(...observations.map((entry) => entry.resetAt));
+  const active = observations.filter((entry): entry is ActiveHeadingObservation => entry.resetAt === epoch && entry.note !== null).sort((left, right) => right.note.mtime - left.note.mtime || right.changedAt - left.changedAt || compareObservation(left, right));
+  let note = active[0]?.note;
+  if (!note) {
+    return null;
+  }
+  for (const observation of active.slice(1)) {
+    note = mergeHeadingNotes(note, observation.note);
+  }
+  return note;
 }

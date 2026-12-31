@@ -493,7 +493,7 @@ export class HeadingTimesIndex {
     if (generation !== this.generation) {
       return;
     }
-    const json = await this.storage.read();
+    const notes = await this.readSavedNotes();
     if (generation !== this.generation) {
       return;
     }
@@ -502,12 +502,8 @@ export class HeadingTimesIndex {
       return;
     }
     this.deviceId = deviceId ?? LOCAL_DEVICE_ID;
-    if (json === null) {
-      return;
-    }
-    const persisted = parsePersistedHeadingTimes(json);
 
-    for (const [path, note] of Object.entries(persisted?.notes ?? {})) {
+    for (const [path, note] of notes) {
       if ((this.pathRevisions.get(path) ?? 0) <= revision) {
         this.notes.set(path, note);
       }
@@ -752,6 +748,20 @@ export class HeadingTimesIndex {
   }
 
   /**
+   * Reads every saved note, without a trip through JSON where the storage can: serializing and parsing a large index
+   * each hold the main thread for as long as the whole of it takes.
+   *
+   * @returns The notes by path.
+   */
+  private async readSavedNotes(): Promise<Iterable<readonly [string, NoteHeadingTimes]>> {
+    if (this.storage.readNotes) {
+      return await this.storage.readNotes() ?? [];
+    }
+    const json = await this.storage.read();
+    return Object.entries(json === null ? {} : parsePersistedHeadingTimes(json)?.notes ?? {});
+  }
+
+  /**
    * Remembers the `created` times of headings that left their note, for a section moved into another note.
    *
    * @param headings - The headings that left.
@@ -912,6 +922,23 @@ export function canSetCreatedTime(created: null | number, time: number): boolean
 }
 
 /**
+ * Gives every heading of a saved note that has no id one: a record saved before ids existed, by this device or another.
+ * The ids are derived, so the same record gets the same ids on every read until a save writes them down.
+ *
+ * @param note - The note as read.
+ * @returns The note, with an id on every heading.
+ */
+export function ensureHeadingIds(note: NoteHeadingTimes): NoteHeadingTimes {
+  // The guard accepts a record without an id, which the type does not show.
+  const headings: readonly SavedHeadingTimesRecord[] = note.headings;
+  if (headings.every((heading) => heading.id !== undefined)) {
+    return note;
+  }
+  const ids = assignHeadingIds(headings);
+  return { ...note, headings: headings.map((heading, index) => ({ ...heading, id: ensureNonNullable(ids[index]) })) };
+}
+
+/**
  * Adds up the time every device spent on a heading.
  *
  * @param spent - The heading's time per device, if any.
@@ -998,23 +1025,6 @@ export function parsePersistedHeadingTimes(json: string): null | PersistedHeadin
     ),
     version: PERSISTED_VERSION
   };
-}
-
-/**
- * Gives every heading of a saved note that has no id one: a record saved before ids existed, by this device or another.
- * The ids are derived, so the same record gets the same ids on every read until a save writes them down.
- *
- * @param note - The note as read.
- * @returns The note, with an id on every heading.
- */
-function ensureHeadingIds(note: NoteHeadingTimes): NoteHeadingTimes {
-  // The guard accepts a record without an id, which the type does not show.
-  const headings: readonly SavedHeadingTimesRecord[] = note.headings;
-  if (headings.every((heading) => heading.id !== undefined)) {
-    return note;
-  }
-  const ids = assignHeadingIds(headings);
-  return { ...note, headings: headings.map((heading, index) => ({ ...heading, id: ensureNonNullable(ids[index]) })) };
 }
 
 function isHeadingTimesRecord(value: unknown): value is HeadingTimesRecord {

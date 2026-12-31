@@ -157,6 +157,24 @@ describe('HeadingTimesIndex save queue', () => {
   });
 });
 
+describe('HeadingTimesIndex.load from a storage that reads notes', () => {
+  it('should adopt the notes without asking for their JSON', async () => {
+    const read = vi.fn<IndexStorage['read']>();
+    const index = createIndex({ read, readNotes: () => Promise.resolve(new Map([['A.md', note('A')]])), write: vi.fn() });
+    await index.load();
+
+    expect(index.get('A.md')).toEqual(note('A'));
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('should hold nothing when the storage has no notes to answer', async () => {
+    const index = createIndex({ read: vi.fn<IndexStorage['read']>(), readNotes: () => Promise.resolve(null), write: vi.fn() });
+    await index.load();
+
+    expect(index.getPaths()).toEqual([]);
+  });
+});
+
 describe('HeadingTimesIndex.synchronize with changes alone', () => {
   it('should apply nothing when the storage reports no change', async () => {
     const readChanges = vi.fn<NonNullable<IndexStorage['readChanges']>>().mockResolvedValue(null);

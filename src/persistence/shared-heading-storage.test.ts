@@ -26,6 +26,7 @@ const NOTE = { headings: [HEADING], mtime: 1 };
 class FakeSharedStore {
   private readonly values: Map<string, unknown>;
   public readonly entries = vi.fn<SharedDataStore['entries']>(() => [...this.values]);
+  public readonly entriesInTimeSlices = vi.fn<SharedDataStore['entriesInTimeSlices']>(() => Promise.resolve([...this.values]));
   public readonly get = vi.fn<SharedDataStore['get']>((key) => this.values.get(key));
   public readonly shared: SharedDataStore;
   private baseRevision = 0;
@@ -38,6 +39,7 @@ class FakeSharedStore {
     this.shared = strictProxy<SharedDataStore>({
       changedKeys: (since) => since < this.baseRevision ? null : [...this.changedRevisions].filter(([, revision]) => revision > since).map(([key]) => key),
       entries: this.entries,
+      entriesInTimeSlices: this.entriesInTimeSlices,
       get: this.get,
       get revision() {
         return getRevision();
@@ -72,7 +74,7 @@ describe('shared heading observations', () => {
   it('should ignore invalid shared records and keep valid history', async () => {
     const invalid: unknown[] = [null, false, {}, { path: 1 }, { path: 'A.md' }, { changedAt: 'now', path: 'A.md' }, { changedAt: Infinity, path: 'A.md' }, { changedAt: 1, path: 'A.md' }, { changedAt: 1, path: 'A.md', resetAt: 'then' }, { changedAt: 1, path: 'A.md', resetAt: Infinity }, { changedAt: 1, path: 'A.md', resetAt: 0 }, { changedAt: 1, note: false, path: 'A.md', resetAt: 0 }];
     const values = [...invalid, { changedAt: 1, note: NOTE, path: 'A.md', resetAt: 0 }, { changedAt: 2, note: null, path: 'Gone.md', resetAt: 2 }];
-    const shared = strictProxy<SharedDataStore>({ entries: () => values.map((value, index) => [String(index), value]), revision: 1, synchronize: noopAsync });
+    const shared = strictProxy<SharedDataStore>({ entriesInTimeSlices: () => Promise.resolve(values.map((value, index) => [String(index), value])), revision: 1, synchronize: noopAsync });
     const storage = new SharedHeadingStorage({ device: 'one', shared });
     expect(JSON.parse(await storage.read())).toEqual({ notes: { 'A.md': NOTE }, version: 1 });
   });
@@ -130,7 +132,8 @@ describe('shared heading observations', () => {
     store.set('invalid', { path: 'Still invalid.md' });
     expect(await storage.readChanges()).toBeNull();
     expect(store.get).not.toHaveBeenCalledWith('e');
-    expect(store.entries).toHaveBeenCalledTimes(1);
+    expect(store.entriesInTimeSlices).toHaveBeenCalledTimes(1);
+    expect(store.entries).not.toHaveBeenCalled();
   });
 
   it('should compare every record once the shared store was rebuilt', async () => {
@@ -145,10 +148,38 @@ describe('shared heading observations', () => {
     store.delete('b');
     store.rebuild();
     expect(parseChanges(await storage.readChanges())).toEqual({ notes: { 'A.md': { ...NOTE, mtime: 2 } }, removed: ['B.md'], version: 1 });
-    expect(store.entries).toHaveBeenCalledTimes(2);
+    expect(store.entries).toHaveBeenCalledTimes(1);
     expect(store.get.mock.calls).toEqual([['a']]);
     expect(await storage.readChanges()).toBeNull();
-    expect(store.entries).toHaveBeenCalledTimes(2);
+    expect(store.entries).toHaveBeenCalledTimes(1);
+  });
+
+  it('should report a change that lands while the records are read in slices', async () => {
+    const store = new FakeSharedStore([['a', { changedAt: 1, note: NOTE, path: 'A.md', resetAt: 0 }]]);
+    const storage = new SharedHeadingStorage({ device: 'one', shared: store.shared });
+    const entries = store.shared.entries();
+    store.entriesInTimeSlices.mockImplementationOnce(() => {
+      store.set('a', { changedAt: 2, note: { ...NOTE, mtime: 2 }, path: 'A.md', resetAt: 0 });
+      return Promise.resolve(entries);
+    });
+    expect(await storage.readNotes()).toEqual(new Map([['A.md', NOTE]]));
+    expect(parseChanges(await storage.readChanges())).toEqual({ notes: { 'A.md': { ...NOTE, mtime: 2 } }, removed: [], version: 1 });
+  });
+
+  it('should give a heading recorded before ids existed an id, and let the next save write it down', async () => {
+    const { id: _id, ...headingWithoutId } = HEADING;
+    const setMany = vi.fn<SharedDataStore['setMany']>().mockResolvedValue(undefined);
+    const shared = strictProxy<SharedDataStore>({
+      entriesInTimeSlices: () => Promise.resolve([['a', { changedAt: 1, note: { ...NOTE, headings: [headingWithoutId] }, path: 'A.md', resetAt: 0 }]]),
+      revision: 1,
+      setMany,
+      synchronize: noopAsync
+    });
+    const storage = new SharedHeadingStorage({ device: 'one', shared });
+    const notes = await storage.readNotes();
+    expect(notes.get('A.md')?.headings[0]?.id).toMatch(/^[a-z]+-[a-z]+$/);
+    await storage.writeChanges(JSON.stringify({ notes: Object.fromEntries(notes), version: 1 }));
+    expect(setMany).toHaveBeenCalledTimes(1);
   });
 
   it('should answer every path when nothing was read before', async () => {
