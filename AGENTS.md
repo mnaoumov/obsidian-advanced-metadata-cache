@@ -83,3 +83,4 @@ The reasons and the measurements are in the topic file each rule links.
 6. A self-link is a backlink, and never a source to resolve again ([backlinks.md](docs/agents/backlinks.md)).
 7. A save writes only the records that changed, and a missing record in a stale snapshot is never read as a deletion ([persistence.md](docs/agents/persistence.md)).
 8. A synced setting never turns synchronization on for another device ([persistence.md](docs/agents/persistence.md)).
+9. `CachedMetadata.frontmatter` can be `null`, whatever the typings say: read it with `frontmatter ?? {}` or a falsy check, never with a default parameter ([properties.md](docs/agents/properties.md)).
