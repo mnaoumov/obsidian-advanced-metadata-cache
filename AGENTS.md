@@ -39,6 +39,10 @@ frontmatter. The build also refuses text that works only inside the vault (a wel
 calling `demoSetup.ts`): wrap such lines in `%% docs-site: vault-only %%` and `%% docs-site: end %%`, as `00 Start.md`
 does with its welcome sentence. `docs/api.md`, `docs/html.md` and `docs/storage.md` sit outside `docs/src` and are not on the site.
 
+Every button of a note needs its own caption, because the buttons suite finds a button by it. A plain `npm run gate`
+and the desktop project skip that suite, and the local release preflight stops on it, so after adding a button run
+`npx vitest run src/demo-vault-buttons.demo-vault.integration.test.ts --project integration-tests:demo-vault`.
+
 A demo button must finish moving the focus before it returns, because the buttons suite clicks the next button as
 soon as one reports. So a button that shows the core Backlinks pane reveals it in the right sidebar through the awaited
 `hasRevealedBacklinksPane` in `demoSetup.ts`, and never runs `backlink:open-backlinks`: that command splits the active
@@ -172,6 +176,9 @@ as they stand; `titleNamePatterns` (default empty) build names nobody wrote down
 (`{Наумов: [ru, uk], Naumov: [en]}`). `buildNames` runs a pattern once per language its parts list,
 plain values in every run, and SKIPS a part with nothing in that language rather than borrowing another
 language's form: that no-fallback rule is the owner's, so a mixed-language name is a bug, not an edge.
+The part `file.basename` is `TFile.basename`, never a property of that path, and only inside a pattern; a note with none of
+the pattern's properties builds nothing, because the file name alone is no new name. So titles depend on the path too,
+and any new cache of them must also drop on `rename`, which fires no `changed`.
 A third source is per note: the note lists its own properties under the `aliasPropertiesPropertyName`
 key (default `aliasProperties`), so a document number stays a property yet names the note. A separate
 key, never `$documentId` inside `aliases`, so the note degrades cleanly without the plugin; nothing is

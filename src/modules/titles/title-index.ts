@@ -22,8 +22,10 @@
  * nobody wrote down: a person note keeps only its name parts, and every other order and form is built
  * here. A part may hold several forms keyed by language (`{Наумов: [ru, uk], Naumov: [en]}`), and a
  * pattern then runs once per language with no fallback between them, so no name mixing two languages
- * is ever built. A note may also name its own title properties, in a list under the configured key
- * (`aliasProperties: [documentId, obj.key]`), so a value written once as a property also names the note.
+ * is ever built. One part is no property: {@link FILE_BASENAME_PART} is the note's own file name, so
+ * `[distro, file.basename]` needs no title property repeating it. A note may also name its own title
+ * properties, in a list under the configured key (`aliasProperties: [documentId, obj.key]`), so a value
+ * written once as a property also names the note.
  *
  * Every property is read by PATH: a key holding a dot is read as it stands when the note has it, and
  * otherwise each dot steps into a nested mapping, so `obj.key` reads `obj: {key: alpha}`.
@@ -40,6 +42,34 @@ import type { PluginSettingsComponent } from '../../plugin-settings-component.ts
 import type { PluginSettings } from '../../plugin-settings.ts';
 
 /**
+ * The name pattern part that stands for the note's own file name without the extension, spelled as Bases spells it.
+ *
+ * Reserved inside a pattern: a property of the same path (`file: {basename: alpha}`) is never read there, so one
+ * pattern means the same thing in every note. Everywhere else the path is a property's, as any other is.
+ */
+const FILE_BASENAME_PART = 'file.basename';
+
+/**
+ * What {@link readTitles} reads one note's titles from.
+ */
+export interface ReadTitlesParams {
+  /**
+   * The note's file name without the extension, for the patterns holding {@link FILE_BASENAME_PART}.
+   */
+  readonly fileBasename: string;
+
+  /**
+   * The note's frontmatter, or nothing when it has none.
+   */
+  readonly frontmatter: FrontMatterCache | undefined;
+
+  /**
+   * The properties whose values count as titles, and the name patterns.
+   */
+  readonly sources: TitleSources;
+}
+
+/**
  * Where a note's titles are read from.
  */
 export interface TitleSources {
@@ -50,7 +80,8 @@ export interface TitleSources {
   readonly aliasPropertiesPropertyName: string;
 
   /**
-   * The name patterns, each a list of the properties whose values are joined into one name.
+   * The name patterns, each a list of the properties whose values are joined into one name;
+   * {@link FILE_BASENAME_PART} among them is the note's file name.
    */
   readonly namePatterns: readonly (readonly string[])[];
 
@@ -58,6 +89,12 @@ export interface TitleSources {
    * The properties whose values are titles as they stand.
    */
   readonly propertyNames: readonly string[];
+}
+
+interface BuildNamesParams {
+  readonly fileBasename: string;
+  readonly frontmatter: FrontMatterCache;
+  readonly namePattern: readonly string[];
 }
 
 interface NamePart {
@@ -154,7 +191,11 @@ export class TitleIndex {
       return memoized;
     }
 
-    const titles = readTitles(this.app.metadataCache.getFileCache(file)?.frontmatter, sources);
+    const titles = readTitles({
+      fileBasename: file.basename,
+      frontmatter: this.app.metadataCache.getFileCache(file)?.frontmatter,
+      sources
+    });
     this.titles.set(file.path, titles);
     return titles;
   }
@@ -208,12 +249,28 @@ export class TitleIndex {
  * `{Бондар: [uk]}` and `{Bondar: [en]}` never meet in one name. With no language anywhere there is one
  * run, of the plain forms. Several forms of a part multiply.
  *
- * @param frontmatter - The note's frontmatter.
- * @param namePattern - The properties to join, in order.
+ * The file name is a plain form that every note has, so a note with none of the pattern's PROPERTIES builds nothing:
+ * the file name alone would only repeat the name the note already has.
+ *
+ * @param params - The note's frontmatter and file name, and the pattern: the parts to join, in order.
  * @returns The built names, joined with single spaces, possibly with repeats; {@link readTitles} drops them.
  */
-export function buildNames(frontmatter: FrontMatterCache, namePattern: readonly string[]): string[] {
-  const parts = namePattern.map((propertyName) => readNamePart(getPropertyValue(frontmatter, propertyName)));
+export function buildNames(params: BuildNamesParams): string[] {
+  const { fileBasename, frontmatter, namePattern } = params;
+  const propertyParts = new Map<string, NamePart>();
+
+  for (const propertyName of namePattern) {
+    if (propertyName !== FILE_BASENAME_PART) {
+      propertyParts.set(propertyName, readNamePart(getPropertyValue(frontmatter, propertyName)));
+    }
+  }
+
+  if ([...propertyParts.values()].every((part) => part.plainForms.length === 0 && part.languageForms.size === 0)) {
+    return [];
+  }
+
+  const fileBasenamePart = readNamePart(fileBasename);
+  const parts = namePattern.map((propertyName) => propertyParts.get(propertyName) ?? fileBasenamePart);
   const languages = new Set<string>();
 
   for (const part of parts) {
@@ -229,10 +286,6 @@ export function buildNames(frontmatter: FrontMatterCache, namePattern: readonly 
     const formsPerPart = parts
       .map((part) => [...part.plainForms, ...(language === null ? [] : part.languageForms.get(language) ?? [])])
       .filter((forms) => forms.length > 0);
-
-    if (formsPerPart.length === 0) {
-      continue;
-    }
 
     let combinations = [''];
 
@@ -309,12 +362,13 @@ export function parseNamePatterns(lines: readonly string[]): string[][] {
  * the memo could be handed the title of a file the memo had not yet dropped. There is no ordering to get
  * right if there is nothing to invalidate.
  *
- * @param frontmatter - The note's frontmatter, or nothing when it has none.
- * @param sources - The properties whose values count as titles, and the name patterns.
+ * @param params - The note's frontmatter and file name, and the sources of its titles.
  * @returns The titles, trimmed: the title properties' values in the order the properties were given, then
  *   the values of the properties the note lists under its own key, then each pattern's names in the order the patterns were given, with repeats dropped case-insensitively.
  */
-export function readTitles(frontmatter: FrontMatterCache | undefined, sources: TitleSources): string[] {
+export function readTitles(params: ReadTitlesParams): string[] {
+  const { fileBasename, frontmatter, sources } = params;
+
   if (!frontmatter) {
     return [];
   }
@@ -350,7 +404,7 @@ export function readTitles(frontmatter: FrontMatterCache | undefined, sources: T
   }
 
   for (const namePattern of sources.namePatterns) {
-    for (const name of buildNames(frontmatter, namePattern)) {
+    for (const name of buildNames({ fileBasename, frontmatter, namePattern })) {
       add(name);
     }
   }

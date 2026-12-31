@@ -348,6 +348,50 @@ describe('TitleIndex', () => {
       expect(readTitles(file)).toEqual([]);
     });
 
+    it('should join the file name of the note, without its extension', () => {
+      settings.titleNamePatterns = [['distro', 'file.basename'], ['file.basename', 'distro']];
+      const file = createNote('Linux/Firewall setup.md', '---\ndistro: [Ubuntu, Debian]\n---\n');
+
+      expect(readTitles(file)).toEqual(['Ubuntu Firewall setup', 'Debian Firewall setup', 'Firewall setup Ubuntu', 'Firewall setup Debian']);
+    });
+
+    it('should give the file name to every language', () => {
+      settings.titleNamePatterns = [['firstName', 'file.basename']];
+      const file = createNote('2026.md', '---\nfirstName: {John: [en], Джон: [uk]}\n---\n');
+
+      expect(readTitles(file)).toEqual(['John 2026', 'Джон 2026']);
+    });
+
+    it('should trim the file name, as it trims every other part', () => {
+      settings.titleNamePatterns = [['distro', 'file.basename']];
+      const file = createNote('Firewall .md', '---\ndistro: Ubuntu\n---\n');
+
+      expect(readTitles(file)).toEqual(['Ubuntu Firewall']);
+    });
+
+    it('should build no name out of the file name alone', () => {
+      settings.titleNamePatterns = [['distro', 'file.basename'], ['file.basename']];
+      const file = createNote('Firewall setup.md', '---\nauthor: Someone\n---\n');
+
+      expect(readTitles(file)).toEqual([]);
+    });
+
+    it('should read the file name even when the note has a property of that path', () => {
+      settings.titleNamePatterns = [['distro', 'file.basename']];
+      const nested = createNote('Nested.md', '---\ndistro: Ubuntu\nfile:\n  basename: From a property\n---\n');
+      const literal = createNote('Literal.md', '---\ndistro: Ubuntu\nfile.basename: From a property\n---\n');
+
+      expect(readTitles(nested)).toEqual(['Ubuntu Nested']);
+      expect(readTitles(literal)).toEqual(['Ubuntu Literal']);
+    });
+
+    it('should keep reading that path as a property outside the patterns', () => {
+      settings.titlePropertyNames = ['file.basename'];
+      const file = createNote('Alpha.md', '---\nfile:\n  basename: From a property\n---\n');
+
+      expect(readTitles(file)).toEqual(['From a property']);
+    });
+
     it('should drop the memo when the patterns change', () => {
       const file = createNote('Smith John.md', '---\nlastName: Smith\nfirstName: John\n---\n');
       settings.titleNamePatterns = [['lastName', 'firstName']];

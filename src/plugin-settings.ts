@@ -189,7 +189,7 @@ export class PluginSettings {
   /**
    * The name patterns whose built names name a note, alongside its title properties: each a list of
    * properties (`['lastName', 'firstName']`) whose values are joined with spaces, once per language their
-   * values list.
+   * values list. The part `file.basename` is the note's own file name without the extension.
    *
    * Empty by default, because a pattern names the user's own properties and no default would be anybody's.
    * It is read only while {@link PluginSettings.isTitlesModuleEnabled} is on.

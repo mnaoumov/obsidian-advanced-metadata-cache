@@ -143,6 +143,54 @@ Manual equivalent: edit **Name patterns** in **Settings -> Community plugins -> 
 
 Obsidian's **Properties** view cannot edit a nested value like these; edit them in Source mode, or with a plugin that edits nested properties.
 
+## Names built from a property and the file name
+
+A subject often comes in several variants: the same firewall note for two Linux distributions, the same recipe for two ovens. Putting the variant in the file name (`Ubuntu Firewall setup`) works for one of them only. [Firewall setup](<./Topics/Firewall setup.md>) keeps the variants in a property instead:
+
+```yaml
+---
+distro:
+  - Ubuntu
+  - Debian
+---
+```
+
+In a name pattern, `file.basename` stands for the note's file name without its extension, the spelling **Bases** uses. So `distro, file.basename` names this note `Ubuntu Firewall setup` and `Debian Firewall setup`, and no property has to repeat the file name.
+
+```code-button
+---
+caption: Build names with "distro, file.basename"
+---
+await require('/demoSetup.ts').changeSettings(app, { isTitlesModuleEnabled: true, titleNamePatterns: [['distro', 'file.basename']] });
+```
+
+```code-button
+---
+caption: Read the titles of "Firewall setup"
+---
+await require('/demoSetup.ts').showTitlesFor(app, 'Topics/Firewall setup.md');
+```
+
+```code-button
+---
+caption: What does "Debian Firewall setup" name?
+---
+await require('/demoSetup.ts').showNamesFor(app, 'Debian Firewall setup', { isTitlesModuleEnabled: true });
+```
+
+- **A note without the property gets no built name.** The file name alone is the name the note already has, so the pattern adds nothing.
+- **Renaming the note renames the built names too.** Nothing is written into the note, so nothing is left to update by hand.
+- **Inside a pattern, `file.basename` is always the file name**, even in a note that has a property `basename` nested under `file`.
+
+```code-button
+---
+caption: Remove the "distro, file.basename" pattern
+---
+await require('/demoSetup.ts').changeSettings(app, { titleNamePatterns: [] });
+```
+
+Manual equivalent: add the line `distro, file.basename` to **Name patterns** in **Settings -> Community plugins -> `Advanced Metadata Cache`**.
+
 ## Names a note lists for itself
 
 Some values are a note's names only for that note: a document number, a case number, a short name. Copying them into `aliases` writes each one twice. Instead, a note can list its own properties whose values name it, under `aliasProperties`. [Signed contract](<./Topics/Signed contract.md>) does that:
@@ -179,7 +227,7 @@ Like every title, these names find the note in the Quick switcher, and they reac
 
 Manual equivalent: the key is **Note alias properties key** in **Settings -> Community plugins -> `Advanced Metadata Cache`**, `aliasProperties` by default. Clear it to stop notes listing their own.
 
-The same dotted paths work in **Title properties** and **Name patterns** too.
+The same dotted paths work in **Title properties** and **Name patterns** too, except `file.basename` in a pattern, which is the file name.
 
 ## If you also use `Front Matter Title`
 
