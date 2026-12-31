@@ -1,0 +1,161 @@
+/**
+ * @file
+ *
+ * Common aliases: groups of words that mean one name, such as `Alexander, Alex, Sasha`, which let a search by one form
+ * find a note whose name parts hold another.
+ *
+ * What is built from them is a GUESS, never a name of the note: `Sasha` is as often `Alexandra`. So the names stay out of
+ * `getTitles` and out of the name index, whose readers take what they get as fact, and only the two searches a person
+ * picks from use them: the Quick switcher and the `[[` autocomplete. Both offer at most ONE such name per note, and only
+ * when it matches better than everything written about that note. Offered like titles, five forms under four name
+ * patterns would list one person twenty times for a search by the last name.
+ */
+
+import type {
+  App,
+  SearchResult,
+  TFile
+} from 'obsidian';
+
+import { normalizeLinkName } from '@mnaoumov/obsidian-lib/link-name';
+import { prepareFuzzySearch } from 'obsidian';
+
+import type { TitleIndex } from './title-index.ts';
+
+/**
+ * What a match loses for being derived, so that a name written in a note ranks above an equal one that is only derived.
+ *
+ * Obsidian's fuzzy score is `0` for a perfect match and loses 0.1 for a word matched from its middle, 1 for each gap, and
+ * 0.001 for each character before the match. So this puts a derived name below a written word and above a part of one.
+ */
+const DERIVED_SCORE = 0.09;
+
+/**
+ * The score Obsidian takes off a match in a file the user excluded (`Excluded files` under `Files and links`).
+ */
+const DOWNRANK_SCORE = 10;
+
+/**
+ * The other forms of each form, by the form in normalized space.
+ */
+export type CommonAliasLookup = ReadonlyMap<string, readonly string[]>;
+
+/**
+ * One note found by a name built from the common aliases.
+ */
+export interface CommonAliasMatch {
+  /**
+   * The name that matched.
+   */
+  readonly alias: string;
+  readonly file: TFile;
+
+  /**
+   * Whether the user excluded the file, which its score already accounts for.
+   */
+  readonly isDownranked: boolean;
+  readonly match: SearchResult;
+}
+
+/**
+ * What a search has already found about one file.
+ */
+export interface FoundFile {
+  readonly file: null | TFile;
+  readonly score: number;
+}
+
+interface FindCommonAliasMatchesParams {
+  readonly app: App;
+
+  /**
+   * The files the search may offer.
+   */
+  readonly files: readonly TFile[];
+
+  /**
+   * Everything the search found by what is written: file names, aliases and titles, scored as they will be listed.
+   */
+  readonly foundFiles: readonly FoundFile[];
+  readonly query: string;
+  readonly titleIndex: TitleIndex;
+}
+
+/**
+ * Turns the groups into a lookup from each form to the forms it stands for.
+ *
+ * A form listed in several groups gets the forms of all of them, and nothing beyond: `Sasha` in the groups of `Alexander`
+ * and of `Alexandra` finds both, while `Alexander` never finds `Alexandra`.
+ *
+ * @param groups - The groups, each a list of forms.
+ * @returns The lookup, matching a form in any case and spacing.
+ */
+export function createCommonAliasLookup(groups: readonly (readonly string[])[]): CommonAliasLookup {
+  const lookup = new Map<string, string[]>();
+
+  for (const group of groups) {
+    for (const form of group) {
+      const normalizedForm = normalizeLinkName(form);
+      const otherForms = lookup.get(normalizedForm) ?? [];
+      lookup.set(normalizedForm, otherForms);
+      otherForms.push(...group.filter((otherForm) => normalizeLinkName(otherForm) !== normalizedForm));
+    }
+  }
+
+  return lookup;
+}
+
+/**
+ * Finds the notes a query matches by a common alias better than by anything written about them.
+ *
+ * @param params - The query, the files to search and what was already found.
+ * @returns At most one match per file, its best.
+ */
+export function findCommonAliasMatches(params: FindCommonAliasMatchesParams): CommonAliasMatch[] {
+  const { app, files, foundFiles, query, titleIndex } = params;
+  const namesByFile = titleIndex.getCommonAliasNames(files);
+
+  if (namesByFile.size === 0) {
+    return [];
+  }
+
+  const bestScores = new Map<string, number>();
+
+  for (const { file, score } of foundFiles) {
+    if (file) {
+      bestScores.set(file.path, Math.max(score, bestScores.get(file.path) ?? -Infinity));
+    }
+  }
+
+  const fuzzySearch = prepareFuzzySearch(query);
+  const commonAliasMatches: CommonAliasMatch[] = [];
+
+  for (const [file, names] of namesByFile) {
+    let bestAlias = '';
+    let bestMatch: null | SearchResult = null;
+
+    for (const alias of names) {
+      const match = fuzzySearch(alias);
+
+      if (!match || (bestMatch && match.score <= bestMatch.score)) {
+        continue;
+      }
+
+      bestAlias = alias;
+      bestMatch = match;
+    }
+
+    if (!bestMatch) {
+      continue;
+    }
+
+    const isDownranked = app.metadataCache.isUserIgnored(file.path);
+    const score = bestMatch.score - DERIVED_SCORE - (isDownranked ? DOWNRANK_SCORE : 0);
+
+    if (score > (bestScores.get(file.path) ?? -Infinity)) {
+      commonAliasMatches.push({ alias: bestAlias, file, isDownranked, match: { matches: bestMatch.matches, score } });
+    }
+  }
+
+  return commonAliasMatches;
+}

@@ -203,7 +203,7 @@ export class Plugin extends PluginBase {
           moduleId: 'names'
         },
         {
-          createComponent: (): TitleIndexComponent => new TitleIndexComponent({ app: this.app, titleIndex }),
+          createComponent: (): TitleIndexComponent => new TitleIndexComponent({ app: this.app, pluginSettingsComponent, titleIndex }),
           getIsEnabled: (settings): boolean => settings.isTitlesModuleEnabled,
           moduleId: 'titles'
         },

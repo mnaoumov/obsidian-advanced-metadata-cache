@@ -12,14 +12,15 @@ import {
   beforeEach,
   describe,
   expect,
-  it
+  it,
+  vi
 } from 'vitest';
 
 import type { PluginSettingsComponent } from '../../plugin-settings-component.ts';
 
 import { PluginSettings } from '../../plugin-settings.ts';
 import {
-  parseNamePatterns,
+  parseCommaSeparatedLines,
   TitleIndex
 } from './title-index.ts';
 
@@ -56,6 +57,83 @@ describe('TitleIndex', () => {
       settings.titlePropertyNames = ['title', '  ', ' heading ', 'title', ''];
 
       expect(titleIndex.getTitlePropertyNames()).toEqual(['title', 'heading']);
+    });
+  });
+
+  describe('getCommonAliasNames', () => {
+    beforeEach(() => {
+      settings.titleNamePatterns = [['lastName', 'firstName'], ['firstName', 'lastName']];
+      settings.commonAliases = [['Олександр', 'Александр', 'Саша'], ['Олександра', 'Саша']];
+    });
+
+    it('should build every pattern with the other forms of a name part', () => {
+      const file = createNote('Alpha.md', '---\nlastName: Майзліш\nfirstName: олександр\n---\n');
+
+      expect(readCommonAliasNames(file)).toEqual(['Майзліш Александр', 'Майзліш Саша', 'Александр Майзліш', 'Саша Майзліш']);
+      // A guess is no title: a plugin that asks what the note is called must not get it.
+      expect(readTitles(file)).toEqual(['Майзліш олександр', 'олександр Майзліш']);
+    });
+
+    it('should find by a short form that belongs to several names, and never cross from one name to the other', () => {
+      const file = createNote('Alpha.md', '---\nlastName: Коваль\nfirstName: Олександра\n---\n');
+
+      expect(readCommonAliasNames(file)).toEqual(['Коваль Саша', 'Саша Коваль']);
+    });
+
+    it('should add a form to each language run, except one the note lists for another language', () => {
+      settings.titleNamePatterns = [['firstName', 'lastName']];
+      const file = createNote('Alpha.md', '---\nlastName: {Майзліш: [uk], Майзлиш: [ru]}\nfirstName: {Олександр: [uk], Александр: [ru]}\n---\n');
+
+      expect(readCommonAliasNames(file)).toEqual(['Саша Майзліш', 'Саша Майзлиш']);
+    });
+
+    it('should leave the file name of a pattern alone, which is no name part', () => {
+      settings.titleNamePatterns = [['distro', 'file.basename']];
+      const file = createNote('Саша.md', '---\ndistro: Ubuntu\n---\n');
+
+      expect(readCommonAliasNames(file)).toEqual([]);
+    });
+
+    it('should answer with nothing without groups, without patterns, for a note without properties and while the module is off', () => {
+      const file = createNote('Alpha.md', '---\nlastName: Майзліш\nfirstName: Олександр\n---\n');
+      expect(readCommonAliasNames(createNote('Beta.md'))).toEqual([]);
+
+      settings.commonAliases = [[' ']];
+      expect(readCommonAliasNames(file)).toEqual([]);
+
+      settings.commonAliases = [['Олександр', 'Саша']];
+      settings.titleNamePatterns = [];
+      expect(readCommonAliasNames(file)).toEqual([]);
+
+      settings.titleNamePatterns = [['firstName']];
+      expect(readCommonAliasNames(file)).toEqual(['Саша']);
+      settings.isTitlesModuleEnabled = false;
+      expect(readCommonAliasNames(file)).toEqual([]);
+    });
+
+    it('should follow a change of the groups, and re-read a note only once it was invalidated', () => {
+      const file = createNote('Notes/Alpha.md', '---\nfirstName: Олександр\n---\n');
+      settings.titleNamePatterns = [['firstName']];
+      settings.commonAliases = [['Олександр', 'Саша'], ['Іван', 'Ваня']];
+      expect(readCommonAliasNames(file)).toEqual(['Саша']);
+
+      settings.commonAliases = [['Олександр', 'Сашко'], ['Іван', 'Ваня']];
+      expect(readCommonAliasNames(file)).toEqual(['Сашко']);
+
+      const getFileCache = vi.spyOn(app.metadataCache, 'getFileCache').mockReturnValue(castTo({ frontmatter: { firstName: 'Іван' } }));
+      expect(readCommonAliasNames(file)).toEqual(['Сашко']);
+      expect(getFileCache).not.toHaveBeenCalled();
+
+      titleIndex.invalidate('Notes/Alpha.md');
+      expect(readCommonAliasNames(file)).toEqual(['Ваня']);
+
+      getFileCache.mockReturnValue(castTo({ frontmatter: { firstName: 'Олександр' } }));
+      titleIndex.invalidateSubtree('Notes');
+      expect(readCommonAliasNames(file)).toEqual(['Сашко']);
+
+      getFileCache.mockReturnValue(castTo({ frontmatter: { firstName: 'Іван' } }));
+      titleIndex.clear();
+      expect(readCommonAliasNames(file)).toEqual(['Ваня']);
     });
   });
 
@@ -267,7 +345,7 @@ describe('TitleIndex', () => {
     });
 
     it('should parse a settings line into a pattern', () => {
-      expect(parseNamePatterns(['lastName, firstName , middleName', '', ' , ', 'firstName'])).toEqual([
+      expect(parseCommaSeparatedLines(['lastName, firstName , middleName', '', ' , ', 'firstName'])).toEqual([
         ['lastName', 'firstName', 'middleName'],
         ['firstName']
       ]);
@@ -450,6 +528,10 @@ describe('TitleIndex', () => {
     }
 
     return app.vault.createSync__(path, content);
+  }
+
+  function readCommonAliasNames(file: TFile): readonly string[] {
+    return [...titleIndex.getCommonAliasNames([castTo<TFileOriginal>(file)]).values()].flat();
   }
 
   function readTitles(file: TFile): readonly string[] {

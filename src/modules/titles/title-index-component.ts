@@ -6,13 +6,16 @@ import type {
 import { ComponentEx } from '@mnaoumov/obsidian-lib/components/component-ex';
 import { isFolder } from '@mnaoumov/obsidian-lib/file-system';
 
+import type { PluginSettingsComponent } from '../../plugin-settings-component.ts';
 import type { TitleIndex } from './title-index.ts';
 
+import { LinkSuggesterGetFileSuggestionsPatchComponent } from './link-suggester-get-file-suggestions-patch-component.ts';
 import { QuickSwitcherGetSuggestionsPatchComponent } from './quick-switcher-get-suggestions-patch-component.ts';
 import { UnparsedFrontmatterReporterComponent } from './unparsed-frontmatter-reporter-component.ts';
 
 interface TitleIndexComponentConstructorParams {
   readonly app: App;
+  readonly pluginSettingsComponent: PluginSettingsComponent;
   readonly titleIndex: TitleIndex;
 }
 
@@ -32,16 +35,18 @@ interface TitleIndexComponentConstructorParams {
  *
  * And it owns the {@link QuickSwitcherGetSuggestionsPatchComponent}, because the core Quick switcher matches
  * aliases on its own and never reads the name index: without it a title is found there only when it is also an
- * alias.
+ * alias. The {@link LinkSuggesterGetFileSuggestionsPatchComponent} adds the common aliases to the `[[` autocomplete.
  */
 export class TitleIndexComponent extends ComponentEx {
   private readonly app: App;
+  private readonly pluginSettingsComponent: PluginSettingsComponent;
   private readonly titleIndex: TitleIndex;
 
   public constructor(params: TitleIndexComponentConstructorParams) {
     super();
 
     this.app = params.app;
+    this.pluginSettingsComponent = params.pluginSettingsComponent;
     this.titleIndex = params.titleIndex;
   }
 
@@ -53,6 +58,13 @@ export class TitleIndexComponent extends ComponentEx {
 
     this.addChild(new UnparsedFrontmatterReporterComponent({ app: this.app }));
     this.addChild(new QuickSwitcherGetSuggestionsPatchComponent({ app: this.app, titleIndex: this.titleIndex }));
+    this.addChild(
+      new LinkSuggesterGetFileSuggestionsPatchComponent({
+        app: this.app,
+        pluginSettingsComponent: this.pluginSettingsComponent,
+        titleIndex: this.titleIndex
+      })
+    );
 
     this.registerEvent(this.app.metadataCache.on('changed', (file) => {
       this.titleIndex.invalidate(file.path);

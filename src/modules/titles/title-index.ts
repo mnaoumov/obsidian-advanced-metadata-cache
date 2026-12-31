@@ -38,8 +38,13 @@ import type {
   TFile
 } from 'obsidian';
 
+import { normalizeLinkName } from '@mnaoumov/obsidian-lib/link-name';
+
 import type { PluginSettingsComponent } from '../../plugin-settings-component.ts';
 import type { PluginSettings } from '../../plugin-settings.ts';
+import type { CommonAliasLookup } from './common-aliases.ts';
+
+import { createCommonAliasLookup } from './common-aliases.ts';
 
 /**
  * The name pattern part that stands for the note's own file name without the extension, spelled as Bases spells it.
@@ -92,6 +97,10 @@ export interface TitleSources {
 }
 
 interface BuildNamesParams {
+  /**
+   * When given, every property part also holds the other forms its own forms stand for.
+   */
+  readonly commonAliasLookup?: CommonAliasLookup;
   readonly fileBasename: string;
   readonly frontmatter: FrontMatterCache;
   readonly namePattern: readonly string[];
@@ -100,6 +109,10 @@ interface BuildNamesParams {
 interface NamePart {
   readonly languageForms: ReadonlyMap<string, readonly string[]>;
   readonly plainForms: readonly string[];
+}
+
+interface ReadCommonAliasNamesParams extends ReadTitlesParams {
+  readonly commonAliasLookup: CommonAliasLookup;
 }
 
 interface TitleIndexConstructorParams {
@@ -112,6 +125,8 @@ interface TitleIndexConstructorParams {
  */
 export class TitleIndex {
   private readonly app: App;
+  private readonly commonAliasNames = new Map<string, readonly string[]>();
+  private memoizedCommonAliasesKey: null | string = null;
   private memoizedSourcesKey: null | string = null;
   private readonly pluginSettingsComponent: PluginSettingsComponent;
   private readonly titles = new Map<string, readonly string[]>();
@@ -130,6 +145,57 @@ export class TitleIndex {
   public clear(): void {
     this.titles.clear();
     this.memoizedSourcesKey = null;
+    this.commonAliasNames.clear();
+    this.memoizedCommonAliasesKey = null;
+  }
+
+  /**
+   * The names the common aliases give notes beyond the ones written in them: what the name patterns would build if
+   * each name part also held the other forms of its groups.
+   *
+   * Never part of {@link TitleIndex.getTitles}: see `common-aliases.ts`. Asked for many files at once, because a search
+   * asks about the whole vault at each key press, and the settings are read and compared once per call.
+   *
+   * @param files - The files to read.
+   * @returns The names of each file that has any. Empty while the module is off.
+   */
+  public getCommonAliasNames(files: readonly TFile[]): Map<TFile, readonly string[]> {
+    const namesByFile = new Map<TFile, readonly string[]>();
+    const sources = this.getTitleSources();
+    const groups = normalizeLists(this.pluginSettingsComponent.settings.commonAliases);
+
+    if (sources.namePatterns.length === 0 || groups.length === 0) {
+      return namesByFile;
+    }
+
+    const commonAliasesKey = JSON.stringify([sources, groups]);
+
+    if (this.memoizedCommonAliasesKey !== commonAliasesKey) {
+      this.commonAliasNames.clear();
+      this.memoizedCommonAliasesKey = commonAliasesKey;
+    }
+
+    const commonAliasLookup = createCommonAliasLookup(groups);
+
+    for (const file of files) {
+      let names = this.commonAliasNames.get(file.path);
+
+      if (!names) {
+        names = readCommonAliasNames({
+          commonAliasLookup,
+          fileBasename: file.basename,
+          frontmatter: this.app.metadataCache.getFileCache(file)?.frontmatter,
+          sources
+        });
+        this.commonAliasNames.set(file.path, names);
+      }
+
+      if (names.length > 0) {
+        namesByFile.set(file, names);
+      }
+    }
+
+    return namesByFile;
   }
 
   /**
@@ -142,7 +208,7 @@ export class TitleIndex {
   public getTitleNamePatterns(): string[][] {
     const settings = this.pluginSettingsComponent.settings;
 
-    return settings.isTitlesModuleEnabled ? normalizeNamePatterns(settings.titleNamePatterns) : [];
+    return settings.isTitlesModuleEnabled ? normalizeLists(settings.titleNamePatterns) : [];
   }
 
   /**
@@ -222,6 +288,7 @@ export class TitleIndex {
    */
   public invalidate(path: string): void {
     this.titles.delete(path);
+    this.commonAliasNames.delete(path);
   }
 
   /**
@@ -232,9 +299,11 @@ export class TitleIndex {
   public invalidateSubtree(folderPath: string): void {
     const prefix = `${folderPath}/`;
 
-    for (const path of this.titles.keys()) {
-      if (path.startsWith(prefix)) {
-        this.titles.delete(path);
+    for (const memo of [this.titles, this.commonAliasNames]) {
+      for (const path of memo.keys()) {
+        if (path.startsWith(prefix)) {
+          memo.delete(path);
+        }
       }
     }
   }
@@ -256,13 +325,16 @@ export class TitleIndex {
  * @returns The built names, joined with single spaces, possibly with repeats; {@link readTitles} drops them.
  */
 export function buildNames(params: BuildNamesParams): string[] {
-  const { fileBasename, frontmatter, namePattern } = params;
+  const { commonAliasLookup, fileBasename, frontmatter, namePattern } = params;
   const propertyParts = new Map<string, NamePart>();
 
   for (const propertyName of namePattern) {
-    if (propertyName !== FILE_BASENAME_PART) {
-      propertyParts.set(propertyName, readNamePart(getPropertyValue(frontmatter, propertyName)));
+    if (propertyName === FILE_BASENAME_PART) {
+      continue;
     }
+
+    const part = readNamePart(getPropertyValue(frontmatter, propertyName));
+    propertyParts.set(propertyName, commonAliasLookup ? addCommonAliases(part, commonAliasLookup) : part);
   }
 
   if ([...propertyParts.values()].every((part) => part.plainForms.length === 0 && part.languageForms.size === 0)) {
@@ -343,14 +415,14 @@ export function getTitleSourcesKey(sources: TitleSources): string {
 }
 
 /**
- * Reads the name patterns the way the settings tab states them: one pattern per line, its properties
- * separated by commas.
+ * Reads a list of lists the way the settings tab states the name patterns and the common aliases: one list per line,
+ * its items separated by commas.
  *
  * @param lines - The raw lines.
- * @returns The patterns, each property trimmed, blank properties and empty patterns dropped.
+ * @returns The lists, each item trimmed, blank items, empty lists and repeated lists dropped.
  */
-export function parseNamePatterns(lines: readonly string[]): string[][] {
-  return normalizeNamePatterns(lines.map((line) => line.split(',')));
+export function parseCommaSeparatedLines(lines: readonly string[]): string[][] {
+  return normalizeLists(lines.map((line) => line.split(',')));
 }
 
 /**
@@ -413,28 +485,53 @@ export function readTitles(params: ReadTitlesParams): string[] {
 }
 
 /**
- * Drops the blanks and repeats a free-text list of patterns inevitably collects.
+ * Adds to one name part the forms the common aliases give for its own forms.
  *
- * @param rawNamePatterns - The patterns as stored.
- * @returns The patterns worth running, in their order.
+ * A form the part itself lists is never added to another language's run: what the note says about its languages wins,
+ * so a note with `{Олександр: [uk], Александр: [ru]}` still builds no name mixing the two, while a form the note does
+ * not list, such as `Саша`, goes with either.
+ *
+ * @param part - The part as the note holds it.
+ * @param commonAliasLookup - The other forms of each form.
+ * @returns The part with the added forms after its own.
  */
-function normalizeNamePatterns(rawNamePatterns: readonly (readonly string[])[]): string[][] {
-  const namePatterns: string[][] = [];
+function addCommonAliases(part: NamePart, commonAliasLookup: CommonAliasLookup): NamePart {
+  const ownForms = new Set([part.plainForms, ...part.languageForms.values()].flat().map((form) => normalizeLinkName(form)));
+
+  function addTo(forms: readonly string[]): string[] {
+    const addedForms = forms.flatMap((form) => commonAliasLookup.get(normalizeLinkName(form)) ?? []);
+    return [...forms, ...addedForms.filter((form) => !ownForms.has(normalizeLinkName(form)))];
+  }
+
+  return {
+    languageForms: new Map([...part.languageForms].map(([language, forms]) => [language, addTo(forms)])),
+    plainForms: addTo(part.plainForms)
+  };
+}
+
+/**
+ * Drops the blanks and repeats a free-text list of lists inevitably collects.
+ *
+ * @param rawLists - The lists as stored: name patterns, or groups of common aliases.
+ * @returns The lists worth using, in their order.
+ */
+function normalizeLists(rawLists: readonly (readonly string[])[]): string[][] {
+  const lists: string[][] = [];
   const seen = new Set<string>();
 
-  for (const rawNamePattern of rawNamePatterns) {
-    const namePattern = rawNamePattern.map((propertyName) => propertyName.trim()).filter((propertyName) => propertyName !== '');
-    const key = JSON.stringify(namePattern);
+  for (const rawList of rawLists) {
+    const list = rawList.map((item) => item.trim()).filter((item) => item !== '');
+    const key = JSON.stringify(list);
 
-    if (namePattern.length === 0 || seen.has(key)) {
+    if (list.length === 0 || seen.has(key)) {
       continue;
     }
 
     seen.add(key);
-    namePatterns.push(namePattern);
+    lists.push(list);
   }
 
-  return namePatterns;
+  return lists;
 }
 
 /**
@@ -490,6 +587,36 @@ function readAliasProperties(frontmatter: FrontMatterCache, aliasPropertiesPrope
   }
 
   return propertyPaths;
+}
+
+/**
+ * Builds the names the common aliases add to one note.
+ *
+ * @param params - The note's frontmatter and file name, the sources of its titles, and the other forms of each form.
+ * @returns The names that are no title of the note, without repeats.
+ */
+function readCommonAliasNames(params: ReadCommonAliasNamesParams): string[] {
+  const { commonAliasLookup, fileBasename, frontmatter, sources } = params;
+
+  if (!frontmatter) {
+    return [];
+  }
+
+  const seen = new Set(readTitles({ fileBasename, frontmatter, sources }).map((title) => title.toLowerCase()));
+  const names: string[] = [];
+
+  for (const namePattern of sources.namePatterns) {
+    for (const name of buildNames({ commonAliasLookup, fileBasename, frontmatter, namePattern })) {
+      if (seen.has(name.toLowerCase())) {
+        continue;
+      }
+
+      seen.add(name.toLowerCase());
+      names.push(name);
+    }
+  }
+
+  return names;
 }
 
 /**

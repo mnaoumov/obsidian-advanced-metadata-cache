@@ -74,6 +74,7 @@ function createHarness(
     aliasPropertiesPropertyName: 'aliasProperties',
     blockMetadataSummaryPropertyNames: [],
     codeBlockLinkLanguages: [],
+    commonAliases: [],
     datePropertyNames: ['date', '*Date'],
     headingAnchorFolders: [],
     headingCreatedTimeFormat: '',
@@ -106,6 +107,7 @@ function createHarness(
         aliasPropertiesPropertyName: '',
         blockMetadataSummaryPropertyNames: '',
         codeBlockLinkLanguages: '',
+        commonAliases: '',
         datePropertyNames: '',
         headingAnchorFolders: '',
         headingCreatedTimeFormat: '',
@@ -215,6 +217,7 @@ describe('PluginSettingsTab', () => {
       'Title properties',
       'Note alias properties key',
       'Name patterns',
+      'Common aliases',
       'Offer titles in the [[ autocomplete',
       'Unlinked mentions module',
       'Should automatically refresh backlink panels',
@@ -246,6 +249,7 @@ describe('PluginSettingsTab', () => {
       'titlePropertyNames',
       'aliasPropertiesPropertyName',
       'titleNamePatterns',
+      'commonAliases',
       'shouldOfferTitlesInLinkSuggestions',
       'isUnlinkedMentionsModuleEnabled',
       'shouldAutomaticallyRefreshBacklinkPanels',
@@ -259,13 +263,13 @@ describe('PluginSettingsTab', () => {
   it('should show the options belonging to a module that is on', () => {
     const harness = createHarness(true, true, true);
 
-    expect(harness.definitions.map((definition) => checkIsVisible(definition))).toStrictEqual([true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true]);
+    expect(harness.definitions.map((definition) => checkIsVisible(definition))).toStrictEqual([true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true]);
   });
 
   it('should hide the options belonging to a module that is off, leaving every module toggle visible', () => {
     const harness = createHarness(false);
 
-    expect(harness.definitions.map((definition) => checkIsVisible(definition))).toStrictEqual([true, true, false, true, false, true, true, true, false, false, false, true, true, true, false, false, true, true, false, false, false, false, true, false, false, true, false, true, true]);
+    expect(harness.definitions.map((definition) => checkIsVisible(definition))).toStrictEqual([true, true, false, true, false, true, true, true, false, false, false, true, true, true, false, false, true, true, false, false, false, false, false, true, false, false, true, false, true, true]);
   });
 
   it('should hide the titles-in-autocomplete toggle until BOTH modules it needs are on', () => {
@@ -274,9 +278,9 @@ describe('PluginSettingsTab', () => {
 
     // It reads a title through the `Titles` module and puts it in the `Names` module's array, so
     // either one being off leaves it inert - and an inert toggle is worse than an absent one.
-    expect(checkIsVisible(titlesOnly.definitions[21])).toBe(false);
-    expect(checkIsVisible(namesOnly.definitions[21])).toBe(false);
-    expect(checkIsVisible(createHarness(true, true, true).definitions[21])).toBe(true);
+    expect(checkIsVisible(titlesOnly.definitions[22])).toBe(false);
+    expect(checkIsVisible(namesOnly.definitions[22])).toBe(false);
+    expect(checkIsVisible(createHarness(true, true, true).definitions[22])).toBe(true);
   });
 
   it('should re-render the tab when the backlinks module toggle changes, so the hidden rows follow it', async () => {
@@ -367,6 +371,14 @@ describe('PluginSettingsTab', () => {
 
     expect(converters.pluginSettingsToComponentValueConverter([['lastName', 'firstName'], ['firstName']])).toEqual(['lastName, firstName', 'firstName']);
     expect(converters.componentToPluginSettingsValueConverter([' lastName ,firstName', '', 'firstName'])).toEqual([['lastName', 'firstName'], ['firstName']]);
+  });
+
+  it('should edit the common aliases as one comma-separated line per group', () => {
+    const harness = createHarness(true, true);
+    const converters = castTo<ValueConverters>(harness.bindParams.get('commonAliases'));
+
+    expect(converters.pluginSettingsToComponentValueConverter([['Alexander', 'Sasha'], ['Alexandra', 'Sasha']])).toEqual(['Alexander, Sasha', 'Alexandra, Sasha']);
+    expect(converters.componentToPluginSettingsValueConverter([' Alexander ,Sasha', '', 'Alexandra, Sasha'])).toEqual([['Alexander', 'Sasha'], ['Alexandra', 'Sasha']]);
   });
 
   it('should keep the Move button disabled while this device does not sync', () => {

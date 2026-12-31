@@ -24,6 +24,11 @@ import { PluginSettings } from '../../plugin-settings.ts';
 import { TitleIndexComponent } from './title-index-component.ts';
 import { TitleIndex } from './title-index.ts';
 
+interface EditorSuggestHolder {
+  // eslint-disable-next-line typescript-dev-toolkit/readonly-interface-members -- The test assigns the mock member.
+  editorSuggest: unknown;
+}
+
 interface InternalPluginsHolder {
   // eslint-disable-next-line typescript-dev-toolkit/readonly-interface-members -- The test assigns the mock member.
   internalPlugins: unknown;
@@ -39,15 +44,15 @@ describe('TitleIndexComponent', () => {
     app = App.createConfigured__();
     // No core Quick switcher here, so the patch component installs nothing; its own suite covers it.
     castTo<InternalPluginsHolder>(app).internalPlugins = { getPluginById: (): null => null };
+    // Nor a link suggester, for the same reason.
+    castTo<EditorSuggestHolder>(app.workspace).editorSuggest = { suggests: [] };
     settings = new PluginSettings();
     settings.isTitlesModuleEnabled = true;
 
-    titleIndex = new TitleIndex({
-      app: castTo<AppOriginal>(app),
-      pluginSettingsComponent: strictProxy<PluginSettingsComponent>({ settings })
-    });
+    const pluginSettingsComponent = strictProxy<PluginSettingsComponent>({ settings });
+    titleIndex = new TitleIndex({ app: castTo<AppOriginal>(app), pluginSettingsComponent });
 
-    component = new TitleIndexComponent({ app: castTo<AppOriginal>(app), titleIndex });
+    component = new TitleIndexComponent({ app: castTo<AppOriginal>(app), pluginSettingsComponent, titleIndex });
   });
 
   it('should re-read a file whose metadata changed', async () => {

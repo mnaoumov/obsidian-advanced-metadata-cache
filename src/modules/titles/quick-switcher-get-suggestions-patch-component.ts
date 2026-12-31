@@ -26,6 +26,8 @@ import {
 
 import type { TitleIndex } from './title-index.ts';
 
+import { findCommonAliasMatches } from './common-aliases.ts';
+
 /**
  * The image extensions Obsidian 1.15.1's `FileSuggestModal` offers under `shouldShowImages`.
  */
@@ -48,7 +50,8 @@ interface QuickSwitcherGetSuggestionsPatchComponentConstructorParams {
  * note's path under it, and choosing it opens the note. It obeys the same switches Obsidian's own alias matching does:
  * nothing for an empty query (the recent files stay Obsidian's), nothing while the modal's `shouldShowAlias` is off, the
  * modal's file-type filters, and the downranking of an excluded file. A title that repeats the note's basename or one
- * of its aliases adds nothing, since Obsidian already offers it. The merged list is sorted again, as Obsidian sorts its
+ * of its aliases adds nothing, since Obsidian already offers it. A note is also offered by a common alias of its name
+ * parts, once, when that matches better than everything above. The merged list is sorted again, as Obsidian sorts its
  * own.
  *
  * The patch sits on the `QuickSwitcherModal` prototype, not on `FileSuggestModal`, so the other file choosers keep
@@ -89,12 +92,9 @@ export class QuickSwitcherGetSuggestionsPatchComponent extends MonkeyAroundCompo
 
     const fuzzySearch = prepareFuzzySearch(trimmedQuery);
     const titleSuggestions: FileSuggestModalAliasSuggestion[] = [];
+    const files = this.app.vault.getFiles().filter((file) => this.isOffered(modal, file));
 
-    for (const file of this.app.vault.getFiles()) {
-      if (!this.isOffered(modal, file)) {
-        continue;
-      }
-
+    for (const file of files) {
       const titles = this.titleIndex.getTitles(file);
       if (titles.length === 0) {
         continue;
@@ -132,11 +132,29 @@ export class QuickSwitcherGetSuggestionsPatchComponent extends MonkeyAroundCompo
       }
     }
 
-    if (titleSuggestions.length === 0) {
+    const written = [...suggestions, ...titleSuggestions];
+    const commonAliasSuggestions = findCommonAliasMatches({
+      app: this.app,
+      files,
+      foundFiles: written.map((suggestion) => ({
+        file: suggestion.type === 'file' || suggestion.type === 'alias' ? suggestion.file : null,
+        score: (suggestion as SearchResultContainer).match.score
+      })),
+      query: trimmedQuery,
+      titleIndex: this.titleIndex
+    }).map(({ alias, file, isDownranked, match }): FileSuggestModalAliasSuggestion => ({
+      alias,
+      downranked: isDownranked,
+      file,
+      match,
+      type: 'alias'
+    }));
+
+    if (titleSuggestions.length + commonAliasSuggestions.length === 0) {
       return suggestions;
     }
 
-    const merged = [...suggestions, ...titleSuggestions];
+    const merged = [...written, ...commonAliasSuggestions];
     // Only the recent files of an empty query carry a `null` match, and an empty query returned above.
     sortSearchResults(merged as SearchResultContainer[]);
     return merged;
