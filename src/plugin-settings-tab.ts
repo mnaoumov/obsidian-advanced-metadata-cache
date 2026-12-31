@@ -306,7 +306,7 @@ export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
         visible: () => this.pluginSettingsComponent.settings.isTitlesModuleEnabled
       }),
       this.settingEx({
-        desc: 'Names built from name parts, one pattern per line, its properties separated by commas: `lastName, firstName` names a note with `lastName: Smith` and `firstName: John` as `Smith John`. A missing part is skipped. A part may hold several forms, as a list, or keyed by the form with its languages as the value - `{Наумов: [ru, uk], Naumov: [en]}` - and then each pattern is built once per language, never mixing two.',
+        desc: 'Names built from name parts, one pattern per line, its properties separated by commas: `lastName, firstName` names a note with `lastName: Smith` and `firstName: John` as `Smith John`. A missing part is skipped. `file.basename` stands for the file name of the note, without its extension, so `distro, file.basename` also names `Firewall setup` with `distro: Ubuntu` as `Ubuntu Firewall setup`. A part may hold several forms, as a list, or keyed by the form with its languages as the value - `{Наумов: [ru, uk], Naumov: [en]}` - and then each pattern is built once per language, never mixing two.',
         name: 'Name patterns',
         render: (setting) => {
           setting.addMultipleText((multipleText) => {

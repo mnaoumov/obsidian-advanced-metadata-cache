@@ -10,6 +10,8 @@
  *   `shouldOfferTitlesInLinkSuggestions` is switched on.
  * - A name pattern builds names from language-keyed name parts as Obsidian itself parses the YAML,
  *   one language at a time, and those names join the name index.
+ * - A name pattern holding `file.basename` names a note after its file, and a rename changes the built names in the API,
+ *   the name index and the Quick switcher.
  * - A note whose frontmatter does not parse (a key written twice) has no titles, as Obsidian reads it,
  *   and the module says so in the console rather than leaving it silent.
  * - The core Quick switcher finds a note by a title that is not an alias, opens it when chosen, keeps one entry per
@@ -61,6 +63,19 @@ interface BrokenFrontmatterResult {
   readonly hasFrontmatter: boolean;
   readonly titles: string[];
   readonly warnings: string[];
+}
+
+/**
+ * What the file-name pattern scenario answered, before and after the note was renamed.
+ */
+interface FileNamePatternResult {
+  readonly error: null | string;
+  readonly pathsByNewNameAfter: string[];
+  readonly pathsByOldNameAfter: string[];
+  readonly pathsByOldNameBefore: string[];
+  readonly switcherAfter: SwitcherEntry[];
+  readonly titlesAfter: string[];
+  readonly titlesBefore: string[];
 }
 
 interface ObsidianLibStateBag {
@@ -225,6 +240,14 @@ const ALIAS_PROPERTIES_QUERY: PersonQuery = {
   switcherName: 'Titles Computed Alias Alpha'
 };
 
+const DISTRO_CONTENT = dedent`
+  ---
+  distro: [Ubuntu, Debian]
+  ---\n
+`;
+const DISTRO_OLD_PATH = 'titles-firewall.md';
+const DISTRO_NEW_PATH = 'titles-network-filter.md';
+
 /*
  * Every wait is for work already in flight - the plugin loaded before this suite ran, and the note
  * is created a few lines above - so they are generous, not budgets. Their SUM (29 s) has to stay
@@ -333,6 +356,22 @@ describe('Titles module', () => {
     expect(result.switcherByBuiltName).toEqual([{ alias: 'Titles Computed Alias Alpha', path: ALIAS_PROPERTIES_PATH }]);
   }, SCENARIO_TIMEOUT_IN_MS);
 
+  it('builds names from a property and the file name, and follows a rename', async () => {
+    const patterns = await applyPluginSettings({ titleNamePatterns: [['distro', 'file.basename']] });
+    expect(patterns.error).toBeNull();
+
+    const result = await runFileNamePatternScenario();
+
+    expect(result.error).toBeNull();
+    expect(result.titlesBefore).toEqual(['Ubuntu titles-firewall', 'Debian titles-firewall']);
+    expect(result.pathsByOldNameBefore).toEqual([DISTRO_OLD_PATH]);
+
+    expect(result.titlesAfter).toEqual(['Ubuntu titles-network-filter', 'Debian titles-network-filter']);
+    expect(result.pathsByOldNameAfter).toEqual([]);
+    expect(result.pathsByNewNameAfter).toEqual([DISTRO_NEW_PATH]);
+    expect(result.switcherAfter).toEqual([{ alias: 'Debian titles-network-filter', path: DISTRO_NEW_PATH }]);
+  }, SCENARIO_TIMEOUT_IN_MS);
+
   it('reports a note whose frontmatter does not parse, which Obsidian leaves without titles', async () => {
     const result = await runBrokenFrontmatterScenario();
 
@@ -433,6 +472,106 @@ async function runBrokenFrontmatterScenario(): Promise<BrokenFrontmatterResult> 
     input: {
       BROKEN_CONTENT,
       BROKEN_PATH,
+      INDEX_WAIT_IN_MS,
+      POLL_IN_MS
+    },
+    vaultPath: getTemporaryVault().path
+  });
+}
+
+/**
+ * Creates a note named after its file and a property, asks what it is called, renames it and asks again.
+ *
+ * @returns What the plugin answered on both sides of the rename.
+ */
+async function runFileNamePatternScenario(): Promise<FileNamePatternResult> {
+  return evalInObsidian({
+    async callback({
+      app,
+      DISTRO_CONTENT: distroContent,
+      DISTRO_NEW_PATH: newPath,
+      DISTRO_OLD_PATH: oldPath,
+      INDEX_WAIT_IN_MS: indexWaitMs,
+      lib: { waitUntil },
+      POLL_IN_MS: pollMs
+    }) {
+      const empty: FileNamePatternResult = {
+        error: null,
+        pathsByNewNameAfter: [],
+        pathsByOldNameAfter: [],
+        pathsByOldNameBefore: [],
+        switcherAfter: [],
+        titlesAfter: [],
+        titlesBefore: []
+      };
+      const records = (window as PluginApiRegistryHolder).__obsidianLib?.pluginApiRegistry?.value?.records;
+      const api = (records?.['advanced-metadata-cache'] ?? []).find((record) => !record.isRevoked)?.api;
+
+      if (!api) {
+        return { ...empty, error: 'No live API record' };
+      }
+
+      try {
+        for (const path of [oldPath, newPath]) {
+          const existing = app.vault.getAbstractFileByPath(path);
+
+          if (existing) {
+            await app.fileManager.trashFile(existing);
+          }
+        }
+
+        const file = await app.vault.create(oldPath, distroContent);
+
+        await waitUntil({
+          intervalInMilliseconds: pollMs,
+          message: 'the name index to pick up the built names',
+          predicate: () => (api.getPathsByName('Ubuntu titles-firewall') ?? []).includes(oldPath),
+          timeoutInMilliseconds: indexWaitMs
+        });
+
+        const pathsByOldNameBefore = api.getPathsByName('Ubuntu titles-firewall') ?? [];
+        const titlesBefore = api.getTitles(oldPath);
+
+        await app.vault.rename(file, newPath);
+
+        await waitUntil({
+          intervalInMilliseconds: pollMs,
+          message: 'the name index to follow the rename',
+          predicate: () => (api.getPathsByName('Ubuntu titles-network-filter') ?? []).includes(newPath),
+          timeoutInMilliseconds: indexWaitMs
+        });
+
+        const switcher = app.internalPlugins.getPluginById('switcher')?.instance;
+
+        if (!switcher) {
+          return { ...empty, error: 'The core Quick switcher plugin is missing.' };
+        }
+
+        const switcherAfter: SwitcherEntry[] = [];
+
+        for (const suggestion of new switcher.QuickSwitcherModal(app, switcher.options).getSuggestions('Debian titles-network-filter')) {
+          if (suggestion.type === 'alias') {
+            switcherAfter.push({ alias: suggestion.alias, path: suggestion.file.path });
+          }
+        }
+
+        return {
+          error: null,
+          pathsByNewNameAfter: api.getPathsByName('Debian titles-network-filter') ?? [],
+          pathsByOldNameAfter: api.getPathsByName('Ubuntu titles-firewall') ?? [],
+          pathsByOldNameBefore,
+          switcherAfter,
+          titlesAfter: api.getTitles(newPath),
+          titlesBefore
+        };
+      } catch (error) {
+        return { ...empty, error: String(error) };
+      }
+    },
+    input: {
+      DISTRO_CONTENT,
+      DISTRO_NEW_PATH,
+      DISTRO_OLD_PATH,
       INDEX_WAIT_IN_MS,
       POLL_IN_MS
     },

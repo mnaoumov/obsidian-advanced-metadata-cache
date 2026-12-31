@@ -674,7 +674,8 @@ export interface AdvancedMetadataCacheApi {
   /**
    * Reads one note's titles — the values of the properties {@link
    * AdvancedMetadataCacheApi.getTitlePropertyNames} names, then the names the user's name patterns build
-   * from the note's name parts (such as `lastName` and `firstName`), once per language those parts list.
+   * from the note's name parts (such as `lastName` and `firstName`), once per language those parts list. A
+   * pattern may include the note's file name, so a rename can change the answer.
    *
    * Memoized on first use per file and kept current by the vault's own events, so asking repeatedly costs a
    * map lookup. Synchronous, and safe to call from a suggester's per-keystroke path, which is what it

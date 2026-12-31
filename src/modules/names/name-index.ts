@@ -295,7 +295,7 @@ export class NameIndex {
 
     const displayPath = trimMarkdownExtension(file);
     const entries: LinkSuggestion[] = [{ file, path: displayPath }];
-    const names = new Set<string>([normalizeLinkName(basename(displayPath))]);
+    const names = new Set<string>([normalizeLinkName(getLastPathSegment(displayPath))]);
     const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter;
 
     for (const alias of parseFrontMatterAliases(frontmatter) ?? []) {
@@ -328,7 +328,7 @@ export class NameIndex {
      */
     const titleEntries: LinkSuggestion[] = [];
 
-    for (const title of readTitles(frontmatter, titleSources)) {
+    for (const title of readTitles({ fileBasename: file.basename, frontmatter, sources: titleSources })) {
       const normalizedTitle = normalizeLinkName(title);
 
       if (!names.has(normalizedTitle)) {
@@ -366,7 +366,7 @@ export class NameIndex {
  * @param path - The display path.
  * @returns Its last segment.
  */
-function basename(path: string): string {
+function getLastPathSegment(path: string): string {
   const slashIndex = path.lastIndexOf('/');
   return slashIndex === -1 ? path : path.slice(slashIndex + 1);
 }

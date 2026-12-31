@@ -50,7 +50,7 @@ More: [Name index](https://mnaoumov.dev/obsidian-advanced-metadata-cache/guides/
 
 ### Titles
 
-A property such as `title` can name a note too, so the Quick switcher finds it by that name and, if you ask, the `[[` autocomplete offers it. Name patterns build a person's other names from parts such as `lastName` and `firstName`, so none has to be stored as an alias.
+A property such as `title` can name a note too, so the Quick switcher finds it by that name and, if you ask, the `[[` autocomplete offers it. Name patterns build a person's other names from parts such as `lastName` and `firstName`, or a note's from a property and its file name, so none has to be stored as an alias.
 
 More: [Titles](https://mnaoumov.dev/obsidian-advanced-metadata-cache/guides/titles/)
 

@@ -204,6 +204,21 @@ describe('NameIndexComponent', () => {
     expect(component.nameIndex.getPathsByName('renamed')).toEqual(['Renamed.md']);
   });
 
+  it('should re-key the names built from the file name of a renamed note', async () => {
+    settings.isTitlesModuleEnabled = true;
+    settings.titleNamePatterns = [['distro', 'file.basename']];
+    const file = createNote('Firewall.md', '---\ndistro: Ubuntu\n---\n');
+    await load();
+    expect(component.nameIndex.getPathsByName('ubuntu firewall')).toEqual(['Firewall.md']);
+
+    // Obsidian moves the cache entry of a renamed note; the mock leaves it at the old path.
+    vi.spyOn(app.metadataCache, 'getFileCache').mockReturnValue(app.metadataCache.getFileCache(file));
+    await app.fileManager.renameFile(file, 'Network filter.md');
+
+    expect(component.nameIndex.getPathsByName('ubuntu firewall')).toEqual([]);
+    expect(component.nameIndex.getPathsByName('ubuntu network filter')).toEqual(['Network filter.md']);
+  });
+
   it('should re-key every descendant of a renamed folder, whatever order the events arrive in', async () => {
     createFolder('Old');
     createNote('Old/Inside.md', '---\naliases:\n  - Nested\n---\n');

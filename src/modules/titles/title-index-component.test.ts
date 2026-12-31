@@ -91,6 +91,19 @@ describe('TitleIndexComponent', () => {
     expect(invalidate).toHaveBeenCalledWith('Renamed.md');
   });
 
+  it('should rebuild a name holding the file name when the note is renamed', async () => {
+    settings.titleNamePatterns = [['distro', 'file.basename']];
+    const file = createNote('Firewall.md', '---\ndistro: Ubuntu\n---\n');
+    component.load();
+    expect(readTitles(file)).toEqual(['Ubuntu Firewall']);
+
+    // Obsidian moves the cache entry of a renamed note; the mock leaves it at the old path.
+    vi.spyOn(app.metadataCache, 'getFileCache').mockReturnValue(app.metadataCache.getFileCache(file));
+    await app.fileManager.renameFile(file, 'Network filter.md');
+
+    expect(readTitles(file)).toEqual(['Ubuntu Network filter']);
+  });
+
   it('should forget a whole subtree when a folder is renamed, on both sides', () => {
     const folder = createFolder('New');
     createNote('New/Inside.md');
