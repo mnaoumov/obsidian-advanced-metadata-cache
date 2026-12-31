@@ -362,6 +362,13 @@ describe('TitleIndex', () => {
       expect(readTitles(file)).toEqual(['John 2026', 'Джон 2026']);
     });
 
+    it('should trim the file name, as it trims every other part', () => {
+      settings.titleNamePatterns = [['distro', 'file.basename']];
+      const file = createNote('Firewall .md', '---\ndistro: Ubuntu\n---\n');
+
+      expect(readTitles(file)).toEqual(['Ubuntu Firewall']);
+    });
+
     it('should build no name out of the file name alone', () => {
       settings.titleNamePatterns = [['distro', 'file.basename'], ['file.basename']];
       const file = createNote('Firewall setup.md', '---\nauthor: Someone\n---\n');

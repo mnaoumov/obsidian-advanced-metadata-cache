@@ -39,8 +39,8 @@ frontmatter. The build also refuses text that works only inside the vault (a wel
 calling `demoSetup.ts`): wrap such lines in `%% docs-site: vault-only %%` and `%% docs-site: end %%`, as `00 Start.md`
 does with its welcome sentence. `docs/api.md`, `docs/html.md` and `docs/storage.md` sit outside `docs/src` and are not on the site.
 
-Every button of a note needs its own caption, because the buttons suite finds a button by it. Neither the gate nor the
-desktop project runs that suite, so after adding a button run
+Every button of a note needs its own caption, because the buttons suite finds a button by it. A plain `npm run gate`
+and the desktop project skip that suite, and the local release preflight stops on it, so after adding a button run
 `npx vitest run src/demo-vault-buttons.demo-vault.integration.test.ts --project integration-tests:demo-vault`.
 
 A demo button must finish moving the focus before it returns, because the buttons suite clicks the next button as

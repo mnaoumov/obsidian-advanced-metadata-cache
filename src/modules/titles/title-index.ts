@@ -269,7 +269,7 @@ export function buildNames(params: BuildNamesParams): string[] {
     return [];
   }
 
-  const fileBasenamePart: NamePart = { languageForms: new Map(), plainForms: [fileBasename] };
+  const fileBasenamePart = readNamePart(fileBasename);
   const parts = namePattern.map((propertyName) => propertyParts.get(propertyName) ?? fileBasenamePart);
   const languages = new Set<string>();
 
