@@ -39,6 +39,10 @@ frontmatter. The build also refuses text that works only inside the vault (a wel
 calling `demoSetup.ts`): wrap such lines in `%% docs-site: vault-only %%` and `%% docs-site: end %%`, as `00 Start.md`
 does with its welcome sentence. `docs/api.md`, `docs/html.md` and `docs/storage.md` sit outside `docs/src` and are not on the site.
 
+**`.github/workflows/ci.yml` runs the gate, then `npm run docs:build`, on every push to `main` and every pull
+request**, so a documentation page that does not build fails there and not after a release. It calls the toolkit's
+`obsidian-plugin-ci.yml`.
+
 Every button of a note needs its own caption, because the buttons suite finds a button by it. A plain `npm run gate`
 and the desktop project skip that suite, and the local release preflight stops on it, so after adding a button run
 `npx vitest run src/demo-vault-buttons.demo-vault.integration.test.ts --project integration-tests:demo-vault`.
