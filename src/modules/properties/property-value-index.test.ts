@@ -35,6 +35,7 @@ describe('readPropertyValues', () => {
 
   it('should answer null for a note that does not carry the property, matched exactly', () => {
     expect(readPropertyValues(undefined, 'keys')).toBeNull();
+    expect(readPropertyValues(null, 'keys')).toBeNull();
     expect(readPropertyValues({ Keys: 'a' }, 'keys')).toBeNull();
   });
 });

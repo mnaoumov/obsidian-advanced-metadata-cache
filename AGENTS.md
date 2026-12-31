@@ -263,6 +263,11 @@ Matching is exact, name and value. A scalar string, number or boolean is one val
 list contributes each such member, and `null` or an object contributes nothing — while the note still
 counts as CARRYING the property, which is what `getPathsWithProperty` answers.
 
+**`CachedMetadata.frontmatter` can be `null`, though the typings say only `undefined`.** When Obsidian reads a cache entry
+saved by an old version whose frontmatter was a YAML list, its upgrade step writes `frontmatter = null` and keeps the
+entry until the note is edited. So a reader of `getFileCache(...)?.frontmatter` takes both: `frontmatter ?? {}` or a
+falsy check, never a default parameter, which covers `undefined` alone.
+
 **Dates are a second, ordered view of the same values, never a second index to keep in step.**
 `DatedValueIndex` (`dated-value-index.ts`) is fed only by `PropertyValues.set` and `delete`, so a value is in
 it exactly while the property-value index holds it; every rename, delete, `retain`, `clear` and `load` goes

@@ -59,7 +59,7 @@ interface PropertyValueIndexConstructorParams {
 }
 
 interface PropertyValueIndexRefreshParams {
-  readonly frontmatter: FrontMatterCache | undefined;
+  readonly frontmatter: FrontMatterCache | null | undefined;
   readonly path: string;
 }
 
@@ -583,7 +583,7 @@ export class PropertyValueIndex {
  * @param propertyName - The property name, matched exactly.
  * @returns The values, or `null` when the note does not carry the property at all.
  */
-export function readPropertyValues(frontmatter: FrontMatterCache | undefined, propertyName: string): null | string[] {
+export function readPropertyValues(frontmatter: FrontMatterCache | null | undefined, propertyName: string): null | string[] {
   if (!frontmatter || !Object.hasOwn(frontmatter, propertyName)) {
     return null;
   }

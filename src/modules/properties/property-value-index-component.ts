@@ -276,13 +276,14 @@ export class PropertyValueIndexComponent extends LayoutReadyComponent {
   /**
    * Registers each property of a note that holds dates, by its assigned type or by its name.
    *
-   * @param frontmatter - The note's frontmatter.
+   * @param frontmatter - The note's frontmatter. Obsidian's typings leave `null` out, but its upgrade of a
+   *   cache entry saved by an old version writes `null` where the frontmatter was a YAML list.
    * @returns Whether any of them is new.
    */
-  private registerDateProperties(frontmatter: FrontMatterCache = {}): boolean {
+  private registerDateProperties(frontmatter: FrontMatterCache | null | undefined): boolean {
     let isNew = false;
 
-    for (const propertyName of Object.keys(frontmatter)) {
+    for (const propertyName of Object.keys(frontmatter ?? {})) {
       if (isDatePropertyName(this.app, this.pluginSettingsComponent.settings, propertyName)) {
         isNew = this.propertyValueIndex.register(propertyName) || isNew;
       }

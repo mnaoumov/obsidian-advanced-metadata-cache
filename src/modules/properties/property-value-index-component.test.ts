@@ -1,4 +1,7 @@
-import type { App as AppOriginal } from 'obsidian';
+import type {
+  App as AppOriginal,
+  CachedMetadata
+} from 'obsidian';
 import type { TFile } from 'obsidian-test-mocks/obsidian';
 
 import { setTimeoutAsync } from '@mnaoumov/typescript-lib/async';
@@ -256,6 +259,24 @@ describe('PropertyValueIndexComponent', () => {
       { path: 'Alpha.md', propertyName: 'birthday', value: '1990-10-26' },
       { path: 'Beta.md', propertyName: 'created', value: '2026-10-25T09:30' }
     ]);
+  });
+
+  it('should build, and follow a change, when Obsidian holds a null frontmatter for a note', async () => {
+    // What Obsidian's upgrade of an old cache entry leaves where the frontmatter was a YAML list.
+    const upgradedCache = castTo<CachedMetadata>({ frontmatter: null });
+    createNote('Alpha.md', '---\ndate: 2026-10-26\n---\n');
+    const upgraded = createNote('Upgraded.md', '---\n- a\n---\n');
+    const getFileCache = app.metadataCache.getFileCache.bind(app.metadataCache);
+    vi.spyOn(app.metadataCache, 'getFileCache').mockImplementation((file) => file.path === upgraded.path ? upgradedCache : getFileCache(file));
+
+    await load();
+
+    expect(component.isBuilt).toBe(true);
+    expect(index.getPathsWithProperty('date')).toEqual(['Alpha.md']);
+
+    app.metadataCache.trigger('changed', upgraded, '', upgradedCache);
+
+    expect(index.getPathsWithProperty('date')).toEqual(['Alpha.md']);
   });
 
   it('should register a date-typed property a changed note introduces, and read it from every note', async () => {
