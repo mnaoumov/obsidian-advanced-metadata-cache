@@ -19,8 +19,8 @@ import { TFile } from 'obsidian';
 import type { PluginSettingsComponent } from '../../plugin-settings-component.ts';
 import type { BacklinkCacheComponent } from './backlink-cache-component.ts';
 
+import { GetCachePatchComponent } from '../../get-cache-patch-component.ts';
 import { reloadBacklinksView } from './backlink-core-plugin.ts';
-import { MetadataCacheGetCachePatchComponent } from './patches/metadata-cache-get-cache-patch-component.ts';
 
 export function isCanvasPluginEnabled(app: App): boolean {
   return !!app.internalPlugins.getEnabledPluginById(InternalPluginName.Canvas);
@@ -59,8 +59,8 @@ export class CanvasComponent extends ComponentEx {
 
   public override onload(): void {
     this.addChild(
-      new MetadataCacheGetCachePatchComponent({
-        canvasComponent: this,
+      new GetCachePatchComponent({
+        entries: canvasMetadataCacheMap,
         metadataCache: this.app.metadataCache
       })
     );

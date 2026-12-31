@@ -530,19 +530,17 @@ describe('CanvasComponent.onload', () => {
 
     component.load();
 
-    vi.mocked(isCanvasFile).mockReturnValue(false);
     const nonCanvasResult = app.metadataCache.getCache('test.md');
     expect(originalGetCache).toHaveBeenCalled();
     expect(nonCanvasResult).toEqual({ sections: [] });
 
     // Before the plugin has parsed the canvas, Obsidian's own `{}` goes through: a null makes core `resolveLinks` drop it.
-    vi.mocked(isCanvasFile).mockReturnValue(true);
     const result = app.metadataCache.getCache('uncached.canvas');
     expect(result).toEqual({});
+    expect(component.getCache('uncached.canvas')).toBeNull();
   });
 
   it('should answer null from getCache for a canvas neither Obsidian nor the plugin knows', () => {
-    vi.mocked(isCanvasFile).mockReturnValue(true);
     const { app, component } = createComponent();
     vi.mocked(app.metadataCache.getCache).mockReturnValue(null);
 

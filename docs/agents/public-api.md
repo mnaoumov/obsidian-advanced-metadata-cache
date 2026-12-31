@@ -46,3 +46,15 @@ file's own declarations.
 
 A new module that makes a core method faster replaces it with Obsidian's signature intact; anything it
 offers beyond that answer is a new API member, added under a minor contract bump.
+
+## What a `getCache` patch may cost
+
+Every `getFileCache` of every plugin runs through each `getCache` patch, and plugins walk the whole vault with it. So a
+module that supplies metadata through `getCache` adds a `GetCachePatchComponent` (`src/get-cache-patch-component.ts`)
+over its own map of entries, and never a `registerMethodPatch` of its own. That library helper builds a params object, a
+closure and a bound function per call, which cost more than core's `getCache` itself. The component is a raw function
+patch that looks the path up in the map: it never resolves the path to a file, and never parses its extension.
+
+Measured on 2026-12-31 in real Obsidian over 38,052 notes, best of 60 walks: 7 to 9 ms with the plugin off, 19.2 ms with
+the two `registerMethodPatch` patches it had before (297 ns added per call), 8.5 to 10.9 ms now (37 to 68 ns added).
+`get-cache-patch-overhead.desktop-performance.integration.test.ts` holds the bound, and fails on the old code.

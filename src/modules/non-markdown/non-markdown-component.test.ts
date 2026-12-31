@@ -131,6 +131,27 @@ describe('NonMarkdownComponent', () => {
     expect(app.metadataCache.getCache('alpha.mdx')?.headings?.[0]?.heading).toBe('Alpha');
   });
 
+  it('leaves getCache unpatched until it has an entry to supply, and patches it once', async () => {
+    const coreGetCache = app.metadataCache.getCache;
+    await load();
+    app.vault.trigger('create', app.vault.createSync__('note.md', '# Note'));
+    await settle();
+    expect(app.metadataCache.getCache).toBe(coreGetCache);
+
+    app.vault.trigger('create', app.vault.createSync__('alpha.mdx', '# Alpha'));
+    await settle();
+    const patchedGetCache = app.metadataCache.getCache;
+    expect(patchedGetCache).not.toBe(coreGetCache);
+
+    app.vault.trigger('create', app.vault.createSync__('bravo.mdx', '# Bravo'));
+    await settle();
+    expect(app.metadataCache.getCache('bravo.mdx')?.headings?.[0]?.heading).toBe('Bravo');
+    expect(app.metadataCache.getCache).toBe(patchedGetCache);
+
+    component.unload();
+    expect(app.metadataCache.getCache).toBe(coreGetCache);
+  });
+
   it('preserves another metadata owner and avoids duplicate enumeration', async () => {
     app.vault.createSync__('alpha.mdx', '[[bravo]]');
     native.set('alpha.mdx', { frontmatter: { owner: 'native' } });

@@ -11,7 +11,7 @@ import {
 
 /*
  * Functional "still useful" guard for the getCache canvas patch
- * (MetadataCacheGetCachePatchComponent). It is not a perf optimization — it gives
+ * (GetCachePatchComponent). It is not a perf optimization — it gives
  * canvas files a metadata cache (parsed node links) that Obsidian natively does not
  * provide (Obsidian resolves canvas backlinks natively since 1.12.4 but still leaves the
  * per-file getCache empty for canvas files). This test creates a canvas whose text node

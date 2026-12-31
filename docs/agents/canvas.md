@@ -3,7 +3,7 @@
 ## Invariant: the canvas entry lives in memory only
 
 `CanvasComponent` answers `getCache()` for a canvas from its own map, through
-`MetadataCacheGetCachePatchComponent`, and must never `saveFileCache` / `saveMetaCache` it. Obsidian keeps
+`GetCachePatchComponent`, and must never `saveFileCache` / `saveMetaCache` it. Obsidian keeps
 a canvas's persisted hash empty. A real hash there makes core `iterateAllRefs` count each canvas reference
 twice, once from the cache and once from the canvas link updater. It also hands `Advanced Canvas`, which keys
 its full entry on that same content hash, a links-only entry with no `frontmatter`. It reuses that entry until
