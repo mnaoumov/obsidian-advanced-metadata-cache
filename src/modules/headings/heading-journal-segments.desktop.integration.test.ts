@@ -312,7 +312,7 @@ async function startEditBurst(): Promise<BurstStartResult> {
         state.edits++;
         const content = `# Burst\nedit ${String(state.edits)}\n`;
         const edit: Promise<unknown> = file ? app.vault.modify(file, content) : app.vault.create(notePath, content);
-        edit.catch((error: unknown) => {
+        edit.catch((error) => {
           state.error ??= String(error);
         });
       }, intervalMs);

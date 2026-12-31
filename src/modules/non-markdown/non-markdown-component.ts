@@ -184,7 +184,7 @@ export class NonMarkdownComponent extends LayoutReadyComponent {
         this.caches.delete(path);
       }
       this.notify(file, content, this.app.metadataCache.getFileCache(file) ?? {});
-    }).catch((error: unknown) => {
+    }).catch((error) => {
       if (this.isCurrent({ file, generation, path, revision })) {
         this.caches.delete(path);
         this.notify(file, '', this.app.metadataCache.getFileCache(file) ?? {});

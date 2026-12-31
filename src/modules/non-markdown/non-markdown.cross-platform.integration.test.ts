@@ -124,7 +124,7 @@ describe('non-Markdown metadata', () => {
           type BasesEntryConstructor = new (context: BasesContext, file: TFile) => BasesEntry;
           const Entry = obsidianModule.BasesEntry as BasesEntryConstructor;
           const entry = source ? new Entry({ app, formulas: {} }, source) : null;
-          const baseProperty: unknown = entry?.getRawProperty('status');
+          const baseProperty = entry?.getRawProperty('status');
           const property: unknown = cache?.frontmatter?.['status'];
           return {
             backlinks: target ? app.metadataCache.getBacklinksForFile(target).keys() : [],

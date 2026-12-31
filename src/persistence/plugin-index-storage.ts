@@ -281,7 +281,7 @@ function checkLegacyIndex(kind: PluginIndexStorageConstructorParams['kind'], jso
     }
     const value: unknown = JSON.parse(json);
     return typeof value === 'object' && value !== null && 'version' in value && value.version === 1 && 'properties' in value
-      && typeof value.properties === 'object' && value.properties !== null && Object.values(value.properties).every((paths: unknown) => typeof paths === 'object' && paths !== null && Object.values(paths).every((values: unknown) => Array.isArray(values) && values.every((member: unknown) => typeof member === 'string')));
+      && typeof value.properties === 'object' && value.properties !== null && Object.values(value.properties).every((paths) => typeof paths === 'object' && paths !== null && Object.values(paths).every((values) => Array.isArray(values) && values.every((member) => typeof member === 'string')));
   } catch {
     return false;
   }

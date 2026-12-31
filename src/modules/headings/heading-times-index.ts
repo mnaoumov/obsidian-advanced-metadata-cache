@@ -1021,7 +1021,7 @@ export function parsePersistedHeadingTimes(json: string): null | PersistedHeadin
 
   return {
     notes: Object.fromEntries(
-      Object.entries(persisted.notes).flatMap(([path, note]: [string, unknown]): [string, NoteHeadingTimes][] => isNoteHeadingTimes(note) ? [[path, ensureHeadingIds(note)]] : [])
+      Object.entries(persisted.notes).flatMap(([path, note]): [string, NoteHeadingTimes][] => isNoteHeadingTimes(note) ? [[path, ensureHeadingIds(note)]] : [])
     ),
     version: PERSISTED_VERSION
   };
@@ -1049,7 +1049,7 @@ function isHeadingTimesRecord(value: unknown): value is HeadingTimesRecord {
 
 function isSpentByDevice(value: unknown): value is SpentByDevice {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-    && Object.values(value).every((duration: unknown) => typeof duration === 'number' && Number.isFinite(duration) && duration >= 0);
+    && Object.values(value).every((duration) => typeof duration === 'number' && Number.isFinite(duration) && duration >= 0);
 }
 
 function isTime(value: unknown): value is null | number {

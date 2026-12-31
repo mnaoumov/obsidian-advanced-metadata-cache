@@ -163,7 +163,7 @@ async function runScenario(buttonText: string): Promise<SettingsMigrationProbeRe
       await settlementPromise;
       const migrateSettingsResult = await migrationPromise;
 
-      const savedRecord: unknown = await plugin.loadData();
+      const savedRecord = await plugin.loadData();
       function readSavedValue(key: string): unknown {
         return typeof savedRecord !== 'object' || savedRecord === null ? undefined : Object.entries(savedRecord).find(([entryKey]) => entryKey === key)?.[1];
       }

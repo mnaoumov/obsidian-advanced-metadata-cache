@@ -34,7 +34,7 @@ interface BasesController {
 export function refreshOpenBases(app: App): number {
   let count = 0;
   for (const leaf of app.workspace.getLeavesOfType('bases')) {
-    const controller: unknown = (leaf.view as Partial<Record<'controller', unknown>>).controller;
+    const controller = (leaf.view as Partial<Record<'controller', unknown>>).controller;
     if (!isBasesController(controller)) {
       continue;
     }

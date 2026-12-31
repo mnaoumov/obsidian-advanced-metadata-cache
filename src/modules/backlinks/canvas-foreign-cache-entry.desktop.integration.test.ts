@@ -82,7 +82,7 @@ describe('canvas backlinks while another plugin answers the canvas entry', () =>
         };
 
         const metadataCache = app.metadataCache;
-        const hasOwnGetCache = Object.hasOwn(metadataCache, 'getCache');
+        const hasOwnGetCache = Object.getOwnPropertyDescriptor(metadataCache, 'getCache') !== undefined;
         const previousGetCache = metadataCache.getCache;
         metadataCache.getCache = function getCache(path: string): ReturnType<typeof previousGetCache> {
           return path === canvas.path ? foreignEntry as ReturnType<typeof previousGetCache> : previousGetCache.call(this, path);

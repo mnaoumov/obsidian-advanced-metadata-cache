@@ -646,7 +646,7 @@ function parsePersistedPropertyValues(json: string): null | PersistedPropertyVal
     }
 
     properties[propertyName] = Object.fromEntries(
-      Object.entries(valuesByPath).flatMap(([path, values]: [string, unknown]): [string, string[]][] => isStringArray(values) ? [[path, values]] : [])
+      Object.entries(valuesByPath).flatMap(([path, values]): [string, string[]][] => isStringArray(values) ? [[path, values]] : [])
     );
   }
 
