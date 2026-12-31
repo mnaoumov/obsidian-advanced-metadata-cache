@@ -39,8 +39,12 @@ export class MetadataCacheGetCachePatchComponent extends MonkeyAroundComponent {
         // Obsidian answers `{}` for a canvas. A non-empty answer is another plugin's full canvas entry
         // (`Advanced Canvas` builds one with the `frontmatter` and the node links), so it wins over the
         // links-only one here, whichever of the two patches was installed first.
+        //
+        // Until the plugin has parsed the canvas, that `{}` is handed on as it is, never turned into `null`: core
+        // `resolveLinks` drops a file with no cache, and Obsidian queues a canvas for resolution only once, so a
+        // `null` here left the canvas without `resolvedLinks` until it was modified again.
         const cache = fallback();
-        return cache && Object.keys(cache).length > 0 ? cache : this.canvasComponent.getCache(path);
+        return cache && Object.keys(cache).length > 0 ? cache : this.canvasComponent.getCache(path) ?? cache;
       }
     });
   }
