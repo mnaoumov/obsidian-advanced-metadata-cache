@@ -13,7 +13,7 @@ import {
 
 /*
  * Real-Obsidian regression guard that the `getCache` patch
- * (src/patches/metadata-cache-get-cache-patch-component.ts) is O(1) per call and does
+ * (src/get-cache-patch-component.ts) is O(1) per call and does
  * NOT scale with vault size — including for paths that do not resolve to a file.
  *
  * This guards the bulk-deletion fix. The patch previously
@@ -21,8 +21,8 @@ import {
  * case-insensitive `getAbstractFileByPath` lookup. That lookup is O(1) on a HIT but does
  * an O(vault) scan on a MISS — and during/after deletion (real or `Advanced Exclude`'s
  * synthetic hide) the path is exactly a miss, so `getCache` became O(vault) per call
- * (measured ~4.5 ms/call at 20k files vs ~0.0005 ms native). The fix routes by the path's
- * `.canvas` extension string instead, so both hits and misses are O(1).
+ * (measured ~4.5 ms/call at 20k files vs ~0.0005 ms native). The patch looks the path up in
+ * its own map instead and never resolves it, so both hits and misses are O(1).
  *
  * The MISSING path below is the case that regressed; run at two scales (BC_PERF_VAULT_SIZE)
  * to confirm flatness. The absolute cap has a wide margin over the observed ~0.001 ms/call
@@ -43,6 +43,14 @@ const SCENARIO_TIMEOUT_IN_MS = 600_000;
  * 300 and 20k files; this leaves a wide margin while still catching an O(vault) regression.
  */
 const MAX_PATCHED_GET_CACHE_PER_CALL_IN_MS = 0.05;
+
+const CANVAS_PATH = 'get-cache-patch-overhead.canvas';
+const WALK_ROUNDS = 60;
+
+/*
+ * Ceiling for what the patches add to one `getFileCache` of a Markdown note, in nanoseconds.
+ */
+const MAX_ADDED_PER_CALL_IN_NS = 150;
 
 describe('getCache patch per-call overhead', () => {
   it('is O(1) and sub-millisecond in isolation, not scaling with vault size', async () => {
@@ -131,5 +139,79 @@ describe('getCache patch per-call overhead', () => {
      */
     expect(result.patchedWithCachePerCallMs).toBeLessThan(MAX_PATCHED_GET_CACHE_PER_CALL_IN_MS);
     expect(result.patchedMissingPerCallMs).toBeLessThan(MAX_PATCHED_GET_CACHE_PER_CALL_IN_MS);
+  }, SCENARIO_TIMEOUT_IN_MS);
+
+  /*
+   * Every `getFileCache` of every plugin pays for the patches, and plugins walk the whole vault with it. The best
+   * round of many is compared, on and off, because a loaded machine only ever makes a round slower.
+   */
+  it('adds next to nothing to a walk over every Markdown note', async () => {
+    const result = await evalInObsidian({
+      async callback({
+        app,
+        CANVAS_PATH: canvasPath,
+        INDEX_POLL_IN_MS: pollMs,
+        INDEX_WAIT_IN_MS: waitMs,
+        PLUGIN_ID: pluginId,
+        WALK_ROUNDS: rounds,
+        WITH_CACHE_PATH: withCachePath
+      }) {
+        const metadataCache = app.metadataCache;
+        const deadline = Date.now() + waitMs;
+        while (!metadataCache.getCache(withCachePath) && Date.now() < deadline) {
+          await sleep(pollMs);
+        }
+
+        // With one canvas in the vault the plugin has an entry to supply, so the patch cannot take its empty path.
+        const canvas = await app.vault.create(
+          canvasPath,
+          JSON.stringify({ edges: [], nodes: [{ file: withCachePath, height: 100, id: 'node', type: 'file', width: 100, x: 0, y: 0 }] })
+        );
+        try {
+          while (!metadataCache.getFileCache(canvas)?.frontmatterLinks && Date.now() < deadline) {
+            await sleep(pollMs);
+          }
+          const isCanvasSupplied = !!metadataCache.getFileCache(canvas)?.frontmatterLinks;
+
+          const notes = app.vault.getMarkdownFiles();
+          const patchedMs = measureBestWalk();
+          await app.plugins.disablePlugin(pluginId);
+          const nativeMs = measureBestWalk();
+          await app.plugins.enablePlugin(pluginId);
+
+          return { isCanvasSupplied, nativeMs, noteCount: notes.length, patchedMs };
+
+          function measureBestWalk(): number {
+            let best = Infinity;
+            for (let round = 0; round < rounds; round++) {
+              const start = performance.now();
+              for (const note of notes) {
+                metadataCache.getFileCache(note);
+              }
+              best = Math.min(best, performance.now() - start);
+            }
+            return best;
+          }
+        } finally {
+          await app.vault.delete(canvas);
+        }
+      },
+      input: {
+        CANVAS_PATH,
+        INDEX_POLL_IN_MS,
+        INDEX_WAIT_IN_MS,
+        PLUGIN_ID,
+        WALK_ROUNDS,
+        WITH_CACHE_PATH
+      },
+      vaultPath: getTemporaryVault().path
+    });
+
+    const NANOSECONDS_PER_MILLISECOND = 1_000_000;
+    const addedPerCallInNs = (result.patchedMs - result.nativeMs) / result.noteCount * NANOSECONDS_PER_MILLISECOND;
+    console.warn('[getFileCache walk]', { ...result, addedPerCallInNs });
+
+    expect(result.isCanvasSupplied).toBe(true);
+    expect(addedPerCallInNs).toBeLessThan(MAX_ADDED_PER_CALL_IN_NS);
   }, SCENARIO_TIMEOUT_IN_MS);
 });

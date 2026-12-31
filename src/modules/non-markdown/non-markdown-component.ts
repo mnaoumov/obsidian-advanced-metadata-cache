@@ -18,6 +18,7 @@ import { noopAsync } from '@mnaoumov/typescript-lib/function';
 import type { PluginSettingsComponent } from '../../plugin-settings-component.ts';
 import type { MetadataParsers } from './metadata-parsers.ts';
 
+import { GetCachePatchComponent } from '../../get-cache-patch-component.ts';
 import { NoteReaderComponent } from '../../note-reader-component.ts';
 import { isPluginDataPath } from '../../persistence/storage-paths.ts';
 import { normalizeMetadataExtension } from './metadata-parsers.ts';
@@ -48,6 +49,7 @@ export class NonMarkdownComponent extends LayoutReadyComponent {
   private readonly pluginSettingsComponent: PluginSettingsComponent;
   private readonly revisions = new Map<string, symbol>();
   private settingsKey = '';
+  private suppliedCachePatch: GetCachePatchComponent | null = null;
 
   public constructor(params: NonMarkdownComponentConstructorParams) {
     super(params.app);
@@ -65,15 +67,6 @@ export class NonMarkdownComponent extends LayoutReadyComponent {
     this.addChild(this.noteReader);
     const patches = this.addChild(new MonkeyAroundComponent());
     const metadataCache = this.app.metadataCache;
-    patches.registerMethodPatch({
-      $object: metadataCache,
-      methodName: 'getCache',
-      patchHandler: ({ fallback, originalArguments: [path] }) => {
-        const cache = this.caches.get(path);
-        const original = fallback();
-        return !cache || (original && Object.keys(original).length > 0) ? original : cache;
-      }
-    });
     patches.registerMethodPatch({
       $object: metadataCache,
       methodName: 'iterateAllRefs',
@@ -180,6 +173,7 @@ export class NonMarkdownComponent extends LayoutReadyComponent {
       }
       if (cache) {
         this.caches.set(path, cache);
+        this.ensureGetCachePatched();
       } else {
         this.caches.delete(path);
       }
@@ -191,6 +185,15 @@ export class NonMarkdownComponent extends LayoutReadyComponent {
       }
       console.error('Non-Markdown metadata parsing failed', path, error);
     });
+  }
+
+  /**
+   * Patches `getCache` with the first entry rather than at load, so a vault with no such file, which is the default,
+   * pays nothing for this module on any `getFileCache`. It stays until the module unloads: taking it off and putting it
+   * back would leave a dead wrapper behind each time another plugin had patched above it.
+   */
+  private ensureGetCachePatched(): void {
+    this.suppliedCachePatch ??= this.addChild(new GetCachePatchComponent({ entries: this.caches, metadataCache: this.app.metadataCache }));
   }
 
   private isCurrent(params: ParseAttempt): boolean {
