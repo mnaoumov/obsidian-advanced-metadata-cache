@@ -290,6 +290,15 @@ describe('PluginIndexStorage', () => {
     expect(JSON.parse(await second.read() ?? 'null')).toMatchObject({ notes: { 'A.md': { headings: [{ created: 10 }] } } });
   });
 
+  it('should read heading notes as the objects its JSON holds, and none from another index', async () => {
+    const headings = createStorage({ device: 'one', files: new Map(), kind: 'headings' });
+    await headings.write(headingDocument(10, 20, null));
+    const notes = await headings.readNotes();
+    expect(notes?.get('A.md')?.headings[0]).toMatchObject({ created: 10, modified: 20 });
+    expect({ notes: Object.fromEntries(notes ?? []), version: 1 }).toEqual(JSON.parse(await headings.read() ?? 'null'));
+    expect(await createStorage({ device: 'one', files: new Map(), kind: 'html' }).readNotes()).toBeNull();
+  });
+
   it('should carry history across a rename and not resurrect the retired source from an old legacy file', async () => {
     const files = new Map<string, string>();
     const first = createStorage({ device: 'one', files, kind: 'headings' });

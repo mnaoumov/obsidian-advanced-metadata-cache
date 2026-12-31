@@ -5,6 +5,7 @@ import { LocalDataStore } from '@mnaoumov/obsidian-lib/data-stores/local-data-st
 import { retryOnFileSystemTimeout } from '@mnaoumov/obsidian-lib/file-system-timeout';
 import { noopAsync } from '@mnaoumov/typescript-lib/function';
 
+import type { NoteHeadingTimes } from '../modules/headings/heading-times-index.ts';
 import type { PartialIndexStorage } from './index-storage.ts';
 import type { PluginDataSync } from './plugin-data-sync.ts';
 
@@ -129,6 +130,13 @@ export class PluginIndexStorage implements PartialIndexStorage {
     });
   }
 
+  public async readNotes(): Promise<null | ReadonlyMap<string, NoteHeadingTimes>> {
+    return await this.run(async () => {
+      const opened = await this.open();
+      return await opened.storage.readNotes?.() ?? null;
+    });
+  }
+
   public reset(path: string): void {
     this.lifecycle.push({ kind: 'reset', path });
   }
@@ -220,7 +228,7 @@ export class PluginIndexStorage implements PartialIndexStorage {
       }
       // Its lifecycle events are checked against what was read; a local cache is read by its module alone.
       if (storage instanceof SharedHeadingStorage) {
-        await storage.read();
+        await storage.readNotes();
       }
       const path = this.params.getLegacyPath?.();
       if (path && await app.vault.adapter.exists(path)) {

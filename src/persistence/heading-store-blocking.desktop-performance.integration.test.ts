@@ -36,6 +36,8 @@ interface ElectronDebugger {
 }
 
 interface HeadingIndex {
+  readonly clear: () => void;
+  readonly load: () => Promise<void>;
   readonly storage: MeasuredStorage;
 }
 
@@ -92,18 +94,25 @@ const SAVE_COUNT = 5;
  * store at each save blocked for seconds.
  */
 const MAX_SAVE_BLOCK_IN_MILLISECONDS = 200;
+/**
+ * Loading the index on start-up: opening the store, reading and merging its records, and adopting the notes. In one
+ * piece it blocked for up to a second.
+ */
+const MAX_OPEN_BLOCK_IN_MILLISECONDS = 200;
+const LONG_TASK_REPORT_DELAY_IN_MILLISECONDS = 200;
 const TIMEOUT_IN_MILLISECONDS = 600_000;
 
 describe('heading store blocking at large-vault scale', () => {
-  it('should not block while saving one changed note', async () => {
+  it('should block neither while loading the index nor while saving one changed note', async () => {
     const result = await evalInObsidian({
-      async callback({ app, HEADINGS_PER_NOTE: headingsPerNote, NOTE_COUNT: noteCount, SAVE_COUNT: saveCount }) {
+      async callback({ app, HEADINGS_PER_NOTE: headingsPerNote, LONG_TASK_REPORT_DELAY_IN_MILLISECONDS: longTaskReportDelayInMilliseconds, NOTE_COUNT: noteCount, SAVE_COUNT: saveCount }) {
         type StopProfile = (electronDebugger: ElectronDebugger) => Promise<string>;
         const plugin = app.plugins.getPlugin('advanced-metadata-cache') as HeadingsPlugin | null;
         if (!plugin) {
           throw new Error('Plugin not loaded');
         }
-        const storage = plugin.pluginApi.headingTimesIndex.storage;
+        const headingTimesIndex = plugin.pluginApi.headingTimesIndex;
+        const storage = headingTimesIndex.storage;
         const electron: unknown = window.electron;
         const remote = (electron as WindowElectron).remote;
         const electronDebugger = remote.getCurrentWebContents().debugger;
@@ -121,7 +130,7 @@ describe('heading store blocking at large-vault scale', () => {
           await storage.close?.();
 
           const open = await measure(async () => {
-            await storage.read();
+            await headingTimesIndex.load();
           });
           await storage.readChanges?.();
           let mtime = 1;
@@ -135,6 +144,7 @@ describe('heading store blocking at large-vault scale', () => {
           return { open, save };
         } finally {
           electronDebugger.detach();
+          headingTimesIndex.clear();
           await storage.close?.();
           await plugin.pluginDataSync.setSyncEnabled(false);
         }
@@ -153,26 +163,19 @@ describe('heading store blocking at large-vault scale', () => {
 
         async function measure(callback: () => Promise<void>): Promise<BlockingMeasurement> {
           await electronDebugger.sendCommand('Profiler.start');
-          let isDone = false;
           let longestBlockInMilliseconds = 0;
-          const { port1, port2 } = new MessageChannel();
-          const start = performance.now();
-          let last = start;
-          // A message task runs between any two tasks, so the longest gap between two of them is the longest block.
-          port1.addEventListener('message', () => {
-            const now = performance.now();
-            longestBlockInMilliseconds = Math.max(longestBlockInMilliseconds, now - last);
-            last = now;
-            if (!isDone) {
-              port2.postMessage(null);
-            }
+          // The browser reports every task of 50 ms or more. A probe that posts messages to itself starved the test's own connection.
+          const observer = new PerformanceObserver((list) => {
+            addLongTasks(list.getEntries());
           });
-          port1.start();
-          port2.postMessage(null);
+          observer.observe({ entryTypes: ['longtask'] });
+          const start = performance.now();
           await callback();
           const durationInMilliseconds = performance.now() - start;
-          longestBlockInMilliseconds = Math.max(longestBlockInMilliseconds, performance.now() - last);
-          isDone = true;
+          // The last task is reported only after it ends.
+          await sleep(longTaskReportDelayInMilliseconds);
+          addLongTasks(observer.takeRecords());
+          observer.disconnect();
 
           const { profile } = JSON.parse(await stopProfile(electronDebugger)) as StopProfileResult;
           const nodesById = new Map(profile.nodes.map((node) => [node.id, node]));
@@ -192,12 +195,17 @@ describe('heading store blocking at large-vault scale', () => {
             functionsInMilliseconds: [...times].sort(([, left], [, right]) => right - left).slice(0, 25).map(([name, time]) => `${name || '(anonymous)'} ${time.toFixed(0)}`),
             longestBlockInMilliseconds
           };
+
+          function addLongTasks(entries: PerformanceEntryList): void {
+            longestBlockInMilliseconds = Math.max(longestBlockInMilliseconds, ...entries.map((entry) => entry.duration));
+          }
         }
       },
-      input: { HEADINGS_PER_NOTE, NOTE_COUNT, SAVE_COUNT },
+      input: { HEADINGS_PER_NOTE, LONG_TASK_REPORT_DELAY_IN_MILLISECONDS, NOTE_COUNT, SAVE_COUNT },
       vaultPath: getTemporaryVault().path
     });
     console.warn(`Blocking of a heading store with ${String(NOTE_COUNT)} notes:`, JSON.stringify(result, null, 2));
+    expect(result.open.longestBlockInMilliseconds).toBeLessThan(MAX_OPEN_BLOCK_IN_MILLISECONDS);
     expect(result.save.longestBlockInMilliseconds).toBeLessThan(MAX_SAVE_BLOCK_IN_MILLISECONDS);
   }, TIMEOUT_IN_MILLISECONDS);
 });
