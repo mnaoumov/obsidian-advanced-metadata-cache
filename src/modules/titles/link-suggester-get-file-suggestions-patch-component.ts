@@ -77,9 +77,11 @@ export class LinkSuggesterGetFileSuggestionsPatchComponent extends MonkeyAroundC
     this.registerMethodPatch({
       $object: Object.getPrototypeOf(suggestManager) as FileSuggestManager,
       methodName: 'getFileSuggestions',
-      patchHandler: async ({ fallback, originalArguments: [, query] }) => {
+      patchHandler: async ({ fallback, originalArguments: [runner, query] }) => {
         const items = await fallback();
-        return [...items, ...this.getCommonAliasItems(query, items as LinkSuggesterItem[])];
+
+        // The next key press cancels a search, and Obsidian then throws its answer away.
+        return runner.isCancelled() ? items : [...items, ...this.getCommonAliasItems(query, items as LinkSuggesterItem[])];
       }
     });
   }

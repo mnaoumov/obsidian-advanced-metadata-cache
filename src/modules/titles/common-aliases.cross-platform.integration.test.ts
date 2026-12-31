@@ -6,7 +6,8 @@
  * - The core Quick switcher and the core `[[` autocomplete find a person by a short form the note does not hold, once per
  *   person, and a short form that belongs to two names finds both people.
  * - A person whose own `aliases` hold the short form is listed above the ones found by a guess.
- * - A search by the last name lists no guess, and neither does an empty `[[`.
+ * - A search by the last name lists no guess, and neither does an empty `[[`, nor a search by words on both sides of a
+ *   long name, which Obsidian scores higher for the derived name, since its matched words are closer.
  * - The guess is no name of the note: the API's titles and reverse lookup do not have it.
  * - The autocomplete offers none of it unless titles are offered there.
  *
@@ -48,6 +49,7 @@ interface CommonAliasesResult {
   readonly autocompleteByShortForm: Entry[];
   readonly error: null | string;
   readonly pathsByGuess: string[];
+  readonly switcherByLastAndMiddleName: Entry[];
   readonly switcherByLastName: Entry[];
   readonly switcherByShortForm: Entry[];
   readonly titles: string[];
@@ -90,6 +92,7 @@ const NOTES = [
   { content: '---\nfirstName: Alexandra\nlastName: Zulubravo\n---\n', path: ALEXANDRA_PATH },
   { content: '---\nfirstName: Peter\nlastName: Zulubravo\naliases:\n  - Quasha Zulubravo\n---\n', path: NICKNAMED_PATH }
 ];
+const MIDDLE_NAMED_NOTE = { content: '---\nfirstName: Constantinople\nmiddleName: Wintergreen\nlastName: Quicksilver\n---\n', path: 'Middle named.md' };
 const FRONTMATTER_WAIT_IN_MS = 10_000;
 const POLL_IN_MS = 100;
 const SCENARIO_TIMEOUT_IN_MS = 120_000;
@@ -98,11 +101,11 @@ describe('Common aliases', () => {
   beforeAll(async () => {
     const result = await applyPluginSettings({
       // `Quasha` is made up, so no other note of the shared vault matches it.
-      commonAliases: [['Alexander', 'Alex', 'Quasha'], ['Alexandra', 'Quasha']],
+      commonAliases: [['Alexander', 'Alex', 'Quasha'], ['Alexandra', 'Quasha'], ['Constantinople', 'Quo']],
       isNamesModuleEnabled: true,
       isTitlesModuleEnabled: true,
       shouldOfferTitlesInLinkSuggestions: true,
-      titleNamePatterns: [['lastName', 'firstName'], ['firstName', 'lastName']]
+      titleNamePatterns: [['lastName', 'firstName'], ['firstName', 'lastName'], ['lastName', 'firstName', 'middleName']]
     });
     expect(result.error).toBeNull();
   }, SCENARIO_TIMEOUT_IN_MS);
@@ -141,6 +144,13 @@ describe('Common aliases', () => {
     for (const entries of [result.switcherByLastName, result.autocompleteByLastName, result.autocompleteByEmptyQuery]) {
       expect(entries.filter((entry) => entry.path !== NICKNAMED_PATH && entry.alias.includes('Quasha'))).toEqual([]);
     }
+  }, SCENARIO_TIMEOUT_IN_MS);
+
+  it('lists no guess that only the shorter form between the matched words scores higher', async () => {
+    const result = await runScenario();
+
+    expect(result.error).toBeNull();
+    expect(result.switcherByLastAndMiddleName).toEqual([{ alias: 'Quicksilver Constantinople Wintergreen', path: MIDDLE_NAMED_NOTE.path }]);
   }, SCENARIO_TIMEOUT_IN_MS);
 
   it('gives other plugins no guess as a name', async () => {
@@ -184,6 +194,7 @@ async function runScenario(): Promise<CommonAliasesResult> {
         autocompleteByShortForm: [],
         error: null,
         pathsByGuess: [],
+        switcherByLastAndMiddleName: [],
         switcherByLastName: [],
         switcherByShortForm: [],
         titles: []
@@ -249,6 +260,7 @@ async function runScenario(): Promise<CommonAliasesResult> {
           autocompleteByShortForm: await readAutocomplete('Quasha'),
           error: null,
           pathsByGuess: api.getPathsByName('Quasha Zulubravo') ?? [],
+          switcherByLastAndMiddleName: readSwitcher('Quicksilver Wintergreen'),
           switcherByLastName: readSwitcher('Zulubravo'),
           switcherByShortForm: readSwitcher('Quasha'),
           titles: api.getTitles(alexanderPath)
@@ -260,7 +272,7 @@ async function runScenario(): Promise<CommonAliasesResult> {
     input: {
       ALEXANDER_PATH,
       FRONTMATTER_WAIT_IN_MS,
-      NOTES,
+      NOTES: [...NOTES, MIDDLE_NAMED_NOTE],
       POLL_IN_MS
     },
     vaultPath: getTemporaryVault().path

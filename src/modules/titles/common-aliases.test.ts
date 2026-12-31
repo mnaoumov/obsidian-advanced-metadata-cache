@@ -1,5 +1,6 @@
 import type {
   App as AppOriginal,
+  SearchMatchPart,
   SearchResult,
   TFile as TFileOriginal
 } from 'obsidian';
@@ -26,14 +27,28 @@ import {
 
 /*
  * The shared mock scores a better match LOWER, the reverse of Obsidian, and what is tested here is which score wins. So
- * this stand-in keeps the two facts of Obsidian's scoring that matter: `0` is perfect, and each character before the
- * match costs 0.001.
+ * this stand-in keeps the facts of Obsidian's scoring that matter: `0` is perfect, each gap between the matched words
+ * costs 1, each character in the gaps 0.01, and each character before the match 0.001.
  */
 vi.mock('obsidian', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   prepareFuzzySearch: (query: string) => (text: string): null | SearchResult => {
-    const index = text.toLowerCase().indexOf(query.toLowerCase());
-    return index === -1 ? null : { matches: [[index, index + query.length]], score: -index / 1000 };
+    const matches: SearchMatchPart[] = [];
+    let end = 0;
+
+    for (const word of query.toLowerCase().split(' ')) {
+      const wordStart = text.toLowerCase().indexOf(word, end);
+
+      if (wordStart === -1) {
+        return null;
+      }
+
+      end = wordStart + word.length;
+      matches.push([wordStart, end]);
+    }
+
+    const start = matches[0]?.[0] ?? 0;
+    return { matches, score: 1 - matches.length - (end - start - query.length) / 100 - start / 1000 };
   }
 }));
 
@@ -94,6 +109,14 @@ describe('findCommonAliasMatches', () => {
     expect(summarize(find({ foundFiles: [{ file, score: -3 }], names: ['Sasha Smith'], query: 'Sasha' }))).toEqual(['Sasha Smith']);
   });
 
+  it('should leave out a guess whose own words the query does not match, even when it scores better', () => {
+    // The shorter middle word brings the matched words closer, which Obsidian scores higher.
+    const written = { foundFiles: [{ file, score: -1.142 }], names: ['Smith Gus John'], titles: ['John Smith', 'Smith Konstantinos John'] };
+
+    expect(find({ ...written, query: 'Smith John' })).toEqual([]);
+    expect(summarize(find({ ...written, foundFiles: [], query: 'Smith Gus' }))).toEqual(['Smith Gus John']);
+  });
+
   it('should not judge a note by what was found about another, or about no file', () => {
     const foundFiles = [{ file: otherFile, score: 0 }, { file: null, score: 0 }];
 
@@ -121,14 +144,15 @@ interface FindParams {
   readonly isIgnored?: boolean;
   readonly names: readonly string[];
   readonly query: string;
+  readonly titles?: readonly string[];
 }
 
 function createApp(isIgnored = false): AppOriginal {
   return strictProxy<AppOriginal>({ metadataCache: { isUserIgnored: (): boolean => isIgnored } });
 }
 
-function createTitleIndex(namesByFile: Map<TFileOriginal, readonly string[]>): TitleIndex {
-  return strictProxy<TitleIndex>({ getCommonAliasNames: () => namesByFile });
+function createTitleIndex(namesByFile: Map<TFileOriginal, readonly string[]>, titles: readonly string[] = []): TitleIndex {
+  return strictProxy<TitleIndex>({ getCommonAliasNames: () => namesByFile, getTitles: () => titles });
 }
 
 function find(params: FindParams): CommonAliasMatch[] {
@@ -137,7 +161,7 @@ function find(params: FindParams): CommonAliasMatch[] {
     files: [file],
     foundFiles: params.foundFiles ?? [],
     query: params.query,
-    titleIndex: createTitleIndex(new Map([[castTo<TFileOriginal>(file), params.names]]))
+    titleIndex: createTitleIndex(new Map([[castTo<TFileOriginal>(file), params.names]]), params.titles)
   });
 }
 

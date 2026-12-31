@@ -108,6 +108,10 @@ export function createCommonAliasLookup(groups: readonly (readonly string[])[]):
 /**
  * Finds the notes a query matches by a common alias better than by anything written about them.
  *
+ * The score alone does not say so. Obsidian takes off 0.01 for each character between the matched words, so for
+ * `Smith John` the derived `Smith Gus John` can outscore the written `Smith Konstantinos John`, though the query names no
+ * short form. So a match must also touch a word the common aliases put in.
+ *
  * @param params - The query, the files to search and what was already found.
  * @returns At most one match per file, its best.
  */
@@ -152,10 +156,42 @@ export function findCommonAliasMatches(params: FindCommonAliasMatchesParams): Co
     const isDownranked = app.metadataCache.isUserIgnored(file.path);
     const score = bestMatch.score - DERIVED_SCORE - (isDownranked ? DOWNRANK_SCORE : 0);
 
-    if (score > (bestScores.get(file.path) ?? -Infinity)) {
+    if (score > (bestScores.get(file.path) ?? -Infinity) && !isMatchedByWrittenWords(bestAlias, bestMatch, titleIndex.getTitles(file))) {
       commonAliasMatches.push({ alias: bestAlias, file, isDownranked, match: { matches: bestMatch.matches, score } });
     }
   }
 
   return commonAliasMatches;
+}
+
+/**
+ * Whether a match lies wholly in the words a derived name shares with a title of the same note, which the query then
+ * matches too.
+ *
+ * @param alias - The derived name.
+ * @param match - What of it the query matched.
+ * @param titles - The note's titles.
+ * @returns Whether some title starts and ends with the words that matched.
+ */
+function isMatchedByWrittenWords(alias: string, match: SearchResult, titles: readonly string[]): boolean {
+  const aliasWords = alias.toLowerCase().split(' ');
+
+  return titles.some((title) => {
+    const titleWords = title.toLowerCase().split(' ');
+    const maxSharedCount = Math.min(aliasWords.length, titleWords.length);
+    let leadingCount = 0;
+    let trailingCount = 0;
+
+    while (leadingCount < maxSharedCount && aliasWords[leadingCount] === titleWords[leadingCount]) {
+      leadingCount++;
+    }
+
+    while (trailingCount < maxSharedCount - leadingCount && aliasWords.at(-1 - trailingCount) === titleWords.at(-1 - trailingCount)) {
+      trailingCount++;
+    }
+
+    const leadingEnd = aliasWords.slice(0, leadingCount).join(' ').length;
+    const trailingStart = alias.length - aliasWords.slice(aliasWords.length - trailingCount).join(' ').length;
+    return match.matches.every(([start, end]) => end <= leadingEnd || start >= trailingStart);
+  });
 }

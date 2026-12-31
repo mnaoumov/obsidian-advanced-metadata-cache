@@ -29,6 +29,7 @@ interface IsUserIgnoredHolder {
 }
 
 const CORE_ITEM = { path: 'Unwritten note', score: -1, type: 'linktext' };
+const RUNNER = { isCancelled: (): boolean => false };
 const PERSON = '---\nlastName: Smith\nfirstName: Alexander\n---\n';
 
 /**
@@ -78,7 +79,7 @@ describe('LinkSuggesterGetFileSuggestionsPatchComponent', () => {
   it('should add a note found by a common alias after what Obsidian found, as an alias of its path', async () => {
     component.load();
 
-    expect(await suggestManager.getFileSuggestions(null, 'Sasha')).toEqual([
+    expect(await suggestManager.getFileSuggestions(RUNNER, 'Sasha')).toEqual([
       CORE_ITEM,
       {
         alias: 'Sasha Smith',
@@ -95,30 +96,36 @@ describe('LinkSuggesterGetFileSuggestionsPatchComponent', () => {
   it('should leave the empty query to Obsidian, which lists the recent files', async () => {
     component.load();
 
-    expect(await suggestManager.getFileSuggestions(null, ' ')).toEqual([CORE_ITEM]);
+    expect(await suggestManager.getFileSuggestions(RUNNER, ' ')).toEqual([CORE_ITEM]);
+  });
+
+  it('should add nothing to a search that the next key press cancelled', async () => {
+    component.load();
+
+    expect(await suggestManager.getFileSuggestions({ isCancelled: () => true }, 'Sasha')).toEqual([CORE_ITEM]);
   });
 
   it('should offer nothing unless titles are offered in the autocomplete', async () => {
     component.load();
     settings.shouldOfferTitlesInLinkSuggestions = false;
-    expect(await suggestManager.getFileSuggestions(null, 'Sasha')).toEqual([CORE_ITEM]);
+    expect(await suggestManager.getFileSuggestions(RUNNER, 'Sasha')).toEqual([CORE_ITEM]);
 
     settings.shouldOfferTitlesInLinkSuggestions = true;
     settings.isNamesModuleEnabled = false;
-    expect(await suggestManager.getFileSuggestions(null, 'Sasha')).toEqual([CORE_ITEM]);
+    expect(await suggestManager.getFileSuggestions(RUNNER, 'Sasha')).toEqual([CORE_ITEM]);
   });
 
   it('should take the names away when the component unloads', async () => {
     component.load();
     component.unload();
 
-    expect(await suggestManager.getFileSuggestions(null, 'Sasha')).toEqual([CORE_ITEM]);
+    expect(await suggestManager.getFileSuggestions(RUNNER, 'Sasha')).toEqual([CORE_ITEM]);
   });
 
   it('should install nothing when no suggester completes links', async () => {
     castTo<EditorSuggestHolder>(app.workspace).editorSuggest = { suggests: [{}] };
     component.load();
 
-    expect(await suggestManager.getFileSuggestions(null, 'Sasha')).toEqual([CORE_ITEM]);
+    expect(await suggestManager.getFileSuggestions(RUNNER, 'Sasha')).toEqual([CORE_ITEM]);
   });
 });
