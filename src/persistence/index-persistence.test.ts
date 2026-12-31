@@ -100,7 +100,7 @@ describe('index persistence integration', () => {
     await index.synchronize();
     expect(index.getPaths()).toEqual(['Local.md']);
     await index.load();
-    expect(index.getPaths()).toEqual(['Local.md', 'Remote.md']);
+    expect(index.getPaths().sort()).toEqual(['Local.md', 'Remote.md']);
   });
 
   it('should retain the dirty flag when a newer edit arrives while a save is pending', async () => {

@@ -236,6 +236,10 @@ export class HeadingTimesIndex {
   private activeSynchronize: null | Promise<void> = null;
   private readonly app: App;
   /**
+   * The changes held back while the saved notes are being read, in the order they arrived, or `null` outside a load.
+   */
+  private deferredChanges: (() => void)[] | null = null;
+  /**
    * This device's key in each heading's {@link SpentByDevice}, named by the storage on load.
    */
   private deviceId = LOCAL_DEVICE_ID;
@@ -325,6 +329,7 @@ export class HeadingTimesIndex {
   public clear(): void {
     this.revision++;
     this.generation++;
+    this.deferredChanges = null;
     this.pathRevisions.clear();
     this.savedRevision = this.revision;
     this.notes.clear();
@@ -349,6 +354,14 @@ export class HeadingTimesIndex {
    * @param path - The note's vault-relative path.
    */
   public delete(path: string): void {
+    if (
+      this.defer(() => {
+        this.delete(path);
+      })
+    ) {
+      return;
+    }
+
     this.revision++;
     this.pathRevisions.set(path, this.revision);
     const note = this.notes.get(path);
@@ -367,6 +380,14 @@ export class HeadingTimesIndex {
    * @param folderPath - The folder's vault-relative path.
    */
   public deleteSubtree(folderPath: string): void {
+    if (
+      this.defer(() => {
+        this.deleteSubtree(folderPath);
+      })
+    ) {
+      return;
+    }
+
     for (const path of this.getPathsUnder(folderPath)) {
       this.delete(path);
     }
@@ -482,30 +503,26 @@ export class HeadingTimesIndex {
   }
 
   /**
-   * Reads persisted history, preserving paths changed while the load is in flight.
+   * Reads persisted history, then applies to it, in order, every change that arrived while the load was in flight.
+   *
+   * Such a change cannot be recorded at once: without the note's saved records its headings would start over with no
+   * times, and the next save would write that over the saved ones. So until the load ends the index holds nothing, and
+   * {@link save} and {@link synchronize} do nothing.
    */
   public async load(): Promise<void> {
     this.clear();
-    const revision = this.revision;
     const generation = this.generation;
-    // A save requested before a clear may still be queued behind the one in flight: read after it, not before.
-    await this.whenSaved();
-    if (generation !== this.generation) {
-      return;
-    }
-    const notes = await this.readSavedNotes();
-    if (generation !== this.generation) {
-      return;
-    }
-    const deviceId = await this.storage.getWriterId?.();
-    if (generation !== this.generation) {
-      return;
-    }
-    this.deviceId = deviceId ?? LOCAL_DEVICE_ID;
-
-    for (const [path, note] of notes) {
-      if ((this.pathRevisions.get(path) ?? 0) <= revision) {
-        this.notes.set(path, note);
+    const deferredChanges: (() => void)[] = [];
+    this.deferredChanges = deferredChanges;
+    try {
+      await this.loadSavedNotes(generation);
+    } finally {
+      // A clear or another load meanwhile has already dropped them.
+      if (generation === this.generation) {
+        this.deferredChanges = null;
+        for (const change of deferredChanges) {
+          change();
+        }
       }
     }
   }
@@ -552,6 +569,14 @@ export class HeadingTimesIndex {
    * @param params - The note, its new parse, its `mtime` and the time to stamp changes with.
    */
   public record(params: HeadingTimesIndexRecordParams): void {
+    if (
+      this.defer(() => {
+        this.record(params);
+      })
+    ) {
+      return;
+    }
+
     const { anchoredCreated, anchorIds, mtime, path, snapshots, time } = params;
     const previous = this.notes.get(path)?.headings ?? null;
     const headings = advanceHeadingTimes({ anchoredCreated, anchorIds, carriedCreated: this.retiredCreated, previous, snapshots, time });
@@ -574,6 +599,14 @@ export class HeadingTimesIndex {
    * @param newPath - The path it has.
    */
   public rename(oldPath: string, newPath: string): void {
+    if (
+      this.defer(() => {
+        this.rename(oldPath, newPath);
+      })
+    ) {
+      return;
+    }
+
     const note = this.notes.get(oldPath);
 
     if (!note) {
@@ -599,6 +632,14 @@ export class HeadingTimesIndex {
    * @param newFolderPath - The path it has.
    */
   public renameSubtree(oldFolderPath: string, newFolderPath: string): void {
+    if (
+      this.defer(() => {
+        this.renameSubtree(oldFolderPath, newFolderPath);
+      })
+    ) {
+      return;
+    }
+
     for (const oldPath of this.getPathsUnder(oldFolderPath)) {
       this.rename(oldPath, `${newFolderPath}${oldPath.slice(oldFolderPath.length)}`);
     }
@@ -622,9 +663,15 @@ export class HeadingTimesIndex {
    * queues a copy of the index per request. A storage that commits changes alone is handed only the notes changed
    * since the last completed save.
    *
+   * Does nothing while {@link load} is in flight: the index holds no state yet, only changes to apply to the saved one.
+   *
    * @returns A promise that settles once a save holding this state has been committed.
    */
   public async save(): Promise<void> {
+    if (this.deferredChanges) {
+      return;
+    }
+
     this.pendingSaveRequest = this.captureSaveRequest();
     this.pendingSave ??= this.runPendingSave();
     await this.pendingSave;
@@ -685,6 +732,14 @@ export class HeadingTimesIndex {
    * @param mtime - Its `mtime`.
    */
   public trackEmpty(path: string, mtime: number): void {
+    if (
+      this.defer(() => {
+        this.trackEmpty(path, mtime);
+      })
+    ) {
+      return;
+    }
+
     this.storage.reset?.(path);
     this.pendingSpent.delete(path);
     this.set(path, { headings: [], mtime });
@@ -732,6 +787,17 @@ export class HeadingTimesIndex {
     }
   }
 
+  /**
+   * Holds a change back while the saved notes are being read.
+   *
+   * @param change - Applies the change, once they are.
+   * @returns Whether it was held back; otherwise the caller applies it now.
+   */
+  private defer(change: () => void): boolean {
+    this.deferredChanges?.push(change);
+    return this.deferredChanges !== null;
+  }
+
   private getPathsUnder(folderPath: string): string[] {
     const prefix = `${folderPath}/`;
     return this.getPaths().filter((path) => path.startsWith(prefix));
@@ -745,6 +811,32 @@ export class HeadingTimesIndex {
    */
   private isSaved(path: string): boolean {
     return (this.pathRevisions.get(path) ?? 0) <= this.savedRevision;
+  }
+
+  /**
+   * Reads the saved notes and this device's key into the index, unless it is cleared meanwhile.
+   *
+   * @param generation - The generation the load belongs to.
+   */
+  private async loadSavedNotes(generation: number): Promise<void> {
+    // A save requested before a clear may still be queued behind the one in flight: read after it, not before.
+    await this.whenSaved();
+    if (generation !== this.generation) {
+      return;
+    }
+    const notes = await this.readSavedNotes();
+    if (generation !== this.generation) {
+      return;
+    }
+    const deviceId = await this.storage.getWriterId?.();
+    if (generation !== this.generation) {
+      return;
+    }
+    this.deviceId = deviceId ?? LOCAL_DEVICE_ID;
+
+    for (const [path, note] of notes) {
+      this.notes.set(path, note);
+    }
   }
 
   /**
@@ -816,6 +908,11 @@ export class HeadingTimesIndex {
    * adopted, resurrected nor retired from what was read.
    */
   private async synchronizeOnce(): Promise<void> {
+    // The load reads the shared state itself, and would replace what was adopted here before it ended.
+    if (this.deferredChanges) {
+      return;
+    }
+
     const generation = this.generation;
     if (this.storage.readChanges) {
       const json = await this.storage.readChanges();

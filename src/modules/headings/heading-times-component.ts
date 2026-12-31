@@ -224,6 +224,10 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
     if (this.isUnloaded()) {
       return;
     }
+    // The load applied the changes that arrived during it; a save requested by one of them may have come too early.
+    if (this.headingTimesIndex.isDirty) {
+      this.requestSave();
+    }
     await ensureMetadataCacheReady(this.app);
     await this.catchUp();
 
@@ -360,12 +364,16 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
       snapshots: readHeadingSnapshots(content, cache?.headings),
       time
     });
-    this.headingAnchorsComponent.queue({ content, file, frontmatter: cache?.frontmatter, time });
+    // Counted from now, whatever the headings are stamped with: the user may start typing in a note just opened.
+    this.headingAnchorsComponent.queue({ content, file, frontmatter: cache?.frontmatter, time: Date.now() });
     this.requestSave();
   }
 
   /**
    * Starts tracking a note opened for the first time, with its current headings as the baseline.
+   *
+   * A note opened while the saved index loads can turn out to be tracked already. Its parse is then compared with the
+   * saved one, and what changed while nothing watched is stamped with the note's `mtime`, as the catch-up does.
    *
    * @param file - The note.
    */
@@ -381,7 +389,7 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
       return;
     }
 
-    this.recordNow({ cache: this.app.metadataCache.getFileCache(file), content, file, time: Date.now() });
+    this.recordNow({ cache: this.app.metadataCache.getFileCache(file), content, file, time: file.stat.mtime });
   }
 
   /**

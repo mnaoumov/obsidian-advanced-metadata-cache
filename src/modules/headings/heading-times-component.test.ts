@@ -8,7 +8,10 @@ import type {
 import type { TFile } from 'obsidian-test-mocks/obsidian';
 
 import { setTimeoutAsync } from '@mnaoumov/typescript-lib/async';
-import { noopAsync } from '@mnaoumov/typescript-lib/function';
+import {
+  noop,
+  noopAsync
+} from '@mnaoumov/typescript-lib/function';
 import { castTo } from '@mnaoumov/typescript-lib/object-utils';
 import { waitForAllAsyncOperations } from '@mnaoumov/typescript-test-toolkit/async-operation-tracking';
 import { strictProxy } from '@mnaoumov/typescript-test-toolkit/strict-proxy';
@@ -323,6 +326,63 @@ describe('HeadingTimesComponent', () => {
       await waitForAllAsyncOperations();
 
       expect(record).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('events while the saved index loads', () => {
+    it('should continue the history of a note opened meanwhile, and stamp what changed before with its mtime', async () => {
+      const file = createNote('Alpha.md', '# One\n\n# Two\n');
+      index.trackEmpty('Alpha.md', 0);
+      index.record({ mtime: 0, path: 'Alpha.md', snapshots: [{ bodyHash: '', level: 1, line: 0, subtreeHash: 'changed since', text: 'One' }], time: 5 });
+      await index.save();
+      let releaseLoad = noop;
+      const loadGate = new Promise<void>((resolve) => {
+        releaseLoad = resolve;
+      });
+      const readSaved = app.vault.adapter.read.bind(app.vault.adapter);
+      vi.spyOn(app.vault.adapter, 'read').mockImplementation(async (path) => {
+        if (path === DATA_FILE_PATH) {
+          await loadGate;
+        }
+        return await readSaved(path);
+      });
+      const record = vi.spyOn(index, 'record');
+
+      await component.loadWithPromises();
+      app.workspace.setLayoutReady__();
+      await setTimeoutAsync(0);
+      app.workspace.trigger('file-open', castTo<TFileOriginal>(file));
+      await setTimeoutAsync(0);
+      const recordCallCountDuringLoad = record.mock.calls.length;
+      releaseLoad();
+      await waitForAllAsyncOperations();
+
+      expect(recordCallCountDuringLoad).toBe(1);
+      expect(timesOf('Alpha.md')).toEqual([
+        { created: 5, modified: file.stat.mtime, seen: null, text: 'One' },
+        { created: file.stat.mtime, modified: file.stat.mtime, seen: null, text: 'Two' }
+      ]);
+    });
+
+    it.each([
+      ['ask for a save once the load ends, because one asked for meanwhile may have come too early', true],
+      ['not ask for a save when nothing arrived', false]
+    ])('should %s', async (_name, hasChange) => {
+      vi.spyOn(index, 'load').mockImplementation(() => {
+        if (hasChange) {
+          index.trackEmpty('Alpha.md', 0);
+        }
+        return noopAsync();
+      });
+      const save = vi.spyOn(index, 'save');
+      vi.useFakeTimers();
+      await component.loadWithPromises();
+      app.workspace.setLayoutReady__();
+      await vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_IN_MILLISECONDS + 1);
+      vi.useRealTimers();
+      await waitForAllAsyncOperations();
+
+      expect(save).toHaveBeenCalledTimes(hasChange ? 1 : 0);
     });
   });
 

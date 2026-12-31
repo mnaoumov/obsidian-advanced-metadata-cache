@@ -376,6 +376,139 @@ describe('HeadingTimesIndex', () => {
     expect(index.get('Beta.md')).toEqual(saved);
   });
 
+  describe('changes made while the load is in flight', () => {
+    const TIMES = { created: 5, modified: 6, seen: 7 };
+
+    async function loadWith(change: () => void): Promise<void> {
+      const saved = { headings: [record('A', TIMES), record('B', TIMES)], mtime: 1 };
+      await app.vault.adapter.write(DATA_FILE_PATH, JSON.stringify({ notes: { 'Folder/Alpha.md': saved }, version: 1 }));
+      const loadPromise = index.load();
+      change();
+      await loadPromise;
+    }
+
+    function timesOf(path: string): unknown {
+      return index.get(path)?.headings.map(({ created, modified, seen, text }) => ({ created, modified, seen, text }));
+    }
+
+    it('should continue the saved record of a note parsed meanwhile, and write its times back', async () => {
+      await loadWith(() => {
+        index.record({ mtime: 1, path: 'Folder/Alpha.md', snapshots: [snapshot('A'), snapshot('B')], time: 9 });
+      });
+
+      expect(timesOf('Folder/Alpha.md')).toEqual([{ ...TIMES, text: 'A' }, { ...TIMES, text: 'B' }]);
+      const expected = index.get('Folder/Alpha.md');
+      await index.save();
+      expect(parsePersistedHeadingTimes(await app.vault.adapter.read(DATA_FILE_PATH))?.notes['Folder/Alpha.md']).toEqual(expected);
+    });
+
+    it('should stamp an edit made meanwhile, with the time of the edit', async () => {
+      await loadWith(() => {
+        index.record({ mtime: 2, path: 'Folder/Alpha.md', snapshots: [snapshot('A', 'changed'), snapshot('B'), snapshot('C')], time: 9 });
+      });
+
+      expect(timesOf('Folder/Alpha.md')).toEqual([
+        { ...TIMES, modified: 9, text: 'A' },
+        { ...TIMES, text: 'B' },
+        { created: 9, modified: 9, seen: null, text: 'C' }
+      ]);
+    });
+
+    it('should give a note created anew none of the saved history', async () => {
+      await loadWith(() => {
+        index.trackEmpty('Folder/Alpha.md', 2);
+        index.record({ mtime: 2, path: 'Folder/Alpha.md', snapshots: [snapshot('A')], time: 9 });
+      });
+
+      expect(timesOf('Folder/Alpha.md')).toEqual([{ created: 9, modified: 9, seen: null, text: 'A' }]);
+    });
+
+    it.each([
+      ['a note', (): void => {
+        index.delete('Folder/Alpha.md');
+      }],
+      ['a folder', (): void => {
+        index.deleteSubtree('Folder');
+      }]
+    ])('should forget %s deleted meanwhile, in the storage too', async (_name, change) => {
+      await loadWith(change);
+
+      expect(index.getPaths()).toEqual([]);
+      expect(index.isDirty).toBe(true);
+      await index.save();
+      await index.load();
+      expect(index.getPaths()).toEqual([]);
+    });
+
+    it.each([
+      ['a note', (): void => {
+        index.rename('Folder/Alpha.md', 'Moved/Alpha.md');
+      }],
+      ['a folder', (): void => {
+        index.renameSubtree('Folder', 'Moved');
+      }]
+    ])('should move the saved history of %s renamed meanwhile', async (_name, change) => {
+      await loadWith(change);
+
+      expect(index.getPaths()).toEqual(['Moved/Alpha.md']);
+      expect(timesOf('Moved/Alpha.md')).toEqual([{ ...TIMES, text: 'A' }, { ...TIMES, text: 'B' }]);
+    });
+
+    it('should write nothing over the saved notes before they are read', async () => {
+      const saves: Promise<void>[] = [];
+      await loadWith(() => {
+        index.record({ mtime: 2, path: 'New.md', snapshots: [snapshot('New')], time: 9 });
+        saves.push(index.save());
+      });
+      await Promise.all(saves);
+
+      expect(index.isDirty).toBe(true);
+      expect(Object.keys(parsePersistedHeadingTimes(await app.vault.adapter.read(DATA_FILE_PATH))?.notes ?? {})).toEqual(['Folder/Alpha.md']);
+    });
+
+    it('should not adopt shared changes, which the load would then replace', async () => {
+      const readChanges = vi.fn(() => Promise.resolve(null));
+      const storedIndex = new HeadingTimesIndex({
+        app: castTo<AppOriginal>(app),
+        getDataFilePath: (): string => DATA_FILE_PATH,
+        pluginSettingsComponent: strictProxy<PluginSettingsComponent>({ settings }),
+        storage: { read: (): Promise<null> => Promise.resolve(null), readChanges, write: noopAsync }
+      });
+      const loadPromise = storedIndex.load();
+      const synchronizePromise = storedIndex.synchronize();
+      await loadPromise;
+      await synchronizePromise;
+      const callCountDuringLoad = readChanges.mock.calls.length;
+      await storedIndex.synchronize();
+
+      expect(callCountDuringLoad).toBe(0);
+      expect(readChanges).toHaveBeenCalledTimes(1);
+    });
+
+    it('should drop them when the index is cleared before the load ends', async () => {
+      await loadWith(() => {
+        index.record({ mtime: 2, path: 'New.md', snapshots: [snapshot('New')], time: 9 });
+        index.clear();
+      });
+
+      expect(index.getPaths()).toEqual([]);
+    });
+
+    it('should record them when the load fails', async () => {
+      const storedIndex = new HeadingTimesIndex({
+        app: castTo<AppOriginal>(app),
+        getDataFilePath: (): string => DATA_FILE_PATH,
+        pluginSettingsComponent: strictProxy<PluginSettingsComponent>({ settings }),
+        storage: { read: (): Promise<null> => Promise.reject(new Error('busy')), write: noopAsync }
+      });
+      const loadPromise = storedIndex.load();
+      storedIndex.record({ mtime: 2, path: 'New.md', snapshots: [snapshot('New')], time: 9 });
+
+      await expect(loadPromise).rejects.toThrow('busy');
+      expect(storedIndex.getPaths()).toEqual(['New.md']);
+    });
+  });
+
   it('should keep the well-formed notes of a file and drop the rest', async () => {
     const good = { headings: [record('A', { created: 1, modified: null, seen: 2 })], mtime: 1 };
     await app.vault.adapter.write(
