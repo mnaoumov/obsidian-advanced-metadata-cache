@@ -1,5 +1,29 @@
 # CHANGELOG
 
+## 2.21.0
+
+This release has 2 new features, 3 fixes, 1 improvement and 2 documentation changes. 7 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
+
+### New
+
+- **titles:** find a person by a usual short name, from a list in the settings
+- **titles:** let a name pattern use the note's file name
+
+### Fixed
+
+- **canvas:** keep a new canvas's links in the graph and backlinks
+- **properties:** build the index when a note's frontmatter is null
+- **notices:** name the plugin in the notice about a failed sync setting
+
+### Improved
+
+- **headings:** load the saved heading times without blocking
+
+### Documentation
+
+- say how to read a freeze trail for this plugin
+- add .env.example with every key of .env
+
 ## 2.20.1
 
 This release has 2 improvements and 2 documentation changes. 3 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
