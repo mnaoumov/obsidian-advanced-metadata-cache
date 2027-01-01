@@ -330,38 +330,57 @@ describe('HeadingTimesComponent', () => {
   });
 
   describe('events while the saved index loads', () => {
-    it('should continue the history of a note opened meanwhile, and stamp what changed before with its mtime', async () => {
+    it('should leave a tracked note opened meanwhile to the catch-up, which reads a metadata cache that matches its text', async () => {
       const file = createNote('Alpha.md', '# One\n\n# Two\n');
       index.trackEmpty('Alpha.md', 0);
       index.record({ mtime: 0, path: 'Alpha.md', snapshots: [{ bodyHash: '', level: 1, line: 0, subtreeHash: 'changed since', text: 'One' }], time: 5 });
       await index.save();
-      let releaseLoad = noop;
-      const loadGate = new Promise<void>((resolve) => {
-        releaseLoad = resolve;
-      });
-      const readSaved = app.vault.adapter.read.bind(app.vault.adapter);
-      vi.spyOn(app.vault.adapter, 'read').mockImplementation(async (path) => {
-        if (path === DATA_FILE_PATH) {
-          await loadGate;
-        }
-        return await readSaved(path);
-      });
-      const record = vi.spyOn(index, 'record');
+      const releaseLoad = holdLoad();
+      // Obsidian answers no cache for a note it is still parsing.
+      const getFileCache = vi.spyOn(app.metadataCache, 'getFileCache').mockReturnValue(null);
 
       await component.loadWithPromises();
       app.workspace.setLayoutReady__();
       await setTimeoutAsync(0);
       app.workspace.trigger('file-open', castTo<TFileOriginal>(file));
       await setTimeoutAsync(0);
-      const recordCallCountDuringLoad = record.mock.calls.length;
+      getFileCache.mockRestore();
       releaseLoad();
       await waitForAllAsyncOperations();
 
-      expect(recordCallCountDuringLoad).toBe(1);
       expect(timesOf('Alpha.md')).toEqual([
         { created: 5, modified: file.stat.mtime, seen: null, text: 'One' },
         { created: file.stat.mtime, modified: file.stat.mtime, seen: null, text: 'Two' }
       ]);
+    });
+
+    it('should start tracking an untracked note opened meanwhile once the load ends', async () => {
+      const file = createNote('Alpha.md', '# One\n');
+      const releaseLoad = holdLoad();
+
+      await component.loadWithPromises();
+      app.workspace.setLayoutReady__();
+      await setTimeoutAsync(0);
+      app.workspace.trigger('file-open', castTo<TFileOriginal>(file));
+      releaseLoad();
+      await waitForAllAsyncOperations();
+
+      expect(timesOf('Alpha.md')).toEqual([{ created: null, modified: null, seen: null, text: 'One' }]);
+    });
+
+    it('should abandon the load when unloaded before it ends', async () => {
+      const abandonLoad = vi.spyOn(index, 'abandonLoad');
+      const releaseLoad = holdLoad();
+
+      await component.loadWithPromises();
+      app.workspace.setLayoutReady__();
+      await setTimeoutAsync(0);
+      component.unload();
+      releaseLoad();
+      await waitForAllAsyncOperations();
+
+      expect(abandonLoad).toHaveBeenCalledTimes(1);
+      expect(index.isLoading).toBe(false);
     });
 
     it.each([
@@ -384,6 +403,28 @@ describe('HeadingTimesComponent', () => {
 
       expect(save).toHaveBeenCalledTimes(hasChange ? 1 : 0);
     });
+
+    /**
+     * Holds the read of the saved index until the returned function is called.
+     *
+     * @returns Lets the read go on.
+     */
+    function holdLoad(): () => void {
+      let releaseLoad = noop;
+      const loadGate = new Promise<void>((resolve) => {
+        releaseLoad = resolve;
+      });
+      const readSaved = app.vault.adapter.read.bind(app.vault.adapter);
+      vi.spyOn(app.vault.adapter, 'read').mockImplementation(async (path) => {
+        if (path === DATA_FILE_PATH) {
+          await loadGate;
+        }
+        return await readSaved(path);
+      });
+      return () => {
+        releaseLoad();
+      };
+    }
   });
 
   describe('seen', () => {

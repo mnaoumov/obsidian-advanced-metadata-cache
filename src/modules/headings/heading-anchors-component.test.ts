@@ -201,6 +201,21 @@ describe('HeadingAnchorsComponent', () => {
     expect(processFrontMatter).not.toHaveBeenCalled();
   });
 
+  it('should keep a note queued while the saved index loads, and write it once the load ends', async () => {
+    settings.headingAnchorFolders = ['/'];
+    const loadPromise = index.load();
+    const file = recordNote();
+    component.queue({ content: CONTENT, file: file.asOriginalType2__(), frontmatter: undefined, time: NOW });
+
+    vi.advanceTimersByTime(HEADING_ANCHORS_CHECK_INTERVAL_IN_MILLISECONDS);
+    await loadPromise;
+    await waitForAllAsyncOperations();
+    expect(await app.vault.read(file)).toBe(CONTENT);
+
+    await flush(HEADING_ANCHORS_CHECK_INTERVAL_IN_MILLISECONDS);
+    expect(await app.vault.read(file)).not.toBe(CONTENT);
+  });
+
   async function flush(milliseconds: number): Promise<void> {
     vi.advanceTimersByTime(milliseconds);
     await waitForAllAsyncOperations();

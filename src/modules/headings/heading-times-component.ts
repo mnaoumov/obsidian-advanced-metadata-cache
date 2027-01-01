@@ -16,6 +16,7 @@ import {
 } from '@mnaoumov/obsidian-lib/file-system';
 import { ensureMetadataCacheReady } from '@mnaoumov/obsidian-lib/metadata-cache';
 import { invokeAsyncSafely } from '@mnaoumov/typescript-lib/async';
+import { noopAsync } from '@mnaoumov/typescript-lib/function';
 import {
   debounce,
   MarkdownView
@@ -98,6 +99,10 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
   private readonly headingAnchorsComponent: HeadingAnchorsComponent;
   private readonly headingTimesIndex: HeadingTimesIndex;
   private lastInputTime = 0;
+  /**
+   * Settles when the saved index is loaded, or failed to.
+   */
+  private loadSettledPromise: Promise<unknown> = noopAsync();
   private readonly noteReader: NoteReaderComponent;
   private readonly pluginSettingsComponent: PluginSettingsComponent;
   private previousPollTime = 0;
@@ -141,6 +146,7 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
 
   public override onunload(): void {
     this.requestSave.cancel();
+    this.headingTimesIndex.abandonLoad();
     this.headingTimesIndex.flushSpent();
 
     if (this.headingTimesIndex.isDirty) {
@@ -159,6 +165,7 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
       await loadPromise;
       return;
     }
+    this.loadSettledPromise = Promise.allSettled([loadPromise]);
     this.addChild(this.noteReader);
     const requestSynchronize = debounce(() => {
       invokeAsyncSafely(() => this.headingTimesIndex.synchronize());
@@ -364,21 +371,26 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
       snapshots: readHeadingSnapshots(content, cache?.headings),
       time
     });
-    // Counted from now, whatever the headings are stamped with: the user may start typing in a note just opened.
-    this.headingAnchorsComponent.queue({ content, file, frontmatter: cache?.frontmatter, time: Date.now() });
+    this.headingAnchorsComponent.queue({ content, file, frontmatter: cache?.frontmatter, time });
     this.requestSave();
   }
 
   /**
    * Starts tracking a note opened for the first time, with its current headings as the baseline.
    *
-   * A note opened while the saved index loads can turn out to be tracked already. Its parse is then compared with the
-   * saved one, and what changed while nothing watched is stamped with the note's `mtime`, as the catch-up does.
+   * A note opened while the saved index loads can turn out to be tracked already, so this waits for the load to end. Such
+   * a note is then left to the catch-up, which waits for a metadata cache that matches the note's text.
    *
    * @param file - The note.
    */
   private async track(file: TFile): Promise<void> {
-    if (!isMarkdownFile(file) || this.headingTimesIndex.get(file.path)) {
+    if (!isMarkdownFile(file)) {
+      return;
+    }
+
+    await this.loadSettledPromise;
+
+    if (this.isUnloaded() || this.headingTimesIndex.get(file.path)) {
       return;
     }
 
@@ -389,7 +401,7 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
       return;
     }
 
-    this.recordNow({ cache: this.app.metadataCache.getFileCache(file), content, file, time: file.stat.mtime });
+    this.recordNow({ cache: this.app.metadataCache.getFileCache(file), content, file, time: Date.now() });
   }
 
   /**

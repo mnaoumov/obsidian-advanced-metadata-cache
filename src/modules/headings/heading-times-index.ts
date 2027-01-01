@@ -115,6 +115,14 @@ interface AdvanceHeadingTimesParams {
   readonly time: number;
 }
 
+interface DeferredChange {
+  readonly apply: () => void;
+  /**
+   * The note the change is a parse of, or `null` for any other change.
+   */
+  readonly parsedPath: null | string;
+}
+
 interface HeadingTimesChanges extends PersistedHeadingTimes {
   readonly removed: readonly string[];
 }
@@ -232,13 +240,22 @@ export class HeadingTimesIndex {
     return this.isDirtyValue;
   }
 
+  /**
+   * Whether the saved notes are being read, so the index holds none yet.
+   *
+   * @returns `true` from the start of a {@link load} until it ends.
+   */
+  public get isLoading(): boolean {
+    return this.deferredChanges !== null;
+  }
+
   private activeSave: null | Promise<void> = null;
   private activeSynchronize: null | Promise<void> = null;
   private readonly app: App;
   /**
    * The changes held back while the saved notes are being read, in the order they arrived, or `null` outside a load.
    */
-  private deferredChanges: (() => void)[] | null = null;
+  private deferredChanges: DeferredChange[] | null = null;
   /**
    * This device's key in each heading's {@link SpentByDevice}, named by the storage on load.
    */
@@ -274,6 +291,32 @@ export class HeadingTimesIndex {
     this.getDataFilePath = params.getDataFilePath;
     this.storage = params.storage ?? new FileIndexStorage({ adapter: this.app.vault.adapter, getPath: this.getDataFilePath });
     this.pluginSettingsComponent = params.pluginSettingsComponent;
+  }
+
+  /**
+   * Ends a load in flight before the saved notes are read, so that {@link save} can write what arrived during it.
+   *
+   * A parse is kept only for a note created meanwhile. Any other note may have saved records, which a parse recorded
+   * without them would replace; its `mtime` tells the next load that it changed. A storage that is written as a whole
+   * keeps nothing, because the index does not hold the notes it has saved. Does nothing outside a load.
+   */
+  public abandonLoad(): void {
+    const deferredChanges = this.deferredChanges;
+    if (!deferredChanges) {
+      return;
+    }
+
+    this.generation++;
+    this.deferredChanges = null;
+    if (!this.storage.writeChanges) {
+      return;
+    }
+
+    for (const { apply, parsedPath } of deferredChanges) {
+      if (parsedPath === null || this.notes.has(parsedPath)) {
+        apply();
+      }
+    }
   }
 
   /**
@@ -512,7 +555,7 @@ export class HeadingTimesIndex {
   public async load(): Promise<void> {
     this.clear();
     const generation = this.generation;
-    const deferredChanges: (() => void)[] = [];
+    const deferredChanges: DeferredChange[] = [];
     this.deferredChanges = deferredChanges;
     try {
       await this.loadSavedNotes(generation);
@@ -520,8 +563,8 @@ export class HeadingTimesIndex {
       // A clear or another load meanwhile has already dropped them.
       if (generation === this.generation) {
         this.deferredChanges = null;
-        for (const change of deferredChanges) {
-          change();
+        for (const { apply } of deferredChanges) {
+          apply();
         }
       }
     }
@@ -572,7 +615,7 @@ export class HeadingTimesIndex {
     if (
       this.defer(() => {
         this.record(params);
-      })
+      }, params.path)
     ) {
       return;
     }
@@ -790,11 +833,12 @@ export class HeadingTimesIndex {
   /**
    * Holds a change back while the saved notes are being read.
    *
-   * @param change - Applies the change, once they are.
+   * @param apply - Applies the change, once they are.
+   * @param parsedPath - The note the change is a parse of, if it is one.
    * @returns Whether it was held back; otherwise the caller applies it now.
    */
-  private defer(change: () => void): boolean {
-    this.deferredChanges?.push(change);
+  private defer(apply: () => void, parsedPath: null | string = null): boolean {
+    this.deferredChanges?.push({ apply, parsedPath });
     return this.deferredChanges !== null;
   }
 

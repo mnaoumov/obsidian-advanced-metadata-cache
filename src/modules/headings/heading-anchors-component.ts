@@ -123,6 +123,11 @@ export class HeadingAnchorsComponent extends ComponentEx {
    * @param now - The current time.
    */
   private flush(now: number): void {
+    // The parses queued meanwhile reach the index when the load ends; before that there is nothing to write from.
+    if (this.headingTimesIndex.isLoading) {
+      return;
+    }
+
     for (const [path, pendingWrite] of this.pending) {
       if (this.isOpenInEditor(path) && now - pendingWrite.changedAt < HEADING_ANCHORS_QUIET_IN_MILLISECONDS) {
         continue;

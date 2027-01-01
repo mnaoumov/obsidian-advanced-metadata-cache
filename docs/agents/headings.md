@@ -31,7 +31,11 @@ load runs, and are applied in the order they arrived once the saved notes are in
 saved record and stamps `modified`, and a note deleted or created anew gets none of the old history. **A new method
 that changes a note's records has to call `defer` too.** Until the load ends the index holds nothing, `save` and
 `synchronize` do nothing, and the component asks for a save afterwards when the index is dirty. A failed load applies
-the held changes to the empty index. `heading-times-load.desktop.integration.test.ts` holds the storage read open to
+the held changes to the empty index. An opened note waits for the load to end: a tracked one is then the catch-up's,
+which waits for a metadata cache that matches the text, while `getFileCache` answers the old headings, or `null`, for a
+note still queued or being parsed. `HeadingAnchorsComponent` keeps its queue until `isLoading` is `false`, because it
+writes from the records. An unload during the load calls `abandonLoad`, which saves the notes created meanwhile and
+leaves every other parse to the next catch-up. `heading-times-load.desktop.integration.test.ts` holds the storage read open to
 force the overlap.
 
 `seen` is a 2 s poll of the active editor (`visible-lines.ts`): a heading is seen when its own section

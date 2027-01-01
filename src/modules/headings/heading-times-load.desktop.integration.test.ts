@@ -5,7 +5,8 @@
  * Obsidian. On a store of 35,000 notes that read takes 1 to 2 s, and everything that happens in it is worth the same as
  * what happens later: a tracked note keeps its history, and a new note at an old path gets none.
  *
- * The read is held until the vault events have arrived, so the suite does not depend on how fast the machine is.
+ * The read is held until the vault events have arrived, so the suite does not depend on how fast the machine is. An
+ * opened note whose text did not change is never recorded, so the suite waits only for the two notes that are.
  */
 import { evalInObsidian } from 'obsidian-integration-testing';
 import { getTemporaryVault } from 'obsidian-integration-testing/vitest-global-setup-plugin';
@@ -64,6 +65,7 @@ const EDITED_PATH = 'heading-load-edited.md';
 const OPENED_PATH = 'heading-load-opened.md';
 const RECREATED_PATH = 'heading-load-recreated.md';
 const NOTE_PATHS = [EDITED_PATH, OPENED_PATH, RECREATED_PATH];
+const WRITTEN_PATHS = [EDITED_PATH, RECREATED_PATH];
 const POLL_IN_MS = 50;
 // One save waits out the 5 s debounce; the rest is slack for a loaded machine.
 const WAIT_IN_MS = 12_000;
@@ -124,7 +126,7 @@ describe('Headings module while its saved times load', () => {
 
 /**
  * Switches the module on with the read of its saved times held, opens, edits and re-creates the notes, and lets the read
- * end only once every note's parse has reached the index.
+ * end only once the parse of every note written has reached the index.
  *
  * @returns The times the index holds once it is loaded.
  */
@@ -138,7 +140,8 @@ async function changeNotesDuringLoad(): Promise<NoteTimes> {
       OPENED_PATH: openedPath,
       POLL_IN_MS: pollMs,
       RECREATED_PATH: recreatedPath,
-      WAIT_IN_MS: waitMs
+      WAIT_IN_MS: waitMs,
+      WRITTEN_PATHS: writtenPaths
     }): Promise<NoteTimesResult> {
       const plugin = app.plugins.getPlugin('advanced-metadata-cache') as HeadingsPlugin | null;
       const openedFile = app.vault.getFileByPath(openedPath);
@@ -195,7 +198,7 @@ async function changeNotesDuringLoad(): Promise<NoteTimes> {
         await waitUntil({
           intervalInMilliseconds: pollMs,
           message: 'every parse to reach the heading index',
-          predicate: () => notePaths.every((path) => recordedPaths.has(path)),
+          predicate: () => writtenPaths.every((path) => recordedPaths.has(path)),
           timeoutInMilliseconds: waitMs
         });
         (releaseRead as (() => void) | null)?.();
@@ -218,7 +221,7 @@ async function changeNotesDuringLoad(): Promise<NoteTimes> {
         leaf.detach();
       }
     },
-    input: { EDITED_PATH, NOTE_PATHS, OPENED_PATH, POLL_IN_MS, RECREATED_PATH, WAIT_IN_MS },
+    input: { EDITED_PATH, NOTE_PATHS, OPENED_PATH, POLL_IN_MS, RECREATED_PATH, WAIT_IN_MS, WRITTEN_PATHS },
     vaultPath: getTemporaryVault().path
   });
   expect(result.error).toBeNull();

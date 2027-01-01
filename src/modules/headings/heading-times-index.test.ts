@@ -15,6 +15,7 @@ import {
   vi
 } from 'vitest';
 
+import type { IndexStorage } from '../../persistence/index-storage.ts';
 import type { PluginSettingsComponent } from '../../plugin-settings-component.ts';
 import type { HeadingSnapshot } from './heading-snapshot.ts';
 import type { HeadingTimesRecord } from './heading-times-index.ts';
@@ -379,6 +380,15 @@ describe('HeadingTimesIndex', () => {
   describe('changes made while the load is in flight', () => {
     const TIMES = { created: 5, modified: 6, seen: 7 };
 
+    function createStoredIndex(storage: IndexStorage): HeadingTimesIndex {
+      return new HeadingTimesIndex({
+        app: castTo<AppOriginal>(app),
+        getDataFilePath: (): string => DATA_FILE_PATH,
+        pluginSettingsComponent: strictProxy<PluginSettingsComponent>({ settings }),
+        storage
+      });
+    }
+
     async function loadWith(change: () => void): Promise<void> {
       const saved = { headings: [record('A', TIMES), record('B', TIMES)], mtime: 1 };
       await app.vault.adapter.write(DATA_FILE_PATH, JSON.stringify({ notes: { 'Folder/Alpha.md': saved }, version: 1 }));
@@ -468,12 +478,7 @@ describe('HeadingTimesIndex', () => {
 
     it('should not adopt shared changes, which the load would then replace', async () => {
       const readChanges = vi.fn(() => Promise.resolve(null));
-      const storedIndex = new HeadingTimesIndex({
-        app: castTo<AppOriginal>(app),
-        getDataFilePath: (): string => DATA_FILE_PATH,
-        pluginSettingsComponent: strictProxy<PluginSettingsComponent>({ settings }),
-        storage: { read: (): Promise<null> => Promise.resolve(null), readChanges, write: noopAsync }
-      });
+      const storedIndex = createStoredIndex({ read: () => Promise.resolve(null), readChanges, write: noopAsync });
       const loadPromise = storedIndex.load();
       const synchronizePromise = storedIndex.synchronize();
       await loadPromise;
@@ -494,13 +499,45 @@ describe('HeadingTimesIndex', () => {
       expect(index.getPaths()).toEqual([]);
     });
 
-    it('should record them when the load fails', async () => {
-      const storedIndex = new HeadingTimesIndex({
-        app: castTo<AppOriginal>(app),
-        getDataFilePath: (): string => DATA_FILE_PATH,
-        pluginSettingsComponent: strictProxy<PluginSettingsComponent>({ settings }),
-        storage: { read: (): Promise<null> => Promise.reject(new Error('busy')), write: noopAsync }
+    it('should write a note created meanwhile, and no parse of another note, when the load is abandoned', async () => {
+      const writeChanges = vi.fn<(json: string) => Promise<void>>(noopAsync);
+      const reset = vi.fn();
+      const storedIndex = createStoredIndex({ read: () => Promise.resolve(null), reset, write: noopAsync, writeChanges });
+      const loadPromise = storedIndex.load();
+      storedIndex.record({ mtime: 2, path: 'Saved.md', snapshots: [snapshot('Saved')], time: 9 });
+      storedIndex.trackEmpty('New.md', 2);
+      storedIndex.record({ mtime: 2, path: 'New.md', snapshots: [snapshot('New')], time: 9 });
+
+      storedIndex.abandonLoad();
+      expect(storedIndex.isLoading).toBe(false);
+      await storedIndex.save();
+      await loadPromise;
+
+      expect(reset).toHaveBeenCalledExactlyOnceWith('New.md');
+      const notes = parsePersistedHeadingTimes(writeChanges.mock.calls[0]?.[0] ?? '')?.notes ?? {};
+      expect(Object.keys(notes)).toEqual(['New.md']);
+      expect(notes['New.md']?.headings[0]).toMatchObject({ created: 9, modified: 9, text: 'New' });
+    });
+
+    it('should keep nothing of an abandoned load in a storage written as a whole', async () => {
+      await loadWith(() => {
+        index.trackEmpty('New.md', 2);
+        index.abandonLoad();
       });
+
+      expect(index.getPaths()).toEqual([]);
+      expect(index.isDirty).toBe(false);
+    });
+
+    it('should do nothing when no load is there to abandon', () => {
+      index.trackEmpty('New.md', 2);
+      index.abandonLoad();
+
+      expect(index.getPaths()).toEqual(['New.md']);
+    });
+
+    it('should record them when the load fails', async () => {
+      const storedIndex = createStoredIndex({ read: () => Promise.reject(new Error('busy')), write: noopAsync });
       const loadPromise = storedIndex.load();
       storedIndex.record({ mtime: 2, path: 'New.md', snapshots: [snapshot('New')], time: 9 });
 
