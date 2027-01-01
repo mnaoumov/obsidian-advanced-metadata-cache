@@ -60,6 +60,89 @@ describe('TitleIndex', () => {
     });
   });
 
+  describe('getTitleSources', () => {
+    beforeEach(() => {
+      settings.titleNamePatterns = [['lastName', 'firstName'], ['firstName']];
+      settings.titlePropertyNames = ['title', 'heading'];
+    });
+
+    it('should clean the settings once while they read the same', () => {
+      const sources = titleIndex.getTitleSources();
+
+      expect(titleIndex.getTitleSources()).toBe(sources);
+
+      // A saved setting is a new list even when nothing in it changed.
+      settings.titleNamePatterns = [['lastName', 'firstName'], ['firstName']];
+      settings.titlePropertyNames = ['title', 'heading'];
+      expect(titleIndex.getTitleSources()).toBe(sources);
+    });
+
+    it.each([
+      {
+        change: (): void => {
+          settings.titlePropertyNames[1] = 'caption';
+        },
+        expectedSources: { propertyNames: ['title', 'caption'] },
+        name: 'a property name replaced in place'
+      },
+      {
+        change: (): void => {
+          settings.titlePropertyNames.push('caption');
+        },
+        expectedSources: { propertyNames: ['title', 'heading', 'caption'] },
+        name: 'a property name added in place'
+      },
+      {
+        change: (): void => {
+          settings.titleNamePatterns[1]?.push('nickname');
+        },
+        expectedSources: { namePatterns: [['lastName', 'firstName'], ['firstName', 'nickname']] },
+        name: 'a pattern part added in place'
+      },
+      {
+        change: (): void => {
+          settings.titleNamePatterns[1] = ['nickname'];
+        },
+        expectedSources: { namePatterns: [['lastName', 'firstName'], ['nickname']] },
+        name: 'a pattern replaced in place'
+      },
+      {
+        change: (): void => {
+          settings.titleNamePatterns.push(['nickname']);
+        },
+        expectedSources: { namePatterns: [['lastName', 'firstName'], ['firstName'], ['nickname']] },
+        name: 'a pattern added in place'
+      },
+      {
+        change: (): void => {
+          settings.titleNamePatterns.pop();
+        },
+        expectedSources: { namePatterns: [['lastName', 'firstName']] },
+        name: 'a pattern removed in place'
+      },
+      {
+        change: (): void => {
+          settings.aliasPropertiesPropertyName = 'names';
+        },
+        expectedSources: { aliasPropertiesPropertyName: 'names' },
+        name: 'the key of the listed properties'
+      },
+      {
+        change: (): void => {
+          settings.isTitlesModuleEnabled = false;
+        },
+        expectedSources: { aliasPropertiesPropertyName: '', namePatterns: [], propertyNames: [] },
+        name: 'the module switched off'
+      }
+    ])('should follow $name', ({ change, expectedSources }) => {
+      titleIndex.getTitleSources();
+
+      change();
+
+      expect(titleIndex.getTitleSources()).toMatchObject(expectedSources);
+    });
+  });
+
   describe('getCommonAliasNames', () => {
     beforeEach(() => {
       settings.titleNamePatterns = [['lastName', 'firstName'], ['firstName', 'lastName']];

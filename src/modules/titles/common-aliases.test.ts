@@ -78,6 +78,7 @@ describe('createCommonAliasLookup', () => {
 describe('findCommonAliasMatches', () => {
   it('should offer a note under its best matching name only', () => {
     expect(summarize(find({ names: ['Smith Sasha', 'Sasha Smith', 'Smith Alex'], query: 'Sasha' }))).toEqual(['Sasha Smith']);
+    expect(summarize(find({ names: ['Sasha Smith', 'Smith Sasha'], query: 'Sasha' }))).toEqual(['Sasha Smith']);
   });
 
   it('should offer every note a form belongs to', () => {
