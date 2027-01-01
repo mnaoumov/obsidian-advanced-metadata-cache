@@ -9,6 +9,10 @@ import type { TFile } from 'obsidian-test-mocks/obsidian';
 
 import { setTimeoutAsync } from '@mnaoumov/typescript-lib/async';
 import {
+  drainCollectedUnhandledAsyncErrors,
+  registerAsyncErrorEventHandler
+} from '@mnaoumov/typescript-lib/error';
+import {
   noop,
   noopAsync
 } from '@mnaoumov/typescript-lib/function';
@@ -642,6 +646,56 @@ describe('HeadingTimesComponent', () => {
     await waitForAllAsyncOperations();
     expect(synchronize).toHaveBeenCalledTimes(3);
     component.unload();
+  });
+
+  describe('when the saved index cannot be read', () => {
+    let file: TFile;
+
+    beforeEach(async () => {
+      file = createNote('Alpha.md', '# One\n\n# Two\n');
+      index.trackEmpty('Alpha.md', 0);
+      index.record({ mtime: 0, path: 'Alpha.md', snapshots: [{ bodyHash: '', level: 1, line: 0, subtreeHash: 'changed since', text: 'One' }], time: 5 });
+      await index.save();
+      const readSaved = app.vault.adapter.read.bind(app.vault.adapter);
+      let hasFailed = false;
+      vi.spyOn(app.vault.adapter, 'read').mockImplementation(async (path) => {
+        if (path === DATA_FILE_PATH && !hasFailed) {
+          hasFailed = true;
+          throw new Error('busy');
+        }
+        return await readSaved(path);
+      });
+      const errors: unknown[] = [];
+      const handler = registerAsyncErrorEventHandler((asyncError) => {
+        errors.push(asyncError);
+      });
+      await load();
+      handler.dispose();
+      drainCollectedUnhandledAsyncErrors();
+      expect(errors).toHaveLength(1);
+    });
+
+    it('should read it again at the next synchronize, then catch up with the notes changed since', async () => {
+      expect(timesOf('Alpha.md')).toEqual([]);
+
+      window.dispatchEvent(new Event('focus'));
+      await waitForAllAsyncOperations();
+
+      expect(timesOf('Alpha.md')).toEqual([
+        { created: 5, modified: file.stat.mtime, seen: null, text: 'One' },
+        { created: file.stat.mtime, modified: file.stat.mtime, seen: null, text: 'Two' }
+      ]);
+      component.unload();
+    });
+
+    it('should not record a note opened meanwhile, whose saved times are not known yet', async () => {
+      const record = vi.spyOn(index, 'record');
+      app.workspace.trigger('file-open', castTo<TFileOriginal>(file));
+      await waitForAllAsyncOperations();
+
+      expect(record).not.toHaveBeenCalled();
+      component.unload();
+    });
   });
 
   it('should resume dormant history when its note arrives after its journal', async () => {

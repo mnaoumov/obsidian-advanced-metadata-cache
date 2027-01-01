@@ -234,6 +234,15 @@ interface MergedSpent {
  */
 export class HeadingTimesIndex {
   /**
+   * Whether the last {@link load} failed, so the saved notes are still unread and every change is still held back.
+   *
+   * @returns `true` until another {@link load} starts or the index is cleared.
+   */
+  public get hasLoadFailed(): boolean {
+    return this.hasLoadFailedValue;
+  }
+
+  /**
    * Whether anything changed since the last save.
    */
   public get isDirty(): boolean {
@@ -241,9 +250,9 @@ export class HeadingTimesIndex {
   }
 
   /**
-   * Whether the saved notes are being read, so the index holds none yet.
+   * Whether the saved notes are still to be read, so the index holds none yet.
    *
-   * @returns `true` from the start of a {@link load} until it ends.
+   * @returns `true` from the start of a {@link load} until one succeeds.
    */
   public get isLoading(): boolean {
     return this.deferredChanges !== null;
@@ -253,7 +262,8 @@ export class HeadingTimesIndex {
   private activeSynchronize: null | Promise<void> = null;
   private readonly app: App;
   /**
-   * The changes held back while the saved notes are being read, in the order they arrived, or `null` outside a load.
+   * The changes held back until the saved notes are read, in the order they arrived, or `null` once they are. A failed
+   * load leaves them here for the next one.
    */
   private deferredChanges: DeferredChange[] | null = null;
   /**
@@ -262,6 +272,7 @@ export class HeadingTimesIndex {
   private deviceId = LOCAL_DEVICE_ID;
   private generation = 0;
   private readonly getDataFilePath: () => string;
+  private hasLoadFailedValue = false;
   private isDirtyValue = false;
   private readonly missingPaths = new Set<string>();
   private readonly notes = new Map<string, NoteHeadingTimes>();
@@ -294,7 +305,7 @@ export class HeadingTimesIndex {
   }
 
   /**
-   * Ends a load in flight before the saved notes are read, so that {@link save} can write what arrived during it.
+   * Ends a load in flight, or one that failed, before the saved notes are read, so that {@link save} can write what arrived during it.
    *
    * A parse is kept only for a note created meanwhile. Any other note may have saved records, which a parse recorded
    * without them would replace; its `mtime` tells the next load that it changed. A storage that is written as a whole
@@ -308,6 +319,7 @@ export class HeadingTimesIndex {
 
     this.generation++;
     this.deferredChanges = null;
+    this.hasLoadFailedValue = false;
     if (!this.storage.writeChanges) {
       return;
     }
@@ -373,6 +385,7 @@ export class HeadingTimesIndex {
     this.revision++;
     this.generation++;
     this.deferredChanges = null;
+    this.hasLoadFailedValue = false;
     this.pathRevisions.clear();
     this.savedRevision = this.revision;
     this.notes.clear();
@@ -551,22 +564,30 @@ export class HeadingTimesIndex {
    * Such a change cannot be recorded at once: without the note's saved records its headings would start over with no
    * times, and the next save would write that over the saved ones. So until the load ends the index holds nothing, and
    * {@link save} and {@link synchronize} do nothing.
+   *
+   * A failed load changes none of that, because the storage may well open for a later write. The changes stay held back,
+   * and calling this again after the failure applies them to what it reads.
    */
   public async load(): Promise<void> {
+    const deferredChanges = (this.hasLoadFailedValue ? this.deferredChanges : null) ?? [];
     this.clear();
     const generation = this.generation;
-    const deferredChanges: DeferredChange[] = [];
     this.deferredChanges = deferredChanges;
     try {
       await this.loadSavedNotes(generation);
-    } finally {
-      // A clear or another load meanwhile has already dropped them.
+    } catch (error) {
       if (generation === this.generation) {
-        this.deferredChanges = null;
-        for (const { apply } of deferredChanges) {
-          apply();
-        }
+        this.hasLoadFailedValue = true;
       }
+      throw error;
+    }
+    // A clear or another load meanwhile has already dropped them.
+    if (generation !== this.generation) {
+      return;
+    }
+    this.deferredChanges = null;
+    for (const { apply } of deferredChanges) {
+      apply();
     }
   }
 
@@ -706,7 +727,8 @@ export class HeadingTimesIndex {
    * queues a copy of the index per request. A storage that commits changes alone is handed only the notes changed
    * since the last completed save.
    *
-   * Does nothing while {@link load} is in flight: the index holds no state yet, only changes to apply to the saved one.
+   * Does nothing until a {@link load} in flight, or one that failed, has succeeded: the index holds no state yet, only
+   * changes to apply to the saved one.
    *
    * @returns A promise that settles once a save holding this state has been committed.
    */
@@ -831,7 +853,7 @@ export class HeadingTimesIndex {
   }
 
   /**
-   * Holds a change back while the saved notes are being read.
+   * Holds a change back until the saved notes are read.
    *
    * @param apply - Applies the change, once they are.
    * @param parsedPath - The note the change is a parse of, if it is one.

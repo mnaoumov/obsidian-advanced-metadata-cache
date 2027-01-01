@@ -7,6 +7,8 @@
  *
  * The read is held until the vault events have arrived, so the suite does not depend on how fast the machine is. An
  * opened note whose text did not change is never recorded, so the suite waits only for the two notes that are.
+ *
+ * Then the same store fails to be read once, a note is edited and a save is asked for, which opens the store afresh.
  */
 import { evalInObsidian } from 'obsidian-integration-testing';
 import { getTemporaryVault } from 'obsidian-integration-testing/vitest-global-setup-plugin';
@@ -30,9 +32,11 @@ interface HeadingApiPersistence {
 
 interface HeadingIndexState {
   readonly get: (path: string) => NoteHeadingTimes | null;
+  readonly hasLoadFailed: boolean;
   readonly isDirty: boolean;
   readonly load: () => Promise<void>;
   readonly record: (params: RecordedParse) => void;
+  readonly save: () => Promise<void>;
   readonly storage: IndexStorage;
 }
 
@@ -75,6 +79,7 @@ describe('Headings module while its saved times load', () => {
   let after: NoteTimes = {};
   let before: NoteTimes = {};
   let saved: NoteTimes = {};
+  let savedAfterFailure: NoteTimes = {};
 
   beforeAll(async () => {
     await switchModule(true);
@@ -83,6 +88,9 @@ describe('Headings module while its saved times load', () => {
     await switchModule(false);
     after = await changeNotesDuringLoad();
     saved = await readTimesOnceSaved();
+    await switchModule(false);
+    await editNoteAfterFailedLoad();
+    savedAfterFailure = await readTimesOnceSaved();
   }, SCENARIO_TIMEOUT_IN_MS);
 
   afterAll(async () => {
@@ -121,6 +129,16 @@ describe('Headings module while its saved times load', () => {
 
     expect(alpha?.created).toBeGreaterThan(alphaBefore?.created ?? Infinity);
     expect(saved[RECREATED_PATH]).toEqual(after[RECREATED_PATH]);
+  });
+
+  it('keeps the saved times of a note edited after the saved index could not be read', () => {
+    const [alphaBefore, betaBefore] = saved[EDITED_PATH] ?? [];
+    const [alpha, beta] = savedAfterFailure[EDITED_PATH] ?? [];
+
+    expect(alpha).toEqual(alphaBefore);
+    expect(beta?.created).toBe(betaBefore?.created);
+    expect(beta?.modified).toBeGreaterThan(betaBefore?.modified ?? Infinity);
+    expect(savedAfterFailure[OPENED_PATH]).toEqual(saved[OPENED_PATH]);
   });
 });
 
@@ -253,6 +271,64 @@ async function deleteNotes(): Promise<void> {
     input: { NOTE_PATHS },
     vaultPath: getTemporaryVault().path
   });
+}
+
+/**
+ * Switches the module on with the first read of its saved times failing, edits a note, asks for a save, and then gives the
+ * window focus, which is one of the occasions the module reads them again at.
+ */
+async function editNoteAfterFailedLoad(): Promise<void> {
+  const failure = await evalInObsidian({
+    async callback({ app, EDITED_PATH: editedPath, lib: { waitUntil }, POLL_IN_MS: pollMs, WAIT_IN_MS: waitMs }): Promise<null | string> {
+      const plugin = app.plugins.getPlugin('advanced-metadata-cache') as HeadingsPlugin | null;
+      const editedFile = app.vault.getFileByPath(editedPath);
+
+      if (!plugin || !editedFile) {
+        return 'The plugin or the note is missing';
+      }
+
+      const index = plugin.pluginApi.headingTimesIndex;
+      const { record, storage } = index;
+      let isRecorded = false;
+      // Own properties over the methods of the prototype, so deleting them restores the methods.
+      Reflect.set(storage, 'readNotes', () => Promise.reject(new Error('The suite fails this read on purpose')));
+      Reflect.set(index, 'record', (params: RecordedParse) => {
+        isRecorded ||= params.path === editedPath;
+        record.call(index, params);
+      });
+
+      try {
+        await plugin.pluginSettingsComponent.editAndSave((settings) => {
+          Object.assign(settings, { isHeadingsModuleEnabled: true });
+        });
+        await waitUntil({
+          intervalInMilliseconds: pollMs,
+          message: 'the read of the saved heading times to fail',
+          predicate: () => index.hasLoadFailed,
+          timeoutInMilliseconds: waitMs
+        });
+        Reflect.deleteProperty(storage, 'readNotes');
+        await app.vault.modify(editedFile, '# Alpha\nalpha body, edited\n\n# Beta\nbeta body, edited\n');
+        await waitUntil({
+          intervalInMilliseconds: pollMs,
+          message: 'the parse of the edited note to reach the heading index',
+          predicate: () => isRecorded,
+          timeoutInMilliseconds: waitMs
+        });
+        await index.save();
+        window.dispatchEvent(new Event('focus'));
+        return null;
+      } catch (error) {
+        return String(error);
+      } finally {
+        Reflect.deleteProperty(storage, 'readNotes');
+        Reflect.deleteProperty(index, 'record');
+      }
+    },
+    input: { EDITED_PATH, POLL_IN_MS, WAIT_IN_MS },
+    vaultPath: getTemporaryVault().path
+  });
+  expect(failure).toBeNull();
 }
 
 /**
