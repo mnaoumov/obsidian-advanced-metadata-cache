@@ -199,12 +199,13 @@ export class SharedHeadingStorage implements PartialIndexStorage {
       throw new Error('Invalid heading history checkpoint');
     }
     const next = new Map(Object.entries(persisted.notes).map(([path, note]) => [path, JSON.stringify(note)]));
-    const epochs = new Map(this.epochs);
     const removedPaths = [...this.removedPaths];
+    // Taken now, because a later event may move them before the queue gets here. Of these paths alone: the map holds every path ever tracked, and copying it at each save cost megabytes of garbage.
+    const epochs = new Map([...next.keys(), ...removedPaths].map((path) => [path, this.epochs.get(path) ?? 0]));
     const operation = this.queue.then(async () => {
       const writes = [...next].filter(([path, note]) => note !== this.checkpoint.get(path)).map(([path, note]): [string, HeadingObservation] => [
         JSON.stringify([this.params.device, path]),
-        { changedAt: this.tick(), note: JSON.parse(note) as NoteHeadingTimes, path, resetAt: epochs.get(path) ?? 0 }
+        { changedAt: this.tick(), note: JSON.parse(note) as NoteHeadingTimes, path, resetAt: ensureNonNullable(epochs.get(path)) }
       ]);
       for (const path of removedPaths) {
         if (next.has(path)) {
