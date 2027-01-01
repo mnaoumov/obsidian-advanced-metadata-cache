@@ -45,7 +45,8 @@ const hoisted = vi.hoisted(() => ({
   pluginSettingsTabConstructor: vi.fn(),
   refreshOpenBases: vi.fn(),
   registerBlockMetadataFormulaFunctions: vi.fn(),
-  titleIndexComponentConstructor: vi.fn()
+  titleIndexComponentConstructor: vi.fn(),
+  titleSettingsWatcherComponentConstructor: vi.fn()
 }));
 
 // `PluginDataHandler` and `PluginEventSourceImpl` are NOT stubbed: the base
@@ -113,6 +114,16 @@ vi.mock('./modules/titles/title-index-component.ts', () => ({
     public constructor(params: unknown) {
       super();
       hoisted.titleIndexComponentConstructor(params);
+    }
+  }
+}));
+
+// The real component listens to the settings component's own event surface, which the stub above does not carry.
+vi.mock('./modules/titles/title-settings-watcher-component.ts', () => ({
+  TitleSettingsWatcherComponent: class extends Component {
+    public constructor(params: unknown) {
+      super();
+      hoisted.titleSettingsWatcherComponentConstructor(params);
     }
   }
 }));
@@ -423,6 +434,17 @@ describe('Plugin', () => {
     await createLoadedPlugin(app);
     getModuleDefinitions()[2]?.createComponent();
     expect(hoisted.titleIndexComponentConstructor).toHaveBeenCalledWith(expect.objectContaining({ app }));
+  });
+
+  it('should watch the settings for the same title index whatever the titles module is doing', async () => {
+    await createLoadedPlugin(createApp());
+
+    getModuleDefinitions().find((moduleDefinition) => moduleDefinition.moduleId === 'titles')?.createComponent();
+    const titlesParams = castTo<TitleIndexHolder>(hoisted.titleIndexComponentConstructor.mock.calls[0]?.[0]);
+    const watcherParams = castTo<TitleIndexHolder>(hoisted.titleSettingsWatcherComponentConstructor.mock.calls[0]?.[0]);
+
+    expect(hoisted.titleSettingsWatcherComponentConstructor).toHaveBeenCalledOnce();
+    expect(watcherParams.titleIndex).toBe(titlesParams.titleIndex);
   });
 
   it('should hand the names and titles modules the SAME title index, which is why either may be off', async () => {

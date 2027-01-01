@@ -1,15 +1,20 @@
 /**
  * @file
  *
- * Integration suite that exercises every backlinks and names call docs/api.md documents on the
- * published API (contract `1.3.0`), the replacements for the members once grafted onto the patched
- * core methods:
+ * Integration suite that exercises calls docs/api.md documents on the published API. First every backlinks and
+ * names call (contract `1.3.0`), the replacements for the members once grafted onto the patched core methods:
  *
  * - `getBacklinksForFile`, `getBacklinksForFileSafe` and `getBacklinksForFileOriginal`, by path and by file.
  * - `getLinkSuggestions`, `getLinkSuggestionsSafe` and `getLinkSuggestionsOriginal`, which agree entry for
  *   entry with `shouldOfferTitlesInLinkSuggestions` off, its default.
  * - `getPathsByName` and `getPathsByNameSafe`, by basename and by alias.
  * - `null` from every module-backed member while its module is off, and an answer from the `Original` ones.
+ *
+ * Then what a consumer with a search and titles of its own needs (contract `1.18.0`):
+ *
+ * - `getCommonAliasNames`, by path and by file, for the notes that have such names alone.
+ * - `onTitlesChanged`, once per change of the name patterns, the common aliases and the module's own toggle, with the
+ *   new answer already there, and silent for a setting that names nothing.
  *
  * Named `*.cross-platform.integration.test.ts`, so the desktop AND android projects both collect it.
  */
@@ -42,11 +47,14 @@ interface AdvancedMetadataCacheApi {
   readonly getBacklinksForFile: (pathOrFile: string | TFile) => BacklinksDict | null;
   readonly getBacklinksForFileOriginal: (file: TFile) => BacklinksDict;
   readonly getBacklinksForFileSafe: (pathOrFile: string | TFile) => Promise<BacklinksDict | null>;
+  readonly getCommonAliasNames: (pathsOrFiles: readonly (string | TFile)[]) => CommonAliasNames[];
   readonly getLinkSuggestions: () => LinkSuggestion[] | null;
   readonly getLinkSuggestionsOriginal: () => LinkSuggestion[];
   readonly getLinkSuggestionsSafe: () => Promise<LinkSuggestion[] | null>;
   readonly getPathsByName: (name: string) => null | string[];
   readonly getPathsByNameSafe: (name: string) => Promise<null | string[]>;
+  readonly getTitles: (pathOrFile: string | TFile) => string[];
+  readonly onTitlesChanged: (callback: (paths: null | readonly string[]) => void) => () => void;
 }
 
 /**
@@ -67,6 +75,11 @@ interface ApiCallsResult {
 
 interface BacklinksDict {
   readonly keys: () => string[];
+}
+
+interface CommonAliasNames {
+  readonly names: readonly string[];
+  readonly path: string;
 }
 
 interface ObsidianLibStateBag {
@@ -95,6 +108,24 @@ interface PluginApiRegistryWrapper {
   readonly value?: PluginApiRegistry;
 }
 
+/**
+ * What one call of the `onTitlesChanged` callback saw.
+ */
+interface TitlesChange {
+  readonly commonAliasNames: readonly CommonAliasNames[];
+  readonly paths: null | readonly string[];
+  readonly step: string;
+  readonly titles: readonly string[];
+}
+
+interface TitlesChangesResult {
+  readonly changes: TitlesChange[];
+  readonly error: null | string;
+  readonly namesByPath: readonly CommonAliasNames[];
+}
+
+const PERSON_PATH = 'plugin-api-calls-person.md';
+const PERSON_CONTENT = '---\nfirstName: Constantine\nlastName: Lighthouse\n---\n';
 const TARGET_PATH = 'plugin-api-calls-target.md';
 const SOURCE_PATH = 'plugin-api-calls-source.md';
 const TARGET_BASENAME = 'plugin-api-calls-target';
@@ -138,6 +169,29 @@ describe('README plugin API calls for backlinks and names', () => {
 
     expect(result.offAnswers).toEqual([null, null, null, null]);
     expect(result.originalCountWhileOff).toBe(result.originalCount);
+  }, SCENARIO_TIMEOUT_IN_MS);
+});
+
+describe('API calls for a consumer with a search and titles of its own', () => {
+  afterAll(async () => {
+    await applyPluginSettings({ commonAliases: [], isTitlesModuleEnabled: false, titleNamePatterns: [] });
+  }, SCENARIO_TIMEOUT_IN_MS);
+
+  it('tells of each settings change once, with the new titles and common alias names already there', async () => {
+    const result = await runTitlesScenario();
+
+    expect(result.error).toBeNull();
+
+    const titles = ['Lighthouse Constantine'];
+    const commonAliasNames = [{ names: ['Lighthouse Stan'], path: PERSON_PATH }];
+    expect(result.changes).toEqual([
+      { commonAliasNames: [], paths: null, step: 'pattern', titles },
+      { commonAliasNames, paths: null, step: 'common aliases', titles },
+      { commonAliasNames: [], paths: null, step: 'module off', titles: [] },
+      { commonAliasNames, paths: null, step: 'module on', titles }
+    ]);
+    // The note without name parts is left out.
+    expect(result.namesByPath).toEqual(commonAliasNames);
   }, SCENARIO_TIMEOUT_IN_MS);
 });
 
@@ -298,6 +352,92 @@ async function runScenario(): Promise<ApiCallsResult> {
       TARGET_BASENAME,
       TARGET_CONTENT,
       TARGET_PATH
+    },
+    vaultPath: getTemporaryVault().path
+  });
+}
+
+/**
+ * Creates a person, subscribes to the titles, and changes the settings one by one.
+ *
+ * @returns What the callback saw, and the common alias names asked for by path.
+ */
+async function runTitlesScenario(): Promise<TitlesChangesResult> {
+  const switchOn = await applyPluginSettings({ commonAliases: [], isTitlesModuleEnabled: true, titleNamePatterns: [] });
+
+  if (switchOn.error !== null) {
+    return { changes: [], error: switchOn.error, namesByPath: [] };
+  }
+
+  return evalInObsidian({
+    async callback({
+      app,
+      INDEX_WAIT_IN_MS: indexWaitMs,
+      lib: { waitUntil },
+      PERSON_CONTENT: personContent,
+      PERSON_PATH: personPath,
+      POLL_IN_MS: pollMs,
+      SOURCE_CONTENT: sourceContent,
+      SOURCE_PATH: sourcePath
+    }) {
+      const changes: TitlesChange[] = [];
+      const records = (window as PluginApiRegistryHolder).__obsidianLib?.pluginApiRegistry?.value?.records;
+      const api = (records?.['advanced-metadata-cache'] ?? []).find((record) => !record.isRevoked)?.api;
+      const plugin = app.plugins.getPlugin('advanced-metadata-cache') as null | SettingsEditorPlugin;
+
+      if (!api || !plugin) {
+        return { changes, error: 'No live API record', namesByPath: [] };
+      }
+
+      const person = app.vault.getFileByPath(personPath) ?? await app.vault.create(personPath, personContent);
+
+      if (!app.vault.getFileByPath(sourcePath)) {
+        await app.vault.create(sourcePath, sourceContent);
+      }
+
+      await waitUntil({
+        intervalInMilliseconds: pollMs,
+        message: 'Obsidian to read the properties of the person',
+        predicate: () => app.metadataCache.getFileCache(person)?.frontmatter !== undefined,
+        timeoutInMilliseconds: indexWaitMs
+      });
+
+      let step = '';
+      const unsubscribe = api.onTitlesChanged((paths) => {
+        changes.push({ commonAliasNames: api.getCommonAliasNames([person]), paths, step, titles: api.getTitles(person) });
+      });
+
+      const steps = [
+        { name: 'pattern', patch: { titleNamePatterns: [['lastName', 'firstName']] } },
+        { name: 'common aliases', patch: { commonAliases: [['Constantine', 'Stan']] } },
+        { name: 'autocomplete on', patch: { shouldOfferTitlesInLinkSuggestions: true } },
+        { name: 'autocomplete off', patch: { shouldOfferTitlesInLinkSuggestions: false } },
+        { name: 'module off', patch: { isTitlesModuleEnabled: false } },
+        { name: 'module on', patch: { isTitlesModuleEnabled: true } }
+      ];
+
+      try {
+        for (const { name, patch } of steps) {
+          step = name;
+          await plugin.pluginSettingsComponent.editAndSave((settings) => {
+            Object.assign(settings, patch);
+          });
+        }
+
+        return { changes, error: null, namesByPath: api.getCommonAliasNames([sourcePath, personPath]) };
+      } catch (error) {
+        return { changes, error: String(error), namesByPath: [] };
+      } finally {
+        unsubscribe();
+      }
+    },
+    input: {
+      INDEX_WAIT_IN_MS,
+      PERSON_CONTENT,
+      PERSON_PATH,
+      POLL_IN_MS,
+      SOURCE_CONTENT,
+      SOURCE_PATH
     },
     vaultPath: getTemporaryVault().path
   });

@@ -9,6 +9,8 @@
  * picks from use them: the Quick switcher and the `[[` autocomplete. Both offer at most ONE such name per note, and only
  * when it matches better than everything written about that note. Offered like titles, five forms under four name
  * patterns would list one person twenty times for a search by the last name.
+ *
+ * A plugin with a search of its own gets them from the API's `getCommonAliasNames`, whose documentation asks the same of it.
  */
 
 import type {

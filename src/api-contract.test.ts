@@ -142,6 +142,13 @@ describe('ADVANCED_METADATA_CACHE_API_CONTRACT', () => {
       getBlockMetadataWithPropertySafe: { input: blockProperty, output: nullableBlockMetadataMatches },
       getCodeBlockReferences: { input: pathOrFile, output: nullableCodeBlockReferences },
       getCodeBlockReferencesSafe: { input: pathOrFile, output: nullableCodeBlockReferences },
+      getCommonAliasNames: {
+        input: { invalid: [[], ['Alpha.md'], [[1]], [['Alpha.md'], 'extra']], valid: [[[]], [['Alpha.md', file]]] },
+        output: {
+          invalid: [null, [null], [{ names: ['a'] }], [{ names: [1], path: 'Alpha.md' }], [{ names: [], path: 1 }]],
+          valid: [[], [{ names: ['Alex Kovalenko'], path: 'Alpha.md' }]]
+        }
+      },
       getDatedValues: { input: datedValuesQuery, output: nullableDatedValues },
       getDatedValuesSafe: { input: datedValuesQuery, output: nullableDatedValues },
       getExternalLinkHosts: { input: noArguments, output: nullableHostUsages },
@@ -213,6 +220,10 @@ describe('ADVANCED_METADATA_CACHE_API_CONTRACT', () => {
         output: { invalid: [undefined, null, {}], valid: [noop] }
       },
       onLinkTextsChanged: {
+        input: { invalid: [[], [null], ['callback'], [noop, 'extra']], valid: [[noop]] },
+        output: { invalid: [undefined, null, {}], valid: [noop] }
+      },
+      onTitlesChanged: {
         input: { invalid: [[], [null], ['callback'], [noop, 'extra']], valid: [[noop]] },
         output: { invalid: [undefined, null, {}], valid: [noop] }
       },

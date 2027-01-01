@@ -59,6 +59,7 @@ import type {
   BlockMetadataMatch,
   BlockMetadataTarget,
   CodeBlockReference,
+  CommonAliasNames,
   CustomArrayDict,
   DatedValue,
   DatedValuesQuery,
@@ -78,6 +79,7 @@ import type {
   SimilarHost,
   SpecificTimeZone,
   TagQueryOptions,
+  TitlesChangedCallback,
   UnlinkedMention,
   UnlinkedMentionRange
 } from './api.d.ts';
@@ -117,6 +119,11 @@ const isCodeBlockReferenceShape = objectTypeGuard<CodeBlockReferenceShape>({
     link: isString,
     original: isString
   })
+});
+
+const isCommonAliasNames = objectTypeGuard<CommonAliasNames>({
+  names: isStringArray,
+  path: isString
 });
 
 const isDatedValue = objectTypeGuard<DatedValue>({
@@ -266,6 +273,7 @@ const BLOCK_METADATA_ARRAY_GUARD = createExpectedTypeGuard('an array of block me
 const BLOCK_METADATA_MATCH_ARRAY_GUARD = createExpectedTypeGuard('an array of block metadata matches', arrayTypeGuard(isBlockMetadataMatch));
 const BACKLINKS_DICT_GUARD = createExpectedTypeGuard('a backlinks dictionary', isBacklinksDict);
 const CODE_BLOCK_REFERENCE_ARRAY_GUARD = createExpectedTypeGuard('an array of code block references', arrayTypeGuard(isCodeBlockReference));
+const COMMON_ALIAS_NAMES_ARRAY_GUARD = createExpectedTypeGuard('an array of common alias names', arrayTypeGuard(isCommonAliasNames));
 const DATED_VALUE_ARRAY_GUARD = createExpectedTypeGuard('an array of dated values', arrayTypeGuard(isDatedValue));
 const DATED_VALUES_QUERY_GUARD = createExpectedTypeGuard('a dated values query', isDatedValuesQuery);
 const EXTERNAL_HOST_USAGE_ARRAY_GUARD = createExpectedTypeGuard('an array of external host usages', arrayTypeGuard(isExternalHostUsage));
@@ -281,6 +289,7 @@ const LINK_PATH_GUARD = createExpectedTypeGuard('a link path', isString);
 const LINK_TEXT_ARRAY_GUARD = createExpectedTypeGuard('an array of link texts', arrayTypeGuard(isLinkText));
 const NAME_GUARD = createExpectedTypeGuard('a name', isString);
 const PATH_OR_FILE_GUARD = createExpectedTypeGuard('a path or a file', isPathOrFile);
+const PATHS_OR_FILES_GUARD = createExpectedTypeGuard('an array of paths or files', arrayTypeGuard(isPathOrFile));
 const PATHS_GUARD = createExpectedTypeGuard('an array of paths', isStringArray);
 const SIMILAR_HOST_ARRAY_GUARD = createExpectedTypeGuard('an array of similar hosts', arrayTypeGuard(isSimilarHost));
 const PROPERTY_NAME_GUARD = createExpectedTypeGuard('a property name', isString);
@@ -331,6 +340,10 @@ export const ADVANCED_METADATA_CACHE_API_CONTRACT: AdvancedMetadataCacheApiContr
   getCodeBlockReferencesSafe: {
     input: createArgumentsSchema([PATH_OR_FILE_GUARD]),
     output: createTypeGuardSchema(nullableGuard(CODE_BLOCK_REFERENCE_ARRAY_GUARD))
+  },
+  getCommonAliasNames: {
+    input: createArgumentsSchema([PATHS_OR_FILES_GUARD]),
+    output: createTypeGuardSchema(COMMON_ALIAS_NAMES_ARRAY_GUARD)
   },
   getDatedValues: {
     input: createArgumentsSchema([DATED_VALUES_QUERY_GUARD]),
@@ -498,6 +511,10 @@ export const ADVANCED_METADATA_CACHE_API_CONTRACT: AdvancedMetadataCacheApiContr
   },
   onLinkTextsChanged: {
     input: createArgumentsSchema([createExpectedTypeGuard('a callback', functionTypeGuard<LinkTextsChangedCallback>())]),
+    output: createTypeGuardSchema(createExpectedTypeGuard('an unsubscribe function', functionTypeGuard<() => void>()))
+  },
+  onTitlesChanged: {
+    input: createArgumentsSchema([createExpectedTypeGuard('a callback', functionTypeGuard<TitlesChangedCallback>())]),
     output: createTypeGuardSchema(createExpectedTypeGuard('an unsubscribe function', functionTypeGuard<() => void>()))
   },
   registerCodeBlockLanguage: {

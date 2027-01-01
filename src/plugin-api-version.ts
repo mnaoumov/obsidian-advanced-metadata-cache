@@ -35,5 +35,7 @@
  * which block of a note.
  * `1.17.0` adds `spent` to each heading `getHeadingTimes` answers, as additively: how long the heading's own section has
  * been on screen, summed over every device.
+ * `1.18.0` adds `getCommonAliasNames` and `onTitlesChanged`, as additively: the names the user's common aliases give notes,
+ * for a consumer with a search of its own, and a signal that a setting changed what the `Titles` module answers.
  */
-export const PLUGIN_API_VERSION = '1.17.0';
+export const PLUGIN_API_VERSION = '1.18.0';

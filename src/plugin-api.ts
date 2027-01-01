@@ -21,6 +21,7 @@ export type {
   BlockMetadataMatch,
   BlockMetadataTarget,
   CodeBlockReference,
+  CommonAliasNames,
   DatedValue,
   DatedValuesQuery,
   ExternalHostUsage,
@@ -38,6 +39,7 @@ export type {
   MigrateSettingsResult,
   SimilarHost,
   TagQueryOptions,
+  TitlesChangedCallback,
   UnlinkedMention,
   UnlinkedMentionRange
 } from '../api.d.ts';

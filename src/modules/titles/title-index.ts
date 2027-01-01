@@ -75,6 +75,11 @@ export interface ReadTitlesParams {
 }
 
 /**
+ * Called after the settings changed what {@link TitleIndex} answers, with `null`: any note's names may be other ones.
+ */
+export type TitlesChangedListener = (paths: null) => void;
+
+/**
  * Where a note's titles are read from.
  */
 export interface TitleSources {
@@ -144,6 +149,7 @@ interface TitleSourcesMemo {
 export class TitleIndex {
   private readonly app: App;
   private readonly commonAliasNames = new Map<string, readonly string[]>();
+  private readonly listeners = new Set<TitlesChangedListener>();
   private memoizedCommonAliasesKey: null | string = null;
   private memoizedSources: null | TitleSources = null;
   private readonly pluginSettingsComponent: PluginSettingsComponent;
@@ -181,13 +187,13 @@ export class TitleIndex {
   public getCommonAliasNames(files: readonly TFile[]): Map<TFile, readonly string[]> {
     const namesByFile = new Map<TFile, readonly string[]>();
     const sources = this.getTitleSources();
-    const groups = normalizeLists(this.pluginSettingsComponent.settings.commonAliases);
+    const groups = this.getCommonAliasGroups();
 
-    if (sources.namePatterns.length === 0 || groups.length === 0) {
+    if (groups.length === 0) {
       return namesByFile;
     }
 
-    const commonAliasesKey = JSON.stringify([sources, groups]);
+    const commonAliasesKey = this.getSettingsKey();
 
     if (this.memoizedCommonAliasesKey !== commonAliasesKey) {
       this.commonAliasNames.clear();
@@ -215,6 +221,16 @@ export class TitleIndex {
     }
 
     return namesByFile;
+  }
+
+  /**
+   * The key of everything the settings decide about this index's answers: while it is the same, only a note's own change
+   * can change its names.
+   *
+   * @returns The key.
+   */
+  public getSettingsKey(): string {
+    return JSON.stringify([this.getTitleSources(), this.getCommonAliasGroups()]);
   }
 
   /**
@@ -345,6 +361,42 @@ export class TitleIndex {
         }
       }
     }
+  }
+
+  /**
+   * Tells the listeners that any note's names may be other ones.
+   */
+  public notify(): void {
+    for (const listener of this.listeners) {
+      try {
+        listener(null);
+      } catch (error) {
+        // One consumer's bug must not keep the others uninformed.
+        console.error(error);
+      }
+    }
+  }
+
+  /**
+   * Subscribes to the changes that come from the settings. A note's own change is told by Obsidian's events.
+   *
+   * @param listener - Called after each change.
+   * @returns A function that unsubscribes it.
+   */
+  public onChange(listener: TitlesChangedListener): () => void {
+    this.listeners.add(listener);
+    return (): void => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  /**
+   * The groups of common aliases that can give a note a name.
+   *
+   * @returns The groups, none while no name pattern uses them, which includes the module being off.
+   */
+  private getCommonAliasGroups(): string[][] {
+    return this.getTitleSources().namePatterns.length === 0 ? [] : normalizeLists(this.pluginSettingsComponent.settings.commonAliases);
   }
 }
 
