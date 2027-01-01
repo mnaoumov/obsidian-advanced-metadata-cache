@@ -20,8 +20,8 @@ interface RegisterSettingsChangeHandlerParams {
   readonly component: Component;
 
   /**
-   * Called after the settings were saved or read again. Neither event says that anything the handler cares about
-   * changed, so the handler compares what it uses with what it used before.
+   * Called after the settings were saved or read again. Only `saveSettings` carries the old settings, and
+   * `loadSettings` does not, so the handler compares what it uses with what it used before.
    */
   readonly handler: () => void;
 
@@ -31,21 +31,29 @@ interface RegisterSettingsChangeHandlerParams {
 /**
  * Calls a handler each time the settings may have changed, from this device or from outside.
  *
+ * An event calls every listener it had when it was raised, those removed meanwhile included. `ModulesComponent` can
+ * unload a module in the middle of one, so the handler of an unloaded component is skipped here: it would fill the
+ * index of a module that is switched off.
+ *
  * @param params - The parameters.
  */
 export function registerSettingsChangeHandler(params: RegisterSettingsChangeHandlerParams): void {
   const { component, handler, pluginSettingsComponent } = params;
+  let isUnloaded = false;
   const eventRefs = [
-    pluginSettingsComponent.on('loadSettings', () => {
-      handler();
-    }),
-    pluginSettingsComponent.on('saveSettings', () => {
-      handler();
-    })
+    pluginSettingsComponent.on('loadSettings', handleSettingsChange),
+    pluginSettingsComponent.on('saveSettings', handleSettingsChange)
   ];
   component.register(() => {
+    isUnloaded = true;
     for (const eventRef of eventRefs) {
       pluginSettingsComponent.offref(eventRef);
     }
   });
+
+  function handleSettingsChange(): void {
+    if (!isUnloaded) {
+      handler();
+    }
+  }
 }

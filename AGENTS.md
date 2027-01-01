@@ -57,7 +57,8 @@ which other plugins read or feed, as their topic files say. The `non-markdown` m
 `pluginSettingsComponent.on('saveSettings')`. `saveSettings` is raised for a change made on this device only. When
 Obsidian Sync or another tool brings another device's `data.json`, the library reads it again and raises
 `loadSettings` alone, so a listener of `saveSettings` keeps the old settings until the plugin is loaded again.
-Neither event says what changed, so the handler compares what it uses with what it used before.
+Only `saveSettings` carries the old settings, so the handler compares what it uses with what it used before. The
+helper also skips the handler of a component unloaded earlier in the same event, which a direct listener would not.
 `src/external-settings-change.desktop.integration.test.ts` changes the file from outside Obsidian.
 
 Every `PluginSettings` field, a module's toggle or any other option, also needs its key named in
