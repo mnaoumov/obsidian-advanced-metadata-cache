@@ -1,7 +1,7 @@
 {
   "id": "advanced-metadata-cache",
   "name": "Advanced Metadata Cache",
-  "version": "2.21.0",
+  "version": "2.22.0",
   "minAppVersion": "1.16.2",
   "description": "Answers the built-in backlink and link-suggestion lookups from an index kept current, instead of scanning every note on every call.",
   "author": "mnaoumov",

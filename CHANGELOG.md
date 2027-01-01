@@ -1,5 +1,31 @@
 # CHANGELOG
 
+## 2.22.0
+
+This release has 1 new feature, 4 fixes, 3 improvements and 2 documentation changes. 3 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
+
+### New
+
+- **titles:** share common alias names and title changes with other plugins
+
+### Fixed
+
+- **headings:** keep the saved heading times of a note that sync delivers at start-up
+- **headings:** keep the saved heading times when the index cannot be read at start-up
+- **headings:** keep the times of a note opened or edited while the index loads
+- **titles:** find a name typed in Greek capitals after a shorter query missed it
+
+### Improved
+
+- **titles:** make typing in the Quick switcher faster on a large vault
+- **headings:** save without copying every tracked path's history time
+- make the getCache patches cheap for a note without an entry
+
+### Documentation
+
+- **agents:** describe the release on CI as it runs today
+- split AGENTS.md into topic files read on demand
+
 ## 2.21.0
 
 This release has 2 new features, 3 fixes, 1 improvement and 2 documentation changes. 7 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
