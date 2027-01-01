@@ -179,7 +179,7 @@ describe('HeadingTimesIndex.synchronize with changes alone', () => {
   it('should apply nothing when the storage reports no change', async () => {
     const readChanges = vi.fn<NonNullable<IndexStorage['readChanges']>>().mockResolvedValue(null);
     const index = createIndex({ read: () => Promise.resolve(null), readChanges, write: vi.fn() });
-    index.trackEmpty('A.md', 1);
+    index.trackCreated('A.md', 1);
     await index.synchronize();
 
     expect(readChanges).toHaveBeenCalledTimes(1);

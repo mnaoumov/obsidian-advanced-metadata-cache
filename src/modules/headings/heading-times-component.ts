@@ -189,12 +189,7 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
       if (!(isFile(abstractFile) && isMarkdownFile(abstractFile)) || isPluginDataPath(abstractFile.path)) {
         return;
       }
-      // A journal can arrive before its note. Only an observed delete starts a new incarnation.
-      if (this.headingTimesIndex.resumeMissing(abstractFile.path)) {
-        return;
-      }
-
-      this.headingTimesIndex.trackEmpty(abstractFile.path, abstractFile.stat.mtime);
+      this.headingTimesIndex.trackCreated(abstractFile.path, abstractFile.stat.mtime);
       this.requestSave();
     }));
 
@@ -230,20 +225,16 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
   }
 
   /**
-   * Re-reads tracked notes changed while nothing watched. Missing notes retain dormant history because
-   * sync may deliver a journal before its note; only an observed delete retires an incarnation.
+   * Re-reads tracked notes changed while nothing watched. A missing note keeps its history, because absence at start-up
+   * is not an observed delete: sync may deliver the note later, and it then resumes it.
    */
   private async catchUp(): Promise<void> {
     for (const path of this.headingTimesIndex.getPaths()) {
       const file = this.app.vault.getFileByPath(path);
 
-      if (!file) {
-        // Absence at startup is not an observed deletion: sync may deliver the note later.
-        this.headingTimesIndex.markMissing(path);
-        continue;
+      if (file) {
+        await this.catchUpNote(file);
       }
-
-      await this.catchUpNote(file);
     }
   }
 

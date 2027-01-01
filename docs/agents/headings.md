@@ -14,7 +14,7 @@ history) are stated in the file header and the demo vault's `07 Heading times` r
 **A time the plugin did not see is `null`, never guessed.** A note is tracked from its first open,
 create or `changed` while the module is on; at that first sight every heading is a baseline with no
 `created`/`modified`. A `create` resets the path to EMPTY instead, so every heading a new note gains
-is stamped. There is deliberately no vault walk: a vault walk would only produce baselines.
+is stamped, unless the path still has a record (see below). There is deliberately no vault walk: a vault walk would only produce baselines.
 
 `HeadingTimesIndex` is owned by the plugin (the published API reads it for the plugin's whole life, the
 same reason as `TitleIndex`) and persisted through per-device shared observation journals in the plugin data
@@ -26,9 +26,9 @@ saves on a non-resetting 5 s debounce and once more on unload, and clears memory
 **A change that arrives while the saved index loads is held back, not recorded.** The component listens before
 `HeadingTimesIndex.load` ends, and on a large store the load takes 1 to 2 s. A parse recorded in that time has no
 previous record, so every heading would start over with no times, and the next save would write that over the saved
-ones. So `record`, `delete`, `deleteSubtree`, `rename`, `renameSubtree` and `trackEmpty` go through `defer` while a
+ones. So `record`, `delete`, `deleteSubtree`, `rename`, `renameSubtree` and `trackCreated` go through `defer` while a
 load runs, and are applied in the order they arrived once the saved notes are in: an edit made meanwhile continues the
-saved record and stamps `modified`, and a note deleted or created anew gets none of the old history. **A new method
+saved record and stamps `modified`, and a note deleted and created anew gets none of the old history. **A new method
 that changes a note's records has to call `defer` too.** Until the load ends the index holds nothing, `save` and
 `synchronize` do nothing, and the component asks for a save afterwards when the index is dirty. An opened note waits
 for the load to end: a tracked one is then the catch-up's, which waits for a metadata cache that matches the text,
@@ -36,6 +36,15 @@ while `getFileCache` answers the old headings, or `null`, for a note still queue
 `HeadingAnchorsComponent` keeps its queue until `isLoading` is `false`, because it writes from the records. An unload
 during the load calls `abandonLoad`, which saves the notes created meanwhile and leaves every other parse to the next
 catch-up. `heading-times-load.desktop.integration.test.ts` holds the storage read open to force the overlap.
+
+**A `create` at a path that still has a record resumes it.** Sync may deliver a journal before its note, and a delete or a
+rename takes the record out of the index, so a record still there means that nobody saw the note go: `trackCreated` leaves
+it alone, and the parse that follows continues it. There is no mark for such a note, because a mark set by the catch-up came
+too late for a note delivered during the load or just after it, whose history was then retired on every device. The order
+`create`, then `changed`, is Obsidian's; `obsidian-test-mocks` parses a note inside its `create`, so a component test
+wraps the creation in `beforeParse`. `abandonLoad` has no records to look at. A note created meanwhile, with no delete or
+rename of its path seen, is written there without `storage.reset`, so another device's history merges in, and with an
+`mtime` of 0 until it is parsed, so the next catch-up reads it.
 
 **After a failed load the changes stay held back, until a later load succeeds.** `PluginIndexStorage` remembers no
 failure: when it gives up opening, or the read rejects, the next operation opens the store afresh, so a save after a
@@ -54,7 +63,7 @@ each one a vault event (issue #1). For the same reason the `backlinks` module ne
 batch of plugin data paths alone. The integration
 suite does not drive `seen`, because the window cannot be given focus reliably over the transport.
 
-**`spent` is a grow-only counter per device, and it is written at the same resolution as `seen`** (discussion 13). The same poll, while the user gave input (`keydown`, `pointerdown`, `pointermove`, `wheel`, captured on the main window and every pop-out through `forEachWindow`) within `SPENT_IDLE_THRESHOLD_IN_MILLISECONDS` (3 min), adds the interval since the previous poll, capped at two poll intervals so a wake from sleep adds no hours, to the headings in the overlap of the two ranges, split by the visible lines each section holds (`HeadingTimesIndex.addSpent`), so a note's headings add up to its reading time. It is held in memory (`pendingSpent`, answered live by `getHeadingTimes`) and written into the records only when a note holds `SPENT_RESOLUTION_IN_MILLISECONDS` (5 min) of it, when the screen moves to another note, and before the unload save (`flushSpent`): writing at each poll would be a journal write every 5 s, the issue 1 trap. A record keeps `spent` as `{ <writer id>: ms }`, keyed by `IndexStorage.getWriterId` (the shared store's per-device UUID; `local` for a storage with no writers), and `mergeHeadingNotes` takes the MAXIMUM PER DEVICE: one number merged by max would drop every device but the busiest, and a sum would count a re-imported journal twice. The API answers the total. A pending time moves with a rename and is dropped with a delete, `trackEmpty` and `clear`.
+**`spent` is a grow-only counter per device, and it is written at the same resolution as `seen`** (discussion 13). The same poll, while the user gave input (`keydown`, `pointerdown`, `pointermove`, `wheel`, captured on the main window and every pop-out through `forEachWindow`) within `SPENT_IDLE_THRESHOLD_IN_MILLISECONDS` (3 min), adds the interval since the previous poll, capped at two poll intervals so a wake from sleep adds no hours, to the headings in the overlap of the two ranges, split by the visible lines each section holds (`HeadingTimesIndex.addSpent`), so a note's headings add up to its reading time. It is held in memory (`pendingSpent`, answered live by `getHeadingTimes`) and written into the records only when a note holds `SPENT_RESOLUTION_IN_MILLISECONDS` (5 min) of it, when the screen moves to another note, and before the unload save (`flushSpent`): writing at each poll would be a journal write every 5 s, the issue 1 trap. A record keeps `spent` as `{ <writer id>: ms }`, keyed by `IndexStorage.getWriterId` (the shared store's per-device UUID; `local` for a storage with no writers), and `mergeHeadingNotes` takes the MAXIMUM PER DEVICE: one number merged by max would drop every device but the busiest, and a sum would count a re-imported journal twice. The API answers the total. A pending time moves with a rename and is dropped with a delete, `trackCreated` of a new note and `clear`.
 
 **A created time can be set by hand, and only earlier** (issue #9). `Set created time of the heading at the cursor` (`SetHeadingCreatedTimeCommandHandler`) is registered by `HeadingTimesComponent` with itself as `lifetimeOwner`, so it leaves the palette with the module. It works on the heading whose section holds the cursor (`findHeadingIndexAtLine`, last tracked heading on or above it), asks through `obsidian-lib`'s `prompt` for `YYYY-MM-DD[ HH:mm[:ss]]` in local time (`heading-created-time.ts`), or in the `headingCreatedTimeFormat` setting's `moment` format (discussion 10), read strictly with Obsidian's `moment` BESIDES the built-in forms and used for the prefill, placeholder and messages; the handler reads the setting at each run, and writes through `HeadingTimesIndex.setCreated`, which only fills a `null` or moves a time earlier (`canSetCreatedTime`): `mergeHeadingNotes` keeps the minimum `created`, so a later time would be undone by the next synchronize. The write marks the path changed like a parse, so a synchronize before the next save leaves it alone. The prefill is to the minute, so accepting it unchanged writes nothing rather than dropping the seconds. The note itself is written only when its properties already carry a `created` for that heading id (`readAnchoredCreatedTimes`): a written time wins at every parse, so the command rewrites that one value through `processFrontMatter`, keeping the entry's other keys, or the next parse would put the old time back. A heading of an opted-in note with no written time yet needs nothing: the anchors write copies the index's `created`. No API member: no consumer asked for one.
 

@@ -222,11 +222,11 @@ describe('HeadingTimesIndex', () => {
   });
 
   it('should carry the created time of an anchored section cut from one note and pasted into another', () => {
-    index.trackEmpty('Source.md', 0);
+    index.trackCreated('Source.md', 0);
     index.record({ mtime: 1, path: 'Source.md', snapshots: [snapshot('A')], time: 3 });
     const id = index.get('Source.md')?.headings[0]?.id ?? '';
     index.record({ mtime: 2, path: 'Source.md', snapshots: [], time: 4 });
-    index.trackEmpty('Target.md', 0);
+    index.trackCreated('Target.md', 0);
     index.record({ anchorIds: [id], mtime: 5, path: 'Target.md', snapshots: [snapshot('A')], time: 5 });
 
     expect(index.get('Target.md')?.headings[0]).toMatchObject({ created: 3, id, modified: 5 });
@@ -234,11 +234,11 @@ describe('HeadingTimesIndex', () => {
 
   it('should forget the created time of the oldest heading that left a note once more than it keeps have left', () => {
     const snapshots = Array.from({ length: RETIRED_HEADING_COUNT }, (_value, line) => snapshot(`Heading ${String(line)}`, '', line));
-    index.trackEmpty('Source.md', 0);
+    index.trackCreated('Source.md', 0);
     index.record({ mtime: 1, path: 'Source.md', snapshots, time: 3 });
     const ids = index.get('Source.md')?.headings.map((heading) => heading.id) ?? [];
     index.delete('Source.md');
-    index.trackEmpty('Target.md', 0);
+    index.trackCreated('Target.md', 0);
     index.record({
       anchorIds: [ids[0] ?? null, ids.at(-1) ?? null],
       mtime: 5,
@@ -254,7 +254,7 @@ describe('HeadingTimesIndex', () => {
     index.record({ mtime: 1, path: 'Source.md', snapshots: [snapshot('A')], time: 3 });
     const id = index.get('Source.md')?.headings[0]?.id ?? null;
     index.delete('Source.md');
-    index.trackEmpty('Target.md', 0);
+    index.trackCreated('Target.md', 0);
     index.record({ anchorIds: [id], mtime: 5, path: 'Target.md', snapshots: [snapshot('A')], time: 5 });
 
     expect(index.get('Target.md')?.headings[0]).toMatchObject({ created: 5, id });
@@ -424,9 +424,19 @@ describe('HeadingTimesIndex', () => {
       ]);
     });
 
-    it('should give a note created anew none of the saved history', async () => {
+    it('should resume the saved history of a note created meanwhile at a path nothing was seen to leave', async () => {
       await loadWith(() => {
-        index.trackEmpty('Folder/Alpha.md', 2);
+        index.trackCreated('Folder/Alpha.md', 2);
+        index.record({ mtime: 2, path: 'Folder/Alpha.md', snapshots: [snapshot('A'), snapshot('B', 'changed')], time: 9 });
+      });
+
+      expect(timesOf('Folder/Alpha.md')).toEqual([{ ...TIMES, text: 'A' }, { ...TIMES, modified: 9, text: 'B' }]);
+    });
+
+    it('should give a note deleted and created anew none of the saved history', async () => {
+      await loadWith(() => {
+        index.delete('Folder/Alpha.md');
+        index.trackCreated('Folder/Alpha.md', 2);
         index.record({ mtime: 2, path: 'Folder/Alpha.md', snapshots: [snapshot('A')], time: 9 });
       });
 
@@ -505,7 +515,7 @@ describe('HeadingTimesIndex', () => {
       const storedIndex = createStoredIndex({ read: () => Promise.resolve(null), reset, write: noopAsync, writeChanges });
       const loadPromise = storedIndex.load();
       storedIndex.record({ mtime: 2, path: 'Saved.md', snapshots: [snapshot('Saved')], time: 9 });
-      storedIndex.trackEmpty('New.md', 2);
+      storedIndex.trackCreated('New.md', 2);
       storedIndex.record({ mtime: 2, path: 'New.md', snapshots: [snapshot('New')], time: 9 });
 
       storedIndex.abandonLoad();
@@ -513,15 +523,55 @@ describe('HeadingTimesIndex', () => {
       await storedIndex.save();
       await loadPromise;
 
-      expect(reset).toHaveBeenCalledExactlyOnceWith('New.md');
+      // Sync may have delivered its history before it, and a new incarnation would retire that on every device.
+      expect(reset).not.toHaveBeenCalled();
       const notes = parsePersistedHeadingTimes(writeChanges.mock.calls[0]?.[0] ?? '')?.notes ?? {};
       expect(Object.keys(notes)).toEqual(['New.md']);
       expect(notes['New.md']?.headings[0]).toMatchObject({ created: 9, modified: 9, text: 'New' });
     });
 
+    it.each([
+      ['a deleted note', (storedIndex: HeadingTimesIndex): void => {
+        storedIndex.delete('Folder/Alpha.md');
+      }],
+      ['a note of a deleted folder', (storedIndex: HeadingTimesIndex): void => {
+        storedIndex.deleteSubtree('Folder');
+      }],
+      ['a renamed note', (storedIndex: HeadingTimesIndex): void => {
+        storedIndex.rename('Folder/Alpha.md', 'Folder/Beta.md');
+      }],
+      ['a note of a renamed folder', (storedIndex: HeadingTimesIndex): void => {
+        storedIndex.renameSubtree('Folder', 'Moved');
+      }]
+    ])('should start a new incarnation at the path of %s when the load is abandoned', async (_name, vacate) => {
+      const reset = vi.fn();
+      const storedIndex = createStoredIndex({ read: () => Promise.resolve(null), reset, write: noopAsync, writeChanges: noopAsync });
+      const loadPromise = storedIndex.load();
+      vacate(storedIndex);
+      storedIndex.trackCreated('Folder/Alpha.md', 2);
+
+      storedIndex.abandonLoad();
+      await loadPromise;
+
+      expect(reset).toHaveBeenCalledExactlyOnceWith('Folder/Alpha.md');
+      expect(storedIndex.get('Folder/Alpha.md')).toEqual({ headings: [], mtime: 2 });
+    });
+
+    it('should leave a note created meanwhile and not parsed yet to the next catch-up when the load is abandoned', async () => {
+      const storedIndex = createStoredIndex({ read: () => Promise.resolve(null), write: noopAsync, writeChanges: noopAsync });
+      const loadPromise = storedIndex.load();
+      storedIndex.trackCreated('New.md', 2);
+
+      storedIndex.abandonLoad();
+      await loadPromise;
+
+      // No note has this `mtime`, so the catch-up reads it, and a merge prefers the headings another device recorded.
+      expect(storedIndex.get('New.md')).toEqual({ headings: [], mtime: 0 });
+    });
+
     it('should keep nothing of an abandoned load in a storage written as a whole', async () => {
       await loadWith(() => {
-        index.trackEmpty('New.md', 2);
+        index.trackCreated('New.md', 2);
         index.abandonLoad();
       });
 
@@ -530,7 +580,7 @@ describe('HeadingTimesIndex', () => {
     });
 
     it('should do nothing when no load is there to abandon', () => {
-      index.trackEmpty('New.md', 2);
+      index.trackCreated('New.md', 2);
       index.abandonLoad();
 
       expect(index.getPaths()).toEqual(['New.md']);
@@ -663,10 +713,11 @@ describe('HeadingTimesIndex', () => {
     expect(index.get('Renamed.md')?.headings.map((heading) => heading.text)).toEqual(['A']);
   });
 
-  it('should track a new note empty, dropping whatever the path held before', () => {
-    index.trackEmpty('New.md', 1);
+  it('should track a new note empty, dropping whatever a deleted note held at its path', () => {
+    index.trackCreated('New.md', 1);
     index.record({ mtime: 1, path: 'Old.md', snapshots: [snapshot('A')], time: 1 });
-    index.trackEmpty('Old.md', 2);
+    index.delete('Old.md');
+    index.trackCreated('Old.md', 2);
 
     expect(index.get('New.md')).toEqual({ headings: [], mtime: 1 });
     expect(index.get('Old.md')).toEqual({ headings: [], mtime: 2 });
@@ -809,12 +860,13 @@ describe('HeadingTimesIndex', () => {
       expect(index.isDirty).toBe(false);
     });
 
-    it('should carry the time held to a renamed note, and drop it with a deleted, reset or cleared one', () => {
+    it('should carry the time held to a renamed note, and drop it with a deleted, re-created or cleared one', () => {
       index.addSpent({ duration: 1000, fromLine: 0, path: 'A.md', toLine: 9 });
       index.rename('A.md', 'Renamed.md');
       expect(getSpent('Renamed.md')).toEqual([1000, 0, 0]);
 
-      index.trackEmpty('Renamed.md', 2);
+      index.delete('Renamed.md');
+      index.trackCreated('Renamed.md', 2);
       index.record({ mtime: 3, path: 'Renamed.md', snapshots: [snapshot('One', '', 0)], time: 3 });
       expect(getSpent('Renamed.md')).toEqual([0]);
 

@@ -133,7 +133,7 @@ describe('HeadingAnchorsComponent', () => {
     settings.headingAnchorFolders = ['/'];
     const content = 'text';
     const file = app.vault.createSync__('Plain.md', content);
-    index.trackEmpty('Plain.md', 0);
+    index.trackCreated('Plain.md', 0);
     index.record({ mtime: file.stat.mtime, path: 'Plain.md', snapshots: [], time: NOW });
     const processFrontMatter = vi.spyOn(app.fileManager, 'processFrontMatter');
     const process = vi.spyOn(app.vault, 'process');
@@ -224,7 +224,7 @@ describe('HeadingAnchorsComponent', () => {
 
   function recordNote(path = 'Alpha.md', content = CONTENT, headingLine = 0): TFile {
     const file = app.vault.createSync__(path, content);
-    index.trackEmpty(path, 0);
+    index.trackCreated(path, 0);
     const offset = content.split('\n').slice(0, headingLine).join('\n').length + (headingLine === 0 ? 0 : 1);
     index.record({
       mtime: file.stat.mtime,
