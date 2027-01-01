@@ -116,11 +116,22 @@ interface AdvanceHeadingTimesParams {
 }
 
 interface DeferredChange {
+  /**
+   * Applies the change, once the saved notes are read.
+   */
   readonly apply: () => void;
   /**
-   * The note the change is a parse of, or `null` for any other change.
+   * The note the change is the creation of. Absent for any other change.
    */
-  readonly parsedPath: null | string;
+  readonly createdPath?: string;
+  /**
+   * The note the change is a parse of. Absent for any other change.
+   */
+  readonly parsedPath?: string;
+  /**
+   * The note or folder the change deletes or moves away. Absent for any other change.
+   */
+  readonly vacatedPath?: string;
 }
 
 interface HeadingTimesChanges extends PersistedHeadingTimes {
@@ -274,7 +285,6 @@ export class HeadingTimesIndex {
   private readonly getDataFilePath: () => string;
   private hasLoadFailedValue = false;
   private isDirtyValue = false;
-  private readonly missingPaths = new Set<string>();
   private readonly notes = new Map<string, NoteHeadingTimes>();
   private readonly pathRevisions = new Map<string, number>();
   private pendingSave: null | Promise<void> = null;
@@ -308,8 +318,10 @@ export class HeadingTimesIndex {
    * Ends a load in flight, or one that failed, before the saved notes are read, so that {@link save} can write what arrived during it.
    *
    * A parse is kept only for a note created meanwhile. Any other note may have saved records, which a parse recorded
-   * without them would replace; its `mtime` tells the next load that it changed. A storage that is written as a whole
-   * keeps nothing, because the index does not hold the notes it has saved. Does nothing outside a load.
+   * without them would replace; its `mtime` tells the next load that it changed. A created note may have saved records
+   * too, when sync delivered its history first. So unless its path was seen to be vacated, it starts no new incarnation,
+   * which would retire the history every other device recorded. A storage that is written as a whole keeps nothing,
+   * because the index does not hold the notes it has saved. Does nothing outside a load.
    */
   public abandonLoad(): void {
     const deferredChanges = this.deferredChanges;
@@ -324,8 +336,16 @@ export class HeadingTimesIndex {
       return;
     }
 
-    for (const { apply, parsedPath } of deferredChanges) {
-      if (parsedPath === null || this.notes.has(parsedPath)) {
+    const vacatedPaths: string[] = [];
+    for (const { apply, createdPath, parsedPath, vacatedPath } of deferredChanges) {
+      if (vacatedPath !== undefined) {
+        vacatedPaths.push(vacatedPath);
+      }
+
+      if (createdPath !== undefined && vacatedPaths.every((path) => !(createdPath === path || createdPath.startsWith(`${path}/`)))) {
+        // With no parse after it, a merge puts any other device's record first, and the next catch-up reads the note.
+        this.set(createdPath, { headings: [], mtime: 0 });
+      } else if (parsedPath === undefined || this.notes.has(parsedPath)) {
         apply();
       }
     }
@@ -389,7 +409,6 @@ export class HeadingTimesIndex {
     this.pathRevisions.clear();
     this.savedRevision = this.revision;
     this.notes.clear();
-    this.missingPaths.clear();
     this.pendingSpent.clear();
     this.isDirtyValue = false;
   }
@@ -411,8 +430,11 @@ export class HeadingTimesIndex {
    */
   public delete(path: string): void {
     if (
-      this.defer(() => {
-        this.delete(path);
+      this.defer({
+        apply: () => {
+          this.delete(path);
+        },
+        vacatedPath: path
       })
     ) {
       return;
@@ -426,7 +448,6 @@ export class HeadingTimesIndex {
       this.retire(note.headings);
     }
     this.isDirtyValue = this.notes.delete(path) || this.isDirtyValue;
-    this.missingPaths.delete(path);
     this.pendingSpent.delete(path);
   }
 
@@ -437,8 +458,11 @@ export class HeadingTimesIndex {
    */
   public deleteSubtree(folderPath: string): void {
     if (
-      this.defer(() => {
-        this.deleteSubtree(folderPath);
+      this.defer({
+        apply: () => {
+          this.deleteSubtree(folderPath);
+        },
+        vacatedPath: folderPath
       })
     ) {
       return;
@@ -592,15 +616,6 @@ export class HeadingTimesIndex {
   }
 
   /**
-
-   * Keeps dormant history when a journal arrives before its note.
-
-   */
-  public markMissing(path: string): void {
-    this.missingPaths.add(path);
-  }
-
-  /**
    * Stamps every heading whose own section overlaps a line range as seen, unless its `seen` time is
    * already within {@link SEEN_RESOLUTION_IN_MILLISECONDS} of `time`.
    *
@@ -634,9 +649,12 @@ export class HeadingTimesIndex {
    */
   public record(params: HeadingTimesIndexRecordParams): void {
     if (
-      this.defer(() => {
-        this.record(params);
-      }, params.path)
+      this.defer({
+        apply: () => {
+          this.record(params);
+        },
+        parsedPath: params.path
+      })
     ) {
       return;
     }
@@ -664,8 +682,11 @@ export class HeadingTimesIndex {
    */
   public rename(oldPath: string, newPath: string): void {
     if (
-      this.defer(() => {
-        this.rename(oldPath, newPath);
+      this.defer({
+        apply: () => {
+          this.rename(oldPath, newPath);
+        },
+        vacatedPath: oldPath
       })
     ) {
       return;
@@ -697,8 +718,11 @@ export class HeadingTimesIndex {
    */
   public renameSubtree(oldFolderPath: string, newFolderPath: string): void {
     if (
-      this.defer(() => {
-        this.renameSubtree(oldFolderPath, newFolderPath);
+      this.defer({
+        apply: () => {
+          this.renameSubtree(oldFolderPath, newFolderPath);
+        },
+        vacatedPath: oldFolderPath
       })
     ) {
       return;
@@ -707,15 +731,6 @@ export class HeadingTimesIndex {
     for (const oldPath of this.getPathsUnder(oldFolderPath)) {
       this.rename(oldPath, `${newFolderPath}${oldPath.slice(oldFolderPath.length)}`);
     }
-  }
-
-  /**
-
-   * Resumes dormant history on sync delivery; an ordinary create starts empty instead.
-
-   */
-  public resumeMissing(path: string): boolean {
-    return this.missingPaths.delete(path);
   }
 
   /**
@@ -788,19 +803,24 @@ export class HeadingTimesIndex {
   }
 
   /**
-   * Starts tracking a note with no headings, so every heading it gains is stamped as created.
+   * Starts tracking a note created while the module is on.
    *
-   * For a note created while the module is on: unlike a note merely opened, there is nothing it had before.
-   * Whatever was held for the path is dropped, because it belonged to a note that is no longer there.
+   * It starts with no headings, so every heading it gains is stamped as created: unlike a note merely opened, there is
+   * nothing it had before. But a path that still has a record was not seen to be deleted or moved away, since either
+   * takes the record with it. Its history is dormant, because sync may deliver a journal before its note, and the note
+   * resumes it.
    *
    * @param path - The new note's vault-relative path.
    * @param mtime - Its `mtime`.
    */
-  public trackEmpty(path: string, mtime: number): void {
+  public trackCreated(path: string, mtime: number): void {
     if (
-      this.defer(() => {
-        this.trackEmpty(path, mtime);
-      })
+      this.defer({
+        apply: () => {
+          this.trackCreated(path, mtime);
+        },
+        createdPath: path
+      }) || this.notes.has(path)
     ) {
       return;
     }
@@ -816,11 +836,6 @@ export class HeadingTimesIndex {
       this.notes.set(path, mergeHeadingNotes(current, observed));
     } else if (this.isSaved(path)) {
       this.notes.set(path, observed);
-    } else {
-      return;
-    }
-    if (!this.app.vault.getFileByPath(path)) {
-      this.markMissing(path);
     }
   }
 
@@ -855,12 +870,11 @@ export class HeadingTimesIndex {
   /**
    * Holds a change back until the saved notes are read.
    *
-   * @param apply - Applies the change, once they are.
-   * @param parsedPath - The note the change is a parse of, if it is one.
+   * @param change - The change.
    * @returns Whether it was held back; otherwise the caller applies it now.
    */
-  private defer(apply: () => void, parsedPath: null | string = null): boolean {
-    this.deferredChanges?.push({ apply, parsedPath });
+  private defer(change: DeferredChange): boolean {
+    this.deferredChanges?.push(change);
     return this.deferredChanges !== null;
   }
 

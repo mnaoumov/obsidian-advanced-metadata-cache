@@ -3,10 +3,11 @@
  *
  * Notes opened, edited, deleted and created again while the saved heading times are still being read, in a real
  * Obsidian. On a store of 35,000 notes that read takes 1 to 2 s, and everything that happens in it is worth the same as
- * what happens later: a tracked note keeps its history, and a new note at an old path gets none.
+ * what happens later: a tracked note keeps its history, and a new note at an old path gets none. A note removed while the
+ * module is off stands for one that sync has yet to deliver: its history is saved, and nobody saw it deleted.
  *
  * The read is held until the vault events have arrived, so the suite does not depend on how fast the machine is. An
- * opened note whose text did not change is never recorded, so the suite waits only for the two notes that are.
+ * opened note whose text did not change is never recorded, so the suite waits only for the notes that are.
  *
  * Then the same store fails to be read once, a note is edited and a save is asked for, which opens the store afresh.
  */
@@ -66,10 +67,12 @@ interface Times {
 }
 
 const EDITED_PATH = 'heading-load-edited.md';
+const LATE_PATH = 'heading-load-late.md';
 const OPENED_PATH = 'heading-load-opened.md';
 const RECREATED_PATH = 'heading-load-recreated.md';
-const NOTE_PATHS = [EDITED_PATH, OPENED_PATH, RECREATED_PATH];
-const WRITTEN_PATHS = [EDITED_PATH, RECREATED_PATH];
+const NOTE_PATHS = [EDITED_PATH, LATE_PATH, OPENED_PATH, RECREATED_PATH];
+const WRITTEN_PATHS = [EDITED_PATH, LATE_PATH, RECREATED_PATH];
+const NOTE_CONTENT = '# Alpha\nalpha body\n\n# Beta\nbeta body\n';
 const POLL_IN_MS = 50;
 // One save waits out the 5 s debounce; the rest is slack for a loaded machine.
 const WAIT_IN_MS = 12_000;
@@ -86,6 +89,7 @@ describe('Headings module while its saved times load', () => {
     await createNotes();
     before = await readTimesOnceSaved();
     await switchModule(false);
+    await deleteNotes([LATE_PATH]);
     after = await changeNotesDuringLoad();
     saved = await readTimesOnceSaved();
     await switchModule(false);
@@ -96,7 +100,7 @@ describe('Headings module while its saved times load', () => {
   afterAll(async () => {
     // The vault is shared with every other suite in this project, and the module is off by default.
     await switchModule(false);
-    await deleteNotes();
+    await deleteNotes(NOTE_PATHS);
   }, SCENARIO_TIMEOUT_IN_MS);
 
   it('starts from notes whose headings all have times', () => {
@@ -121,6 +125,11 @@ describe('Headings module while its saved times load', () => {
     expect(alpha?.modified).toBeGreaterThan(alphaBefore?.modified ?? Infinity);
     expect(beta).toEqual(betaBefore);
     expect(saved[EDITED_PATH]).toEqual(after[EDITED_PATH]);
+  });
+
+  it('resumes the times of a note delivered meanwhile, whose history was there before it', () => {
+    expect(after[LATE_PATH]).toEqual(before[LATE_PATH]);
+    expect(saved[LATE_PATH]).toEqual(before[LATE_PATH]);
   });
 
   it('gives a note created anew at the path of a deleted one none of the old times', () => {
@@ -153,7 +162,9 @@ async function changeNotesDuringLoad(): Promise<NoteTimes> {
     async callback({
       app,
       EDITED_PATH: editedPath,
+      LATE_PATH: latePath,
       lib: { waitUntil },
+      NOTE_CONTENT: noteContent,
       NOTE_PATHS: notePaths,
       OPENED_PATH: openedPath,
       POLL_IN_MS: pollMs,
@@ -213,6 +224,7 @@ async function changeNotesDuringLoad(): Promise<NoteTimes> {
         await app.vault.modify(editedFile, '# Alpha\nalpha body, edited\n\n# Beta\nbeta body\n');
         await app.vault.delete(recreatedFile);
         await app.vault.create(recreatedPath, '# Alpha\nalpha body\n');
+        await app.vault.create(latePath, noteContent);
         await waitUntil({
           intervalInMilliseconds: pollMs,
           message: 'every parse to reach the heading index',
@@ -239,7 +251,7 @@ async function changeNotesDuringLoad(): Promise<NoteTimes> {
         leaf.detach();
       }
     },
-    input: { EDITED_PATH, NOTE_PATHS, OPENED_PATH, POLL_IN_MS, RECREATED_PATH, WAIT_IN_MS, WRITTEN_PATHS },
+    input: { EDITED_PATH, LATE_PATH, NOTE_CONTENT, NOTE_PATHS, OPENED_PATH, POLL_IN_MS, RECREATED_PATH, WAIT_IN_MS, WRITTEN_PATHS },
     vaultPath: getTemporaryVault().path
   });
   expect(result.error).toBeNull();
@@ -248,19 +260,19 @@ async function changeNotesDuringLoad(): Promise<NoteTimes> {
 
 async function createNotes(): Promise<void> {
   await evalInObsidian({
-    async callback({ app, NOTE_PATHS: notePaths }) {
+    async callback({ app, NOTE_CONTENT: noteContent, NOTE_PATHS: notePaths }) {
       for (const path of notePaths) {
-        await app.vault.create(path, '# Alpha\nalpha body\n\n# Beta\nbeta body\n');
+        await app.vault.create(path, noteContent);
       }
     },
-    input: { NOTE_PATHS },
+    input: { NOTE_CONTENT, NOTE_PATHS },
     vaultPath: getTemporaryVault().path
   });
 }
 
-async function deleteNotes(): Promise<void> {
+async function deleteNotes(paths: readonly string[]): Promise<void> {
   await evalInObsidian({
-    async callback({ app, NOTE_PATHS: notePaths }) {
+    async callback({ app, paths: notePaths }) {
       for (const path of notePaths) {
         const file = app.vault.getFileByPath(path);
         if (file) {
@@ -268,7 +280,7 @@ async function deleteNotes(): Promise<void> {
         }
       }
     },
-    input: { NOTE_PATHS },
+    input: { paths },
     vaultPath: getTemporaryVault().path
   });
 }

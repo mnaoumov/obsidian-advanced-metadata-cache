@@ -34,7 +34,7 @@ describe('index persistence integration', () => {
     const read = vi.fn<IndexStorage['read']>();
     const write = vi.fn<IndexStorage['write']>();
     const index = headingIndex({ read, write });
-    index.trackEmpty('A.md', 1);
+    index.trackCreated('A.md', 1);
     read.mockImplementation(() => {
       index.clear();
       return Promise.resolve(JSON.stringify({ notes: { 'A.md': NOTE }, version: 1 }));
@@ -48,8 +48,8 @@ describe('index persistence integration', () => {
     const write = vi.fn(noopAsync);
     const storage = { read: (): Promise<null | string> => Promise.resolve(JSON.stringify({ notes: { 'Deleted.md': NOTE }, version: 1 })), write };
     const index = headingIndex(storage);
-    index.trackEmpty('Unsaved.md', 1);
-    index.trackEmpty('Deleted.md', 1);
+    index.trackCreated('Unsaved.md', 1);
+    index.trackCreated('Deleted.md', 1);
     index.delete('Deleted.md');
     await index.synchronize();
     expect(write).not.toHaveBeenCalled();
@@ -75,13 +75,14 @@ describe('index persistence integration', () => {
     const storage = { read: (): Promise<null | string> => Promise.resolve(JSON.stringify({ notes: { 'A.md': NOTE, 'B.md': NOTE }, version: 1 })), write };
     const index = headingIndex(storage);
     index.record({ mtime: 1, path: 'A.md', snapshots: [SNAPSHOT], time: 1 });
-    index.trackEmpty('Retired.md', 1);
+    index.trackCreated('Retired.md', 1);
     await index.save();
     await index.synchronize();
     expect(write).toHaveBeenCalledOnce();
     expect(index.getPaths()).toEqual(['A.md', 'B.md']);
     expect(index.get('A.md')?.headings[0]).toMatchObject({ created: 10, modified: 20, seen: 30 });
-    expect(index.resumeMissing('B.md')).toBe(true);
+    index.trackCreated('B.md', 2);
+    expect(index.get('B.md')).toEqual(NOTE);
   });
 
   it.each([null, '{', JSON.stringify({ notes: {}, version: 2 })])('should ignore unavailable shared state %s', async (json) => {
@@ -94,7 +95,7 @@ describe('index persistence integration', () => {
     const storage = { read: vi.fn<IndexStorage['read']>(), write: noopAsync };
     const index = headingIndex(storage);
     storage.read.mockImplementation(() => {
-      index.trackEmpty('Local.md', 2);
+      index.trackCreated('Local.md', 2);
       return Promise.resolve(JSON.stringify({ notes: { 'Remote.md': NOTE }, version: 1 }));
     });
     await index.synchronize();
@@ -106,20 +107,21 @@ describe('index persistence integration', () => {
   it('should retain the dirty flag when a newer edit arrives while a save is pending', async () => {
     const storage = { read: (): Promise<null | string> => Promise.resolve(null), write: vi.fn<IndexStorage['write']>() };
     const index = headingIndex(storage);
-    index.trackEmpty('A.md', 1);
+    index.trackCreated('A.md', 1);
     storage.write.mockImplementation(() => {
-      index.trackEmpty('B.md', 2);
+      index.trackCreated('B.md', 2);
       return noopAsync();
     });
     await index.save();
     expect(index.isDirty).toBe(true);
   });
 
-  it('should merge unaffected saved paths without overwriting the same path edited during loading', async () => {
+  it('should merge unaffected saved paths without overwriting the same path re-created during loading', async () => {
     const storage = { read: vi.fn<IndexStorage['read']>(), write: noopAsync };
     const index = headingIndex(storage);
     storage.read.mockImplementation(() => {
-      index.trackEmpty('A.md', 100);
+      index.delete('A.md');
+      index.trackCreated('A.md', 100);
       return Promise.resolve(JSON.stringify({ notes: { 'A.md': NOTE, 'B.md': NOTE }, version: 1 }));
     });
     await index.load();
@@ -132,7 +134,7 @@ describe('index persistence integration', () => {
     const forget = vi.fn<(path: string) => void>();
     const reset = vi.fn<(path: string) => void>();
     const index = headingIndex({ close, forget, read: () => Promise.resolve(null), reset, write: noopAsync });
-    index.trackEmpty('A.md', 1);
+    index.trackCreated('A.md', 1);
     index.rename('A.md', 'B.md');
     index.delete('B.md');
     index.delete('Absent.md');

@@ -53,6 +53,8 @@ vi.mock('./visible-lines.ts', () => ({
 }));
 
 /* eslint-disable import-x/first -- vi.mock must precede imports. */
+import { ensureMetadataCacheReady } from '@mnaoumov/obsidian-lib/metadata-cache';
+
 import {
   HeadingTimesComponent,
   SAVE_DEBOUNCE_IN_MILLISECONDS,
@@ -110,7 +112,7 @@ describe('HeadingTimesComponent', () => {
 
     it('should record a parse of a note, stamped now, against what it had', () => {
       const file = createNote('Alpha.md', '# One\n');
-      index.trackEmpty('Alpha.md', 0);
+      index.trackCreated('Alpha.md', 0);
 
       triggerChanged(file, '# One\n');
 
@@ -127,7 +129,7 @@ describe('HeadingTimesComponent', () => {
 
     it('should record a parse with no cache as a note without headings', () => {
       const file = createNote('Alpha.md', '# One\n');
-      index.trackEmpty('Alpha.md', 0);
+      index.trackCreated('Alpha.md', 0);
 
       app.metadataCache.trigger('changed', file, '# One\n', castTo<never>(null));
 
@@ -137,7 +139,9 @@ describe('HeadingTimesComponent', () => {
     it('should track a note created now as empty, so its headings are all created now', () => {
       const file = createNote('Alpha.md', '# One\n');
 
-      app.vault.trigger('create', file);
+      beforeParse(() => {
+        app.vault.trigger('create', file);
+      });
       triggerChanged(file, '# One\n');
 
       expect(timesOf('Alpha.md')).toEqual([{ created: NOW, modified: NOW, seen: null, text: 'One' }]);
@@ -153,9 +157,9 @@ describe('HeadingTimesComponent', () => {
     it('should forget a deleted note and a deleted folder', () => {
       const file = createNote('Alpha.md');
       const folder = app.vault.createFolderSync__('Folder');
-      index.trackEmpty('Alpha.md', 0);
-      index.trackEmpty('Folder/Beta.md', 0);
-      index.trackEmpty('Gamma.md', 0);
+      index.trackCreated('Alpha.md', 0);
+      index.trackCreated('Folder/Beta.md', 0);
+      index.trackCreated('Gamma.md', 0);
 
       app.vault.trigger('delete', file);
       app.vault.trigger('delete', folder);
@@ -166,8 +170,8 @@ describe('HeadingTimesComponent', () => {
     it('should move a renamed note and a renamed folder', () => {
       const file = createNote('Renamed.md');
       const folder = app.vault.createFolderSync__('Moved');
-      index.trackEmpty('Alpha.md', 0);
-      index.trackEmpty('Folder/Beta.md', 0);
+      index.trackCreated('Alpha.md', 0);
+      index.trackCreated('Folder/Beta.md', 0);
 
       app.vault.trigger('rename', file, 'Alpha.md');
       app.vault.trigger('rename', folder, 'Folder');
@@ -186,7 +190,7 @@ describe('HeadingTimesComponent', () => {
 
     it('should leave a tracked note alone when it is opened again', async () => {
       createNote('Alpha.md', '# One\n');
-      index.trackEmpty('Alpha.md', 0);
+      index.trackCreated('Alpha.md', 0);
 
       app.workspace.trigger('file-open', getFile('Alpha.md'));
       await waitForAllAsyncOperations();
@@ -207,7 +211,7 @@ describe('HeadingTimesComponent', () => {
     it('should keep the newer answer when a parse lands while an open is reading the note', async () => {
       const file = createNote('Alpha.md', '# One\n');
       vi.spyOn(app.vault, 'cachedRead').mockImplementation(() => {
-        index.trackEmpty('Alpha.md', 0);
+        index.trackCreated('Alpha.md', 0);
         return Promise.resolve('# One\n');
       });
 
@@ -223,7 +227,7 @@ describe('HeadingTimesComponent', () => {
       const unchanged = createNote('Unchanged.md', '# Same\n');
       const changed = createNote('Changed.md', '# Old\nbody\n');
       index.record({ mtime: unchanged.stat.mtime, path: 'Unchanged.md', snapshots: [], time: 1 });
-      index.trackEmpty('Gone.md', 0);
+      index.trackCreated('Gone.md', 0);
       index.record({ mtime: changed.stat.mtime - 1, path: 'Changed.md', snapshots: [], time: 1 });
       await index.save();
 
@@ -236,7 +240,7 @@ describe('HeadingTimesComponent', () => {
 
     it('should keep the newer answer when a parse lands while it is reading the note', async () => {
       const file = createNote('Alpha.md', '# One\n');
-      index.trackEmpty('Alpha.md', file.stat.mtime - 1);
+      index.trackCreated('Alpha.md', file.stat.mtime - 1);
       await index.save();
       vi.spyOn(app.vault, 'cachedRead').mockImplementation(() => {
         index.record({ mtime: file.stat.mtime, path: 'Alpha.md', snapshots: [], time: NOW });
@@ -304,7 +308,7 @@ describe('HeadingTimesComponent', () => {
 
     it('should stop catching up when unloaded during a read', async () => {
       const file = createNote('Alpha.md', '# One\n');
-      index.trackEmpty('Alpha.md', file.stat.mtime - 1);
+      index.trackCreated('Alpha.md', file.stat.mtime - 1);
       await index.save();
       const record = vi.spyOn(index, 'record');
       vi.spyOn(app.vault, 'cachedRead').mockImplementation(() => {
@@ -336,7 +340,7 @@ describe('HeadingTimesComponent', () => {
   describe('events while the saved index loads', () => {
     it('should leave a tracked note opened meanwhile to the catch-up, which reads a metadata cache that matches its text', async () => {
       const file = createNote('Alpha.md', '# One\n\n# Two\n');
-      index.trackEmpty('Alpha.md', 0);
+      index.trackCreated('Alpha.md', 0);
       index.record({ mtime: 0, path: 'Alpha.md', snapshots: [{ bodyHash: '', level: 1, line: 0, subtreeHash: 'changed since', text: 'One' }], time: 5 });
       await index.save();
       const releaseLoad = holdLoad();
@@ -372,6 +376,51 @@ describe('HeadingTimesComponent', () => {
       expect(timesOf('Alpha.md')).toEqual([{ created: null, modified: null, seen: null, text: 'One' }]);
     });
 
+    it('should resume the saved history of a note that sync delivers meanwhile', async () => {
+      await saveDormantNote();
+      const releaseLoad = holdLoad();
+
+      await component.loadWithPromises();
+      app.workspace.setLayoutReady__();
+      await setTimeoutAsync(0);
+      deliverNote();
+      releaseLoad();
+      await waitForAllAsyncOperations();
+
+      expect(timesOf('Late.md')).toMatchObject([{ created: 5, text: 'One' }]);
+    });
+
+    it('should resume the saved history of a note that sync delivers after the load and before the catch-up', async () => {
+      await saveDormantNote();
+      vi.mocked(ensureMetadataCacheReady).mockImplementationOnce(() => {
+        deliverNote();
+        return noopAsync();
+      });
+
+      await load();
+
+      expect(timesOf('Late.md')).toMatchObject([{ created: 5, text: 'One' }]);
+    });
+
+    it('should give a note deleted and created again meanwhile none of the saved history', async () => {
+      const file = createNote('Late.md', '# One\n');
+      await saveDormantNote();
+      const releaseLoad = holdLoad();
+
+      await component.loadWithPromises();
+      app.workspace.setLayoutReady__();
+      await setTimeoutAsync(0);
+      app.vault.trigger('delete', file);
+      beforeParse(() => {
+        app.vault.trigger('create', file);
+      });
+      triggerChanged(file, '# One\n');
+      releaseLoad();
+      await waitForAllAsyncOperations();
+
+      expect(timesOf('Late.md')).toEqual([{ created: NOW, modified: NOW, seen: null, text: 'One' }]);
+    });
+
     it('should abandon the load when unloaded before it ends', async () => {
       const abandonLoad = vi.spyOn(index, 'abandonLoad');
       const releaseLoad = holdLoad();
@@ -393,7 +442,7 @@ describe('HeadingTimesComponent', () => {
     ])('should %s', async (_name, hasChange) => {
       vi.spyOn(index, 'load').mockImplementation(() => {
         if (hasChange) {
-          index.trackEmpty('Alpha.md', 0);
+          index.trackCreated('Alpha.md', 0);
         }
         return noopAsync();
       });
@@ -407,6 +456,17 @@ describe('HeadingTimesComponent', () => {
 
       expect(save).toHaveBeenCalledTimes(hasChange ? 1 : 0);
     });
+
+    function deliverNote(): void {
+      const file = beforeParse(() => app.vault.createSync__('Late.md', '# One\n'));
+      triggerChanged(file, '# One\n');
+    }
+
+    async function saveDormantNote(): Promise<void> {
+      index.record({ mtime: 1, path: 'Late.md', snapshots: [], time: 1 });
+      index.record({ mtime: 1, path: 'Late.md', snapshots: [{ bodyHash: '', level: 1, line: 0, subtreeHash: '', text: 'One' }], time: 5 });
+      await index.save();
+    }
 
     /**
      * Holds the read of the saved index until the returned function is called.
@@ -582,7 +642,7 @@ describe('HeadingTimesComponent', () => {
       vi.useFakeTimers();
       const save = vi.spyOn(index, 'save');
 
-      index.trackEmpty('Alpha.md', 0);
+      index.trackCreated('Alpha.md', 0);
       triggerChanged(createNote('Alpha.md', '# One\n'), '# One\n');
       vi.advanceTimersByTime(SAVE_DEBOUNCE_IN_MILLISECONDS - 1);
       expect(save).not.toHaveBeenCalled();
@@ -596,7 +656,7 @@ describe('HeadingTimesComponent', () => {
 
     it('should save what is unsaved when switched off, and clear the memory', async () => {
       await load();
-      index.trackEmpty('Alpha.md', 0);
+      index.trackCreated('Alpha.md', 0);
 
       component.unload();
       await waitForAllAsyncOperations();
@@ -653,7 +713,7 @@ describe('HeadingTimesComponent', () => {
 
     beforeEach(async () => {
       file = createNote('Alpha.md', '# One\n\n# Two\n');
-      index.trackEmpty('Alpha.md', 0);
+      index.trackCreated('Alpha.md', 0);
       index.record({ mtime: 0, path: 'Alpha.md', snapshots: [{ bodyHash: '', level: 1, line: 0, subtreeHash: 'changed since', text: 'One' }], time: 5 });
       await index.save();
       const readSaved = app.vault.adapter.read.bind(app.vault.adapter);
@@ -699,7 +759,7 @@ describe('HeadingTimesComponent', () => {
   });
 
   it('should resume dormant history when its note arrives after its journal', async () => {
-    index.trackEmpty('Late.md', 1);
+    index.trackCreated('Late.md', 1);
     index.record({ mtime: 1, path: 'Late.md', snapshots: [{ bodyHash: '', level: 1, line: 0, subtreeHash: '', text: 'A' }], time: 1 });
     await index.save();
     await load();
@@ -729,6 +789,20 @@ describe('HeadingTimesComponent', () => {
     expect(index.get(file.path)).toBeNull();
     component.unload();
   });
+
+  /**
+   * Keeps the mocks from parsing a note inside its `create`, before the component hears of it. Obsidian parses it later.
+   *
+   * @param create - Creates the note.
+   * @returns What `create` returns.
+   */
+  function beforeParse<T>(create: () => T): T {
+    const trigger = vi.spyOn(app.metadataCache, 'trigger').mockImplementation(noop);
+    const result = create();
+    trigger.mockRestore();
+    return result;
+  }
+
   function createNote(path: string, content = ''): TFile {
     const file = app.vault.createSync__(path, content);
     index.delete(path);
