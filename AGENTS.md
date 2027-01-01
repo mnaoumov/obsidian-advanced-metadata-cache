@@ -40,8 +40,7 @@ This file holds only what every edit here needs. The rest is in `docs/agents/`, 
 `src/modules/` holds one folder per index. Each is declared to `ModulesComponent`
 (`src/modules/modules-component.ts`) as a `ModuleDefinition`: how to build its component, and which
 `PluginSettings` toggle decides whether it runs. `ModulesComponent` adds the component as a child when
-the toggle goes on and removes it when it goes off, live, off the settings component's `saveSettings`
-event — so a module's whole footprint (its index, its listeners, its patches, its commands) is tied to
+the toggle goes on and removes it when it goes off, live, on each settings change — so a module's whole footprint (its index, its listeners, its patches, its commands) is tied to
 one component's lifecycle and nothing survives it being switched off.
 
 That is why a module registers its own commands rather than letting the plugin do it: see
@@ -53,6 +52,14 @@ Adding a module means adding its folder, its toggle to `PluginSettings`, its row
 many modules there are. The `backlinks` module defaults **on**, because it is the behavior this plugin
 inherited wholesale from `Backlink Cache`; a module added later defaults **off**, except `properties`, `link-texts` and `code-block-links`,
 which other plugins read or feed, as their topic files say. The `non-markdown` module also defaults on: its extension list is empty and it reads nothing until configured or a consumer registers a parser.
+
+**Follow the settings with `registerSettingsChangeHandler`** (`src/settings-change.ts`), never with
+`pluginSettingsComponent.on('saveSettings')`. `saveSettings` is raised for a change made on this device only. When
+Obsidian Sync or another tool brings another device's `data.json`, the library reads it again and raises
+`loadSettings` alone, so a listener of `saveSettings` keeps the old settings until the plugin is loaded again.
+Only `saveSettings` carries the old settings, so the handler compares what it uses with what it used before. The
+helper also skips the handler of a component unloaded earlier in the same event, which a direct listener would not.
+`src/external-settings-change.desktop.integration.test.ts` changes the file from outside Obsidian.
 
 Every `PluginSettings` field, a module's toggle or any other option, also needs its key named in
 `demo-vault/04 Settings.md`, with a line on what it does. `src/demo-vault.no-app.integration.test.ts`

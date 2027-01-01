@@ -16,6 +16,7 @@ import type { PluginSettingsComponent } from '../../plugin-settings-component.ts
 import type { PropertyValueIndex } from './property-value-index.ts';
 
 import { isPluginDataPath } from '../../persistence/storage-paths.ts';
+import { registerSettingsChangeHandler } from '../../settings-change.ts';
 import { isDatePropertyName } from './date-properties.ts';
 
 interface PropertyValueIndexComponentConstructorParams {
@@ -42,7 +43,7 @@ const SYNCHRONIZE_DEBOUNCE_IN_MILLISECONDS = 1000;
  * assigned type is `date` or `datetime`, or whose name matches the `datePropertyNames` setting, is
  * registered along the way, in each casing a note spells it, so the ordered index holds every dated value
  * without a consumer having to name the properties; a type assigned later is caught by
- * `metadataTypeManager`'s own `changed` event, and a name added to the setting by its `saveSettings`. The
+ * `metadataTypeManager`'s own `changed` event, and a name added to the setting by a settings change. The
  * index is written to disk on a debounce and once more when the module is switched off, and its values are
  * cleared from memory at both edges, since nothing keeps them current while the module is off.
  */
@@ -171,11 +172,12 @@ export class PropertyValueIndexComponent extends LayoutReadyComponent {
     }));
 
     this.datePropertyNamesKey = this.getDatePropertyNamesKey();
-    const saveSettingsEventRef = this.pluginSettingsComponent.on('saveSettings', () => {
-      this.handleSaveSettings();
-    });
-    this.register(() => {
-      this.pluginSettingsComponent.offref(saveSettingsEventRef);
+    registerSettingsChangeHandler({
+      component: this,
+      handler: () => {
+        this.handleSettingsChange();
+      },
+      pluginSettingsComponent: this.pluginSettingsComponent
     });
 
     this.registerEvent(this.app.vault.on('delete', (abstractFile) => {
@@ -247,7 +249,7 @@ export class PropertyValueIndexComponent extends LayoutReadyComponent {
    * Re-reads the date properties when their names changed. Only an addition registers anything: a removed
    * name stays indexed, as a property retyped away from a date does.
    */
-  private handleSaveSettings(): void {
+  private handleSettingsChange(): void {
     const datePropertyNamesKey = this.getDatePropertyNamesKey();
 
     if (this.datePropertyNamesKey === datePropertyNamesKey) {

@@ -18,7 +18,6 @@
 
 import type { App } from 'obsidian';
 
-import { registerAsyncEvent } from '@mnaoumov/obsidian-lib/components/async-events-component';
 import { LayoutReadyComponent } from '@mnaoumov/obsidian-lib/components/layout-ready-component';
 import {
   isFileSystemTimeoutError,
@@ -30,6 +29,7 @@ import { noopAsync } from '@mnaoumov/typescript-lib/function';
 import type { PluginSettingsComponent } from '../plugin-settings-component.ts';
 import type { PluginDataSync } from './plugin-data-sync.ts';
 
+import { registerSettingsChangeHandler } from '../settings-change.ts';
 import { PLUGIN_ID } from './storage-paths.ts';
 
 const USER_IGNORE_FILTERS_CONFIG_KEY = 'userIgnoreFilters';
@@ -87,6 +87,7 @@ interface PluginDataFolderExclusionComponentConstructorParams {
  */
 export class PluginDataFolderExclusionComponent extends LayoutReadyComponent {
   private isActive = false;
+  private pluginDataFolder = '';
   private readonly pluginDataSync: PluginDataSync;
   private readonly pluginSettingsComponent: PluginSettingsComponent;
   private reconciliation: Promise<void> = noopAsync();
@@ -121,14 +122,20 @@ export class PluginDataFolderExclusionComponent extends LayoutReadyComponent {
       this.cancelRetry();
     });
     const schedule = this.scheduleReconcile.bind(this);
-    registerAsyncEvent(
-      this,
-      this.pluginSettingsComponent.on('saveSettings', (newState, oldState) => {
-        if (newState.effectiveValues.pluginDataFolder !== oldState.effectiveValues.pluginDataFolder) {
-          schedule();
+    this.pluginDataFolder = this.pluginSettingsComponent.settings.pluginDataFolder;
+    registerSettingsChangeHandler({
+      component: this,
+      handler: () => {
+        const pluginDataFolder = this.pluginSettingsComponent.settings.pluginDataFolder;
+        if (pluginDataFolder === this.pluginDataFolder) {
+          return;
         }
-      })
-    );
+
+        this.pluginDataFolder = pluginDataFolder;
+        schedule();
+      },
+      pluginSettingsComponent: this.pluginSettingsComponent
+    });
     this.register(this.pluginDataSync.onChanged(schedule));
     schedule();
   }

@@ -19,6 +19,7 @@ import type { CodeBlockReference } from './code-block-references.ts';
 
 import { NoteReaderComponent } from '../../note-reader-component.ts';
 import { isPluginDataPath } from '../../persistence/storage-paths.ts';
+import { registerSettingsChangeHandler } from '../../settings-change.ts';
 import {
   findCodeBlockReferences,
   hasCodeSection,
@@ -160,11 +161,12 @@ export class CodeBlockLinksComponent extends LayoutReadyComponent {
       this.injectedNotes.delete(file.path);
     }));
 
-    const settingsEventRef = this.pluginSettingsComponent.on('saveSettings', () => {
-      this.handleLanguagesChanged();
-    });
-    this.register(() => {
-      this.pluginSettingsComponent.offref(settingsEventRef);
+    registerSettingsChangeHandler({
+      component: this,
+      handler: () => {
+        this.handleLanguagesChanged();
+      },
+      pluginSettingsComponent: this.pluginSettingsComponent
     });
     this.register(this.codeBlockLanguages.onChange(() => {
       this.handleLanguagesChanged();

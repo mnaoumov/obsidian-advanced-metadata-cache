@@ -3,6 +3,8 @@ import { ComponentEx } from '@mnaoumov/obsidian-lib/components/component-ex';
 import type { PluginSettingsComponent } from '../../plugin-settings-component.ts';
 import type { TitleIndex } from './title-index.ts';
 
+import { registerSettingsChangeHandler } from '../../settings-change.ts';
+
 interface TitleSettingsWatcherComponentConstructorParams {
   readonly pluginSettingsComponent: PluginSettingsComponent;
   readonly titleIndex: TitleIndex;
@@ -29,19 +31,12 @@ export class TitleSettingsWatcherComponent extends ComponentEx {
   public override onload(): void {
     this.settingsKey = this.titleIndex.getSettingsKey();
 
-    // A `data.json` read from the disk, at startup or after another device wrote it, raises `loadSettings` alone.
-    const eventRefs = [
-      this.pluginSettingsComponent.on('loadSettings', () => {
+    registerSettingsChangeHandler({
+      component: this,
+      handler: () => {
         this.handleSettingsChange();
-      }),
-      this.pluginSettingsComponent.on('saveSettings', () => {
-        this.handleSettingsChange();
-      })
-    ];
-    this.register(() => {
-      for (const eventRef of eventRefs) {
-        this.pluginSettingsComponent.offref(eventRef);
-      }
+      },
+      pluginSettingsComponent: this.pluginSettingsComponent
     });
   }
 

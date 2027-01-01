@@ -62,6 +62,7 @@ describe('NameIndexComponent', () => {
   let component: NameIndexComponent;
   let offref: Mock<(eventRef: AsyncEventRef) => void>;
   let settings: PluginSettings;
+  let triggerLoadSettings: () => void;
   let triggerSaveSettings: () => void;
 
   beforeEach(() => {
@@ -70,18 +71,21 @@ describe('NameIndexComponent', () => {
 
     settings = new PluginSettings();
     offref = vi.fn();
-    let saveSettingsCallback: (() => void) | undefined;
+    const settingsCallbacks = new Map<string, () => void>();
 
     const pluginSettingsComponent = strictProxy<PluginSettingsComponent>({
       offref,
-      on: vi.fn((_name: string, callback: () => void) => {
-        saveSettingsCallback = callback;
+      on: vi.fn((name: string, callback: () => void) => {
+        settingsCallbacks.set(name, callback);
         return strictProxy<AsyncEventRef>({});
       }),
       settings
     });
+    triggerLoadSettings = (): void => {
+      settingsCallbacks.get('loadSettings')?.();
+    };
     triggerSaveSettings = (): void => {
-      saveSettingsCallback?.();
+      settingsCallbacks.get('saveSettings')?.();
     };
 
     component = new NameIndexComponent({
@@ -271,6 +275,17 @@ describe('NameIndexComponent', () => {
     expect(component.nameIndex.getPathsByName('the real name')).toEqual(['Alpha.md']);
   });
 
+  it('should rebuild when another device changed the title properties, which is read from the disk and never saved here', async () => {
+    settings.isTitlesModuleEnabled = true;
+    createNote('Alpha.md', '---\nheading: The Real Name\n---\n');
+    await load();
+
+    settings.titlePropertyNames = ['title', 'heading'];
+    triggerLoadSettings();
+
+    expect(component.nameIndex.getPathsByName('the real name')).toEqual(['Alpha.md']);
+  });
+
   it('should rebuild when the configured name patterns change', async () => {
     settings.isTitlesModuleEnabled = true;
     createNote('Smith John.md', '---\nlastName: {Smith: [en], Сміт: [uk]}\nfirstName: {John: [en], Джон: [uk]}\n---\n');
@@ -342,7 +357,8 @@ describe('NameIndexComponent', () => {
     await load();
     component.unload();
 
-    expect(offref).toHaveBeenCalledOnce();
+    // Once for the settings saved here, once for the settings read from the disk.
+    expect(offref).toHaveBeenCalledTimes(2);
   });
 
   function createFolder(path: string): TFolder {
