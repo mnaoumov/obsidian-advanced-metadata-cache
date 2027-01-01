@@ -133,7 +133,24 @@ Both answer **empty while the Titles module is off**, which is the same answer a
 
 `getTitles` also returns the names the user's **name patterns** build from a note's name parts, after the title properties' values. With the pattern `lastName, firstName` and the frontmatter `lastName: {Kovalenko: [en], Коваленко: [uk, ru]}`, `firstName: {Helen: [en], Олена: [uk]}`, it answers `['Kovalenko Helen', 'Коваленко Олена']`, plus `Коваленко` alone for `ru`, which has no first name. The patterns themselves are not part of the API: a consumer reads the names, not how they were built. A pattern may include the note's file name (`distro, file.basename`), so a rename can change a note's titles: if you keep titles of your own, read them again on the vault's `rename` event as well as on `changed`.
 
-The user's **common aliases** (`Alexander, Alex, Sasha`) are not part of either answer, nor of `getPathsByName`. They let a search guess at a person by a short name, and a guess is not a name of the note.
+The user's **common aliases** (`Alexander, Alex, Sasha`) are not part of either answer, nor of `getPathsByName`. They let a search guess at a person by a short name, and a guess is not a name of the note. A plugin with a search of its own can ask for them, since contract `1.18.0`:
+
+```ts
+console.log(api.getCommonAliasNames(app.vault.getMarkdownFiles()));
+// [{ names: ['Kovalenko Alex', 'Kovalenko Sasha', 'Alex Kovalenko', 'Sasha Kovalenko'], path: 'People/Kovalenko Alexander.md' }]
+```
+
+It takes many notes at once, by path or as files, and lists only the ones that have such names; it is empty while the Titles module is off. Keep to three rules, as this plugin's own two searches do: offer at most **one** of these names per note, offer it **only when nothing written in the note matches as well**, and never treat one as a name of the note. Otherwise a search for a last name lists one person once per short form and pattern.
+
+If you keep titles of your own, `onTitlesChanged`, also added in contract `1.18.0`, says when to read them all again:
+
+```ts
+const unsubscribe = api.onTitlesChanged(() => {
+  // A setting changed: any note's titles and common alias names may be other ones.
+});
+```
+
+It calls back synchronously when the user changes the title properties, the name patterns or the common aliases, or switches the Titles module on or off. It does **not** report a change in one note, which Obsidian's `changed` and `rename` already do. The subscription outlives the module being switched off and on, so subscribe once on load and call the returned function on unload. Ask for the range `^1.18`.
 
 `getTitles` is synchronous and memoized on first use per note, so it is safe on a per-keystroke path. Read `getTitlePropertyNames()` and show that list rather than offering a property setting of your own — one place to type `title` is the point of the setting living here. [06 Titles](<../demo-vault/06 Titles.md>) shows what the module does for a user.
 

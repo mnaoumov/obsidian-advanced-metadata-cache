@@ -213,6 +213,31 @@ export interface AdvancedMetadataCacheApi {
   getCodeBlockReferencesSafe(pathOrFile: string | TFile): Promise<CodeBlockReference[] | null>;
 
   /**
+   * Builds the names the user's common aliases give notes: what the name patterns would build if each name part also
+   * held the other forms of its group, so `Sasha Kovalenko` for a note holding `firstName: Alexander` and the group
+   * `Alexander, Alex, Sasha`.
+   *
+   * **They are GUESSES, never names of the note**: `Sasha` is as often `Alexandra`. They are for a search a person picks
+   * from, and for nothing that takes a name as fact, such as resolving a link; that is why
+   * {@link AdvancedMetadataCacheApi.getTitles} and {@link AdvancedMetadataCacheApi.getPathsByName} leave them out. In a
+   * search, offer at most ONE of them per note, and only when nothing written in the note matches as well: several forms
+   * under several patterns would otherwise list one person many times for a search by the last name. Rank it below an
+   * equal match of a written name.
+   *
+   * A name that is a title of the note is left out. One of its `aliases` is not, so drop your own repeats.
+   *
+   * Asked about many notes at once, because the settings are read and compared once per call. Memoized per note and
+   * synchronous, like {@link AdvancedMetadataCacheApi.getTitles}.
+   *
+   * Added in contract `1.18.0`.
+   *
+   * @param pathsOrFiles - The vault-relative paths of the notes, or the notes themselves.
+   * @returns One entry for each note that has any such name, in the order asked. Empty while the `Titles` module is off,
+   *   and while the user has no name pattern or no common aliases.
+   */
+  getCommonAliasNames(pathsOrFiles: readonly (string | TFile)[]): CommonAliasNames[];
+
+  /**
    * Lists the date-shaped values of the indexed frontmatter properties that fall in a range, in order —
    * answered from the `Properties` module's ordered index, without walking the vault.
    *
@@ -795,6 +820,24 @@ export interface AdvancedMetadataCacheApi {
   onLinkTextsChanged(callback: LinkTextsChangedCallback): () => void;
 
   /**
+   * Subscribes to the changes of {@link AdvancedMetadataCacheApi.getTitles}, {@link
+   * AdvancedMetadataCacheApi.getTitlePropertyNames} and {@link AdvancedMetadataCacheApi.getCommonAliasNames} that no vault
+   * event tells: the user changed the title properties, the name patterns or the common aliases, or switched the `Titles`
+   * module on or off. For a consumer that keeps titles of its own, which would otherwise have to ask again for every note.
+   *
+   * The callback is called synchronously after each such change, with `null`: any note's answer may be another one. A
+   * change in ONE note is not told here, because Obsidian tells it: read that note again on `app.metadataCache`'s
+   * `changed` and on the vault's `rename`. The subscription lasts until the returned function is called, whatever happens
+   * to the module meanwhile, so a caller subscribes once on load and unsubscribes on unload.
+   *
+   * Added in contract `1.18.0`.
+   *
+   * @param callback - Called with `null` for any note.
+   * @returns A function that ends the subscription.
+   */
+  onTitlesChanged(callback: TitlesChangedCallback): () => void;
+
+  /**
    * Asks the `Code block links` module to treat the content of code blocks of a language as markdown, so the
    * links and embeds written there count like any other: in backlinks, outgoing links, the graph and rename
    * updates. For a plugin that renders a code block language as a note, such as an admonition or a tabs block.
@@ -990,6 +1033,21 @@ export interface CodeBlockReference {
    * The reference as it stands in the note's cache entry, its position in the note.
    */
   readonly reference: ReferenceCache;
+}
+
+/**
+ * The names the user's common aliases give one note, as {@link AdvancedMetadataCacheApi.getCommonAliasNames} lists them.
+ */
+export interface CommonAliasNames {
+  /**
+   * The names, without repeats. Guesses, never names of the note.
+   */
+  readonly names: readonly string[];
+
+  /**
+   * The vault-relative path of the note.
+   */
+  readonly path: string;
 }
 
 /**
@@ -1372,6 +1430,14 @@ export interface TagQueryOptions {
    */
   readonly source?: 'body' | 'frontmatter' | undefined;
 }
+
+/**
+ * The callback of {@link AdvancedMetadataCacheApi.onTitlesChanged}.
+ *
+ * @param paths - `null`: any note's answer may have changed. Typed like the other callbacks, so that a later contract can
+ *   name the notes: read those again when it is a list.
+ */
+export type TitlesChangedCallback = (paths: null | readonly string[]) => void;
 
 /**
  * One note that mentions another without linking to it, as

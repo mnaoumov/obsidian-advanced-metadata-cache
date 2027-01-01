@@ -100,6 +100,7 @@ describe('PluginApiImpl', () => {
   let propertyValueIndexComponent: null | PropertyValueIndexComponent;
   let settings: PluginSettings;
   let tagIndexComponent: null | TagIndexComponent;
+  let titleIndex: TitleIndex;
   let unlinkedMentionsComponent: null | UnlinkedMentionsComponent;
 
   beforeEach(() => {
@@ -130,7 +131,7 @@ describe('PluginApiImpl', () => {
       settings
     });
 
-    const titleIndex = new TitleIndex({
+    titleIndex = new TitleIndex({
       app: castTo<AppOriginal>(app),
       pluginSettingsComponent
     });
@@ -469,6 +470,64 @@ describe('PluginApiImpl', () => {
     titles.length = 0;
 
     expect(pluginApi.getTitles('Alpha.md')).toEqual(['The Real Name']);
+  });
+
+  describe('common aliases', () => {
+    beforeEach(() => {
+      settings.titleNamePatterns = [['firstName', 'lastName']];
+      settings.commonAliases = [['Alexander', 'Alex', 'Sasha']];
+      app.vault.createSync__('Alpha.md', '---\nfirstName: Alexander\nlastName: Kovalenko\n---\n');
+      app.vault.createSync__('Bravo.md', '---\nfirstName: Peter\nlastName: Kovalenko\n---\n');
+      app.vault.createSync__('Charlie.md', '---\nfirstName: Sasha\nlastName: Bondar\n---\n');
+    });
+
+    it('should answer for many notes by path as well as by file, listing only the ones that have such names', () => {
+      const charlie = castTo<TFile>(app.vault.getFileByPath('Charlie.md'));
+
+      expect(pluginApi.getCommonAliasNames([charlie, 'Bravo.md', 'Missing.md', 'Alpha.md'])).toEqual([
+        { names: ['Alexander Bondar', 'Alex Bondar'], path: 'Charlie.md' },
+        { names: ['Alex Kovalenko', 'Sasha Kovalenko'], path: 'Alpha.md' }
+      ]);
+      expect(pluginApi.getTitles('Alpha.md')).toEqual(['Alexander Kovalenko']);
+    });
+
+    it('should hand back fresh arrays, so a caller cannot change what is remembered', () => {
+      const names = castTo<string[]>(pluginApi.getCommonAliasNames(['Alpha.md'])[0]?.names);
+      names.length = 0;
+
+      expect(pluginApi.getCommonAliasNames(['Alpha.md'])).toEqual([{ names: ['Alex Kovalenko', 'Sasha Kovalenko'], path: 'Alpha.md' }]);
+    });
+
+    it('should answer with nothing while the module is off', () => {
+      settings.isTitlesModuleEnabled = false;
+
+      expect(pluginApi.getCommonAliasNames(['Alpha.md'])).toEqual([]);
+    });
+  });
+
+  it('should answer a consumer that asks from its own `changed` listener with what the note says now', async () => {
+    settings.titleNamePatterns = [['firstName', 'lastName']];
+    settings.commonAliases = [['Alexander', 'Alex'], ['Peter', 'Pete']];
+    const file = app.vault.createSync__('Alpha.md', '---\nfirstName: Alexander\nlastName: Kovalenko\n---\n');
+    expect(pluginApi.getTitles('Alpha.md')).toEqual(['Alexander Kovalenko']);
+    expect(pluginApi.getCommonAliasNames(['Alpha.md'])).toEqual([{ names: ['Alex Kovalenko'], path: 'Alpha.md' }]);
+
+    // No listener of this plugin has run: the consumer's was registered first.
+    await app.vault.modify(file, '---\nfirstName: Peter\nlastName: Kovalenko\n---\n');
+
+    expect(pluginApi.getCommonAliasNames(['Alpha.md'])).toEqual([{ names: ['Pete Kovalenko'], path: 'Alpha.md' }]);
+    expect(pluginApi.getTitles('Alpha.md')).toEqual(['Peter Kovalenko']);
+  });
+
+  it('should tell a subscriber that the titles changed with the settings until it unsubscribes', () => {
+    const callback = vi.fn();
+    const unsubscribe = pluginApi.onTitlesChanged(callback);
+
+    titleIndex.notify();
+    unsubscribe();
+    titleIndex.notify();
+
+    expect(callback.mock.calls).toEqual([[null]]);
   });
 
   describe('properties', () => {

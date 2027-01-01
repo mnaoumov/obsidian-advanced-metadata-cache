@@ -75,6 +75,11 @@ export interface ReadTitlesParams {
 }
 
 /**
+ * Called after the settings changed what {@link TitleIndex} answers, with `null`: any note's names may be other ones.
+ */
+export type TitlesChangedListener = (paths: null) => void;
+
+/**
  * Where a note's titles are read from.
  */
 export interface TitleSources {
@@ -111,6 +116,14 @@ interface NamePart {
   readonly plainForms: readonly string[];
 }
 
+/**
+ * The names read from one note, and the frontmatter they were read from.
+ */
+interface NamesMemo {
+  readonly frontmatter: FrontMatterCache | undefined;
+  readonly names: readonly string[];
+}
+
 interface ReadCommonAliasNamesParams extends ReadTitlesParams {
   readonly commonAliasLookup: CommonAliasLookup;
 }
@@ -143,11 +156,12 @@ interface TitleSourcesMemo {
  */
 export class TitleIndex {
   private readonly app: App;
-  private readonly commonAliasNames = new Map<string, readonly string[]>();
+  private readonly commonAliasNames = new Map<string, NamesMemo>();
+  private readonly listeners = new Set<TitlesChangedListener>();
   private memoizedCommonAliasesKey: null | string = null;
   private memoizedSources: null | TitleSources = null;
   private readonly pluginSettingsComponent: PluginSettingsComponent;
-  private readonly titles = new Map<string, readonly string[]>();
+  private readonly titles = new Map<string, NamesMemo>();
   private titleSourcesMemo: null | TitleSourcesMemo = null;
 
   public constructor(params: TitleIndexConstructorParams) {
@@ -181,13 +195,13 @@ export class TitleIndex {
   public getCommonAliasNames(files: readonly TFile[]): Map<TFile, readonly string[]> {
     const namesByFile = new Map<TFile, readonly string[]>();
     const sources = this.getTitleSources();
-    const groups = normalizeLists(this.pluginSettingsComponent.settings.commonAliases);
+    const groups = this.getCommonAliasGroups();
 
-    if (sources.namePatterns.length === 0 || groups.length === 0) {
+    if (groups.length === 0) {
       return namesByFile;
     }
 
-    const commonAliasesKey = JSON.stringify([sources, groups]);
+    const commonAliasesKey = this.getSettingsKey();
 
     if (this.memoizedCommonAliasesKey !== commonAliasesKey) {
       this.commonAliasNames.clear();
@@ -197,16 +211,17 @@ export class TitleIndex {
     const commonAliasLookup = createCommonAliasLookup(groups);
 
     for (const file of files) {
-      let names = this.commonAliasNames.get(file.path);
+      let names = this.commonAliasNames.get(file.path)?.names;
 
       if (!names) {
+        const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter;
         names = readCommonAliasNames({
           commonAliasLookup,
           fileBasename: file.basename,
-          frontmatter: this.app.metadataCache.getFileCache(file)?.frontmatter,
+          frontmatter,
           sources
         });
-        this.commonAliasNames.set(file.path, names);
+        this.commonAliasNames.set(file.path, { frontmatter, names });
       }
 
       if (names.length > 0) {
@@ -215,6 +230,16 @@ export class TitleIndex {
     }
 
     return namesByFile;
+  }
+
+  /**
+   * The key of everything the settings decide about this index's answers: while it is the same, only a note's own change
+   * can change its names.
+   *
+   * @returns The key.
+   */
+  public getSettingsKey(): string {
+    return JSON.stringify([this.getTitleSources(), this.getCommonAliasGroups()]);
   }
 
   /**
@@ -274,15 +299,16 @@ export class TitleIndex {
     const memoized = this.titles.get(file.path);
 
     if (memoized) {
-      return memoized;
+      return memoized.names;
     }
 
+    const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter;
     const titles = readTitles({
       fileBasename: file.basename,
-      frontmatter: this.app.metadataCache.getFileCache(file)?.frontmatter,
+      frontmatter,
       sources
     });
-    this.titles.set(file.path, titles);
+    this.titles.set(file.path, { frontmatter, names: titles });
     return titles;
   }
 
@@ -331,6 +357,27 @@ export class TitleIndex {
   }
 
   /**
+   * Forgets what was read from a note's frontmatter when Obsidian has read the note again since.
+   *
+   * For the published API, whose caller may ask from its own `changed` listener. Obsidian calls the listeners in the
+   * order they were registered, so that one can run before the one that calls {@link TitleIndex.invalidate}. The searches
+   * ask about every note at each key press and never from a `changed` listener, so they do not pay for this.
+   *
+   * @param file - The file about to be read.
+   */
+  public invalidateIfReread(file: TFile): void {
+    const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter;
+
+    for (const memo of [this.titles, this.commonAliasNames]) {
+      const namesMemo = memo.get(file.path);
+
+      if (namesMemo && namesMemo.frontmatter !== frontmatter) {
+        memo.delete(file.path);
+      }
+    }
+  }
+
+  /**
    * Forgets a whole folder's worth of paths, for when a folder is renamed or deleted.
    *
    * @param folderPath - The vault-relative path of the folder.
@@ -345,6 +392,42 @@ export class TitleIndex {
         }
       }
     }
+  }
+
+  /**
+   * Tells the listeners that any note's names may be other ones.
+   */
+  public notify(): void {
+    for (const listener of this.listeners) {
+      try {
+        listener(null);
+      } catch (error) {
+        // One consumer's bug must not keep the others uninformed.
+        console.error(error);
+      }
+    }
+  }
+
+  /**
+   * Subscribes to the changes that come from the settings. A note's own change is told by Obsidian's events.
+   *
+   * @param listener - Called after each change.
+   * @returns A function that unsubscribes it.
+   */
+  public onChange(listener: TitlesChangedListener): () => void {
+    this.listeners.add(listener);
+    return (): void => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  /**
+   * The groups of common aliases that can give a note a name.
+   *
+   * @returns The groups, none while no name pattern uses them, which includes the module being off.
+   */
+  private getCommonAliasGroups(): string[][] {
+    return this.getTitleSources().namePatterns.length === 0 ? [] : normalizeLists(this.pluginSettingsComponent.settings.commonAliases);
   }
 }
 

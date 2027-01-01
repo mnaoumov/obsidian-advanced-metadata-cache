@@ -42,6 +42,7 @@ import { PropertyValueIndex } from './modules/properties/property-value-index.ts
 import { TagIndexComponent } from './modules/tags/tag-index-component.ts';
 import { TitleIndexComponent } from './modules/titles/title-index-component.ts';
 import { TitleIndex } from './modules/titles/title-index.ts';
+import { TitleSettingsWatcherComponent } from './modules/titles/title-settings-watcher-component.ts';
 import { UnlinkedMentionsComponent } from './modules/unlinked-mentions/unlinked-mentions-component.ts';
 import { PluginDataFolderExclusionComponent } from './persistence/plugin-data-folder-exclusion-component.ts';
 import { PluginDataSync } from './persistence/plugin-data-sync.ts';
@@ -359,6 +360,8 @@ export class Plugin extends PluginBase {
     }));
 
     this.addChild(modulesComponent);
+    // After the modules, so a listener called for a saved setting finds the `Titles` module already switched.
+    this.addChild(new TitleSettingsWatcherComponent({ pluginSettingsComponent, titleIndex }));
     // Every module waits for Obsidian's indexing on its own, so one component shows the indexing notice for all of them.
     this.addChild(
       new CallbackMetadataCacheReadyComponent(this.app, noop, {

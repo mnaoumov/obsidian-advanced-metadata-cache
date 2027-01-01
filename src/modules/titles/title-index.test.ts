@@ -40,6 +40,26 @@ describe('TitleIndex', () => {
     });
   });
 
+  describe('onChange', () => {
+    it('should tell every listener until it unsubscribes, even after another one threw', () => {
+      const consoleError = vi.spyOn(console, 'error').mockReturnValue(undefined);
+      const error = new Error('A consumer failed');
+      titleIndex.onChange(() => {
+        throw error;
+      });
+      const listener = vi.fn();
+      const unsubscribe = titleIndex.onChange(listener);
+
+      titleIndex.notify();
+      unsubscribe();
+      titleIndex.notify();
+
+      expect(listener.mock.calls).toEqual([[null]]);
+      expect(consoleError).toHaveBeenCalledWith(error);
+      consoleError.mockRestore();
+    });
+  });
+
   describe('getTitlePropertyNames', () => {
     it('should answer with the configured properties', () => {
       settings.titlePropertyNames = ['title', 'heading'];

@@ -43,6 +43,7 @@ import type {
   BlockMetadataChangedCallback,
   BlockMetadataMatch,
   CodeBlockReference,
+  CommonAliasNames,
   DatedValue,
   DatedValuesQuery,
   ExternalHostUsage,
@@ -59,6 +60,7 @@ import type {
   MigrateSettingsResult,
   SimilarHost,
   TagQueryOptions,
+  TitlesChangedCallback,
   UnlinkedMention,
   UnlinkedMentionRange
 } from './plugin-api.ts';
@@ -284,6 +286,22 @@ export class PluginApiImpl implements AdvancedMetadataCacheApi, SettingsMigratio
   public async getCodeBlockReferencesSafe(pathOrFile: string | TFile): Promise<CodeBlockReference[] | null> {
     await this.getCodeBlockLinksComponent()?.waitForBuild();
     return this.getCodeBlockReferences(pathOrFile);
+  }
+
+  /**
+   * Builds the names the user's common aliases give notes: guesses for a search, never names of the notes.
+   *
+   * @param pathsOrFiles - The vault-relative paths of the notes, or the notes themselves.
+   * @returns The names of each note that has any, empty while the `Titles` module is off.
+   */
+  public getCommonAliasNames(pathsOrFiles: readonly (string | TFile)[]): CommonAliasNames[] {
+    const files = pathsOrFiles.map((pathOrFile) => getFileOrNull({ app: this.app, pathOrFile })).filter((file) => file !== null);
+
+    for (const file of files) {
+      this.titleIndex.invalidateIfReread(file);
+    }
+
+    return [...this.titleIndex.getCommonAliasNames(files)].map(([file, names]) => ({ names: [...names], path: file.path }));
   }
 
   /**
@@ -666,7 +684,12 @@ export class PluginApiImpl implements AdvancedMetadataCacheApi, SettingsMigratio
   public getTitles(pathOrFile: string | TFile): string[] {
     const file = getFileOrNull({ app: this.app, pathOrFile });
 
-    return file ? [...this.titleIndex.getTitles(file)] : [];
+    if (!file) {
+      return [];
+    }
+
+    this.titleIndex.invalidateIfReread(file);
+    return [...this.titleIndex.getTitles(file)];
   }
 
   /**
@@ -758,6 +781,16 @@ export class PluginApiImpl implements AdvancedMetadataCacheApi, SettingsMigratio
    */
   public onLinkTextsChanged(callback: LinkTextsChangedCallback): () => void {
     return this.linkTextIndex.onChange(callback);
+  }
+
+  /**
+   * Subscribes to the changes of the notes' titles and common alias names that come from the settings.
+   *
+   * @param callback - Called with `null` for any note.
+   * @returns A function that ends the subscription.
+   */
+  public onTitlesChanged(callback: TitlesChangedCallback): () => void {
+    return this.titleIndex.onChange(callback);
   }
 
   /**
