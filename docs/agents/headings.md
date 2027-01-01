@@ -23,6 +23,17 @@ ready, then catches up on tracked notes whose `mtime` moved while nothing watche
 that `mtime`; it re-checks the `mtime` after each read so a `changed` that landed meanwhile wins. It
 saves on a non-resetting 5 s debounce and once more on unload, and clears memory at both edges.
 
+**A change that arrives while the saved index loads is held back, not recorded.** The component listens before
+`HeadingTimesIndex.load` ends, and on a large store the load takes 1 to 2 s. A parse recorded in that time has no
+previous record, so every heading would start over with no times, and the next save would write that over the saved
+ones. So `record`, `delete`, `deleteSubtree`, `rename`, `renameSubtree` and `trackEmpty` go through `defer` while a
+load runs, and are applied in the order they arrived once the saved notes are in: an edit made meanwhile continues the
+saved record and stamps `modified`, and a note deleted or created anew gets none of the old history. **A new method
+that changes a note's records has to call `defer` too.** Until the load ends the index holds nothing, `save` and
+`synchronize` do nothing, and the component asks for a save afterwards when the index is dirty. A failed load applies
+the held changes to the empty index. `heading-times-load.desktop.integration.test.ts` holds the storage read open to
+force the overlap.
+
 `seen` is a 2 s poll of the active editor (`visible-lines.ts`): a heading is seen when its own section
 is inside the scrolled area at two consecutive polls. Polling rather than a CodeMirror extension keeps the
 module's whole footprint inside its component, which is the module contract of `AGENTS.md`. A `seen` time moves
