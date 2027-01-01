@@ -137,7 +137,7 @@ The user's **common aliases** (`Alexander, Alex, Sasha`) are not part of either 
 
 ```ts
 console.log(api.getCommonAliasNames(app.vault.getMarkdownFiles()));
-// [{ names: ['Kovalenko Sasha', 'Sasha Kovalenko'], path: 'People/Kovalenko Alexander.md' }]
+// [{ names: ['Kovalenko Alex', 'Kovalenko Sasha', 'Alex Kovalenko', 'Sasha Kovalenko'], path: 'People/Kovalenko Alexander.md' }]
 ```
 
 It takes many notes at once, by path or as files, and lists only the ones that have such names; it is empty while the Titles module is off. Keep to three rules, as this plugin's own two searches do: offer at most **one** of these names per note, offer it **only when nothing written in the note matches as well**, and never treat one as a name of the note. Otherwise a search for a last name lists one person once per short form and pattern.

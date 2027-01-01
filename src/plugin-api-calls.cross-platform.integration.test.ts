@@ -15,6 +15,7 @@
  * - `getCommonAliasNames`, by path and by file, for the notes that have such names alone.
  * - `onTitlesChanged`, once per change of the name patterns, the common aliases and the module's own toggle, with the
  *   new answer already there, and silent for a setting that names nothing.
+ * - `getTitles` from a `changed` listener registered before the module was switched on, which runs before the module's own.
  *
  * Named `*.cross-platform.integration.test.ts`, so the desktop AND android projects both collect it.
  */
@@ -122,6 +123,7 @@ interface TitlesChangesResult {
   readonly changes: TitlesChange[];
   readonly error: null | string;
   readonly namesByPath: readonly CommonAliasNames[];
+  readonly titlesInChangedListener: readonly string[];
 }
 
 const PERSON_PATH = 'plugin-api-calls-person.md';
@@ -192,6 +194,7 @@ describe('API calls for a consumer with a search and titles of its own', () => {
     ]);
     // The note without name parts is left out.
     expect(result.namesByPath).toEqual(commonAliasNames);
+    expect(result.titlesInChangedListener).toEqual(['Lighthouse Peter']);
   }, SCENARIO_TIMEOUT_IN_MS);
 });
 
@@ -366,7 +369,7 @@ async function runTitlesScenario(): Promise<TitlesChangesResult> {
   const switchOn = await applyPluginSettings({ commonAliases: [], isTitlesModuleEnabled: true, titleNamePatterns: [] });
 
   if (switchOn.error !== null) {
-    return { changes: [], error: switchOn.error, namesByPath: [] };
+    return { changes: [], error: switchOn.error, namesByPath: [], titlesInChangedListener: [] };
   }
 
   return evalInObsidian({
@@ -386,7 +389,7 @@ async function runTitlesScenario(): Promise<TitlesChangesResult> {
       const plugin = app.plugins.getPlugin('advanced-metadata-cache') as null | SettingsEditorPlugin;
 
       if (!api || !plugin) {
-        return { changes, error: 'No live API record', namesByPath: [] };
+        return { changes, error: 'No live API record', namesByPath: [], titlesInChangedListener: [] };
       }
 
       const person = app.vault.getFileByPath(personPath) ?? await app.vault.create(personPath, personContent);
@@ -407,6 +410,14 @@ async function runTitlesScenario(): Promise<TitlesChangesResult> {
         changes.push({ commonAliasNames: api.getCommonAliasNames([person]), paths, step, titles: api.getTitles(person) });
       });
 
+      // Registered before the steps switch the module off and on, so it runs before the module's own listener.
+      let titlesInChangedListener: string[] = [];
+      const changedRef = app.metadataCache.on('changed', (file) => {
+        if (file === person) {
+          titlesInChangedListener = api.getTitles(person);
+        }
+      });
+
       const steps = [
         { name: 'pattern', patch: { titleNamePatterns: [['lastName', 'firstName']] } },
         { name: 'common aliases', patch: { commonAliases: [['Constantine', 'Stan']] } },
@@ -424,11 +435,23 @@ async function runTitlesScenario(): Promise<TitlesChangesResult> {
           });
         }
 
-        return { changes, error: null, namesByPath: api.getCommonAliasNames([sourcePath, personPath]) };
+        const namesByPath = api.getCommonAliasNames([sourcePath, personPath]);
+        await app.vault.modify(person, personContent.replace('Constantine', 'Peter'));
+        await waitUntil({
+          intervalInMilliseconds: pollMs,
+          message: 'Obsidian to report the changed person',
+          predicate: () => titlesInChangedListener.length > 0,
+          timeoutInMilliseconds: indexWaitMs
+        });
+
+        return { changes, error: null, namesByPath, titlesInChangedListener };
       } catch (error) {
-        return { changes, error: String(error), namesByPath: [] };
+        return { changes, error: String(error), namesByPath: [], titlesInChangedListener: [] };
       } finally {
         unsubscribe();
+        app.metadataCache.offref(changedRef);
+        // The next run starts from the same person.
+        await app.vault.modify(person, personContent);
       }
     },
     input: {

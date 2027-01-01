@@ -505,6 +505,20 @@ describe('PluginApiImpl', () => {
     });
   });
 
+  it('should answer a consumer that asks from its own `changed` listener with what the note says now', async () => {
+    settings.titleNamePatterns = [['firstName', 'lastName']];
+    settings.commonAliases = [['Alexander', 'Alex'], ['Peter', 'Pete']];
+    const file = app.vault.createSync__('Alpha.md', '---\nfirstName: Alexander\nlastName: Kovalenko\n---\n');
+    expect(pluginApi.getTitles('Alpha.md')).toEqual(['Alexander Kovalenko']);
+    expect(pluginApi.getCommonAliasNames(['Alpha.md'])).toEqual([{ names: ['Alex Kovalenko'], path: 'Alpha.md' }]);
+
+    // No listener of this plugin has run: the consumer's was registered first.
+    await app.vault.modify(file, '---\nfirstName: Peter\nlastName: Kovalenko\n---\n');
+
+    expect(pluginApi.getCommonAliasNames(['Alpha.md'])).toEqual([{ names: ['Pete Kovalenko'], path: 'Alpha.md' }]);
+    expect(pluginApi.getTitles('Alpha.md')).toEqual(['Peter Kovalenko']);
+  });
+
   it('should tell a subscriber that the titles changed with the settings until it unsubscribes', () => {
     const callback = vi.fn();
     const unsubscribe = pluginApi.onTitlesChanged(callback);

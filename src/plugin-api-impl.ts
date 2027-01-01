@@ -297,6 +297,10 @@ export class PluginApiImpl implements AdvancedMetadataCacheApi, SettingsMigratio
   public getCommonAliasNames(pathsOrFiles: readonly (string | TFile)[]): CommonAliasNames[] {
     const files = pathsOrFiles.map((pathOrFile) => getFileOrNull({ app: this.app, pathOrFile })).filter((file) => file !== null);
 
+    for (const file of files) {
+      this.titleIndex.invalidateIfReread(file);
+    }
+
     return [...this.titleIndex.getCommonAliasNames(files)].map(([file, names]) => ({ names: [...names], path: file.path }));
   }
 
@@ -680,7 +684,12 @@ export class PluginApiImpl implements AdvancedMetadataCacheApi, SettingsMigratio
   public getTitles(pathOrFile: string | TFile): string[] {
     const file = getFileOrNull({ app: this.app, pathOrFile });
 
-    return file ? [...this.titleIndex.getTitles(file)] : [];
+    if (!file) {
+      return [];
+    }
+
+    this.titleIndex.invalidateIfReread(file);
+    return [...this.titleIndex.getTitles(file)];
   }
 
   /**

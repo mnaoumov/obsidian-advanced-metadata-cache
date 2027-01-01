@@ -116,6 +116,14 @@ interface NamePart {
   readonly plainForms: readonly string[];
 }
 
+/**
+ * The names read from one note, and the frontmatter they were read from.
+ */
+interface NamesMemo {
+  readonly frontmatter: FrontMatterCache | undefined;
+  readonly names: readonly string[];
+}
+
 interface ReadCommonAliasNamesParams extends ReadTitlesParams {
   readonly commonAliasLookup: CommonAliasLookup;
 }
@@ -148,12 +156,12 @@ interface TitleSourcesMemo {
  */
 export class TitleIndex {
   private readonly app: App;
-  private readonly commonAliasNames = new Map<string, readonly string[]>();
+  private readonly commonAliasNames = new Map<string, NamesMemo>();
   private readonly listeners = new Set<TitlesChangedListener>();
   private memoizedCommonAliasesKey: null | string = null;
   private memoizedSources: null | TitleSources = null;
   private readonly pluginSettingsComponent: PluginSettingsComponent;
-  private readonly titles = new Map<string, readonly string[]>();
+  private readonly titles = new Map<string, NamesMemo>();
   private titleSourcesMemo: null | TitleSourcesMemo = null;
 
   public constructor(params: TitleIndexConstructorParams) {
@@ -203,16 +211,17 @@ export class TitleIndex {
     const commonAliasLookup = createCommonAliasLookup(groups);
 
     for (const file of files) {
-      let names = this.commonAliasNames.get(file.path);
+      let names = this.commonAliasNames.get(file.path)?.names;
 
       if (!names) {
+        const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter;
         names = readCommonAliasNames({
           commonAliasLookup,
           fileBasename: file.basename,
-          frontmatter: this.app.metadataCache.getFileCache(file)?.frontmatter,
+          frontmatter,
           sources
         });
-        this.commonAliasNames.set(file.path, names);
+        this.commonAliasNames.set(file.path, { frontmatter, names });
       }
 
       if (names.length > 0) {
@@ -290,15 +299,16 @@ export class TitleIndex {
     const memoized = this.titles.get(file.path);
 
     if (memoized) {
-      return memoized;
+      return memoized.names;
     }
 
+    const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter;
     const titles = readTitles({
       fileBasename: file.basename,
-      frontmatter: this.app.metadataCache.getFileCache(file)?.frontmatter,
+      frontmatter,
       sources
     });
-    this.titles.set(file.path, titles);
+    this.titles.set(file.path, { frontmatter, names: titles });
     return titles;
   }
 
@@ -344,6 +354,27 @@ export class TitleIndex {
   public invalidate(path: string): void {
     this.titles.delete(path);
     this.commonAliasNames.delete(path);
+  }
+
+  /**
+   * Forgets what was read from a note's frontmatter when Obsidian has read the note again since.
+   *
+   * For the published API, whose caller may ask from its own `changed` listener. Obsidian calls the listeners in the
+   * order they were registered, so that one can run before the one that calls {@link TitleIndex.invalidate}. The searches
+   * ask about every note at each key press and never from a `changed` listener, so they do not pay for this.
+   *
+   * @param file - The file about to be read.
+   */
+  public invalidateIfReread(file: TFile): void {
+    const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter;
+
+    for (const memo of [this.titles, this.commonAliasNames]) {
+      const namesMemo = memo.get(file.path);
+
+      if (namesMemo && namesMemo.frontmatter !== frontmatter) {
+        memo.delete(file.path);
+      }
+    }
   }
 
   /**

@@ -360,7 +360,7 @@ export class Plugin extends PluginBase {
     }));
 
     this.addChild(modulesComponent);
-    // After the modules, so a listener it calls finds the `Titles` module already switched.
+    // After the modules, so a listener called for a saved setting finds the `Titles` module already switched.
     this.addChild(new TitleSettingsWatcherComponent({ pluginSettingsComponent, titleIndex }));
     // Every module waits for Obsidian's indexing on its own, so one component shows the indexing notice for all of them.
     this.addChild(
