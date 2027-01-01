@@ -536,13 +536,74 @@ describe('HeadingTimesIndex', () => {
       expect(index.getPaths()).toEqual(['New.md']);
     });
 
-    it('should record them when the load fails', async () => {
-      const storedIndex = createStoredIndex({ read: () => Promise.reject(new Error('busy')), write: noopAsync });
-      const loadPromise = storedIndex.load();
-      storedIndex.record({ mtime: 2, path: 'New.md', snapshots: [snapshot('New')], time: 9 });
+    describe('when the load fails', () => {
+      const SAVED_JSON = JSON.stringify({ notes: { 'Alpha.md': { headings: [record('A', TIMES)], mtime: 1 } }, version: 1 });
+      let read: ReturnType<typeof vi.fn<IndexStorage['read']>>;
+      let storedIndex: HeadingTimesIndex;
+      let writeChanges: ReturnType<typeof vi.fn<(json: string) => Promise<void>>>;
 
-      await expect(loadPromise).rejects.toThrow('busy');
-      expect(storedIndex.getPaths()).toEqual(['New.md']);
+      beforeEach(async () => {
+        read = vi.fn<IndexStorage['read']>().mockRejectedValueOnce(new Error('busy')).mockResolvedValue(SAVED_JSON);
+        writeChanges = vi.fn<(json: string) => Promise<void>>().mockResolvedValue(undefined);
+        storedIndex = createStoredIndex({ read, write: noopAsync, writeChanges });
+        const loadPromise = storedIndex.load();
+        storedIndex.record({ mtime: 2, path: 'Alpha.md', snapshots: [snapshot('A', 'changed')], time: 9 });
+        await expect(loadPromise).rejects.toThrow('busy');
+      });
+
+      it('should write nothing over the saved notes it never read', async () => {
+        storedIndex.record({ mtime: 3, path: 'Alpha.md', snapshots: [snapshot('A', 'changed again')], time: 10 });
+        await storedIndex.save();
+
+        expect(writeChanges).not.toHaveBeenCalled();
+        expect(storedIndex.hasLoadFailed).toBe(true);
+        expect(storedIndex.isLoading).toBe(true);
+      });
+
+      it('should continue the saved records with every change held back since, once a later load reads them', async () => {
+        storedIndex.record({ mtime: 3, path: 'Alpha.md', snapshots: [snapshot('A', 'changed'), snapshot('B')], time: 10 });
+        await storedIndex.load();
+        await storedIndex.save();
+
+        const notes = parsePersistedHeadingTimes(writeChanges.mock.calls[0]?.[0] ?? '')?.notes ?? {};
+        expect(notes['Alpha.md']?.headings).toMatchObject([
+          { created: 5, modified: 9, seen: 7, text: 'A' },
+          { created: 10, modified: 10, seen: null, text: 'B' }
+        ]);
+        expect(storedIndex.hasLoadFailed).toBe(false);
+        expect(storedIndex.isLoading).toBe(false);
+      });
+
+      it('should keep the changes held back when a later load fails too', async () => {
+        read.mockRejectedValueOnce(new Error('still busy'));
+        await expect(storedIndex.load()).rejects.toThrow('still busy');
+        await storedIndex.load();
+
+        expect(storedIndex.get('Alpha.md')?.headings[0]).toMatchObject({ created: 5, modified: 9, seen: 7 });
+      });
+
+      it('should drop the changes held back when the index is cleared', async () => {
+        storedIndex.clear();
+        expect(storedIndex.hasLoadFailed).toBe(false);
+        expect(storedIndex.isLoading).toBe(false);
+        await storedIndex.load();
+
+        expect(storedIndex.get('Alpha.md')?.headings[0]).toMatchObject(TIMES);
+      });
+    });
+
+    it('should not hold changes back for a load that failed after the index was cleared', async () => {
+      const storedIndex = createStoredIndex({
+        read: () => {
+          storedIndex.clear();
+          return Promise.reject(new Error('busy'));
+        },
+        write: noopAsync
+      });
+
+      await expect(storedIndex.load()).rejects.toThrow('busy');
+      expect(storedIndex.hasLoadFailed).toBe(false);
+      expect(storedIndex.isLoading).toBe(false);
     });
   });
 

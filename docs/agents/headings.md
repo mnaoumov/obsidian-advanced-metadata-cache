@@ -30,13 +30,20 @@ ones. So `record`, `delete`, `deleteSubtree`, `rename`, `renameSubtree` and `tra
 load runs, and are applied in the order they arrived once the saved notes are in: an edit made meanwhile continues the
 saved record and stamps `modified`, and a note deleted or created anew gets none of the old history. **A new method
 that changes a note's records has to call `defer` too.** Until the load ends the index holds nothing, `save` and
-`synchronize` do nothing, and the component asks for a save afterwards when the index is dirty. A failed load applies
-the held changes to the empty index. An opened note waits for the load to end: a tracked one is then the catch-up's,
-which waits for a metadata cache that matches the text, while `getFileCache` answers the old headings, or `null`, for a
-note still queued or being parsed. `HeadingAnchorsComponent` keeps its queue until `isLoading` is `false`, because it
-writes from the records. An unload during the load calls `abandonLoad`, which saves the notes created meanwhile and
-leaves every other parse to the next catch-up. `heading-times-load.desktop.integration.test.ts` holds the storage read open to
-force the overlap.
+`synchronize` do nothing, and the component asks for a save afterwards when the index is dirty. An opened note waits
+for the load to end: a tracked one is then the catch-up's, which waits for a metadata cache that matches the text,
+while `getFileCache` answers the old headings, or `null`, for a note still queued or being parsed.
+`HeadingAnchorsComponent` keeps its queue until `isLoading` is `false`, because it writes from the records. An unload
+during the load calls `abandonLoad`, which saves the notes created meanwhile and leaves every other parse to the next
+catch-up. `heading-times-load.desktop.integration.test.ts` holds the storage read open to force the overlap.
+
+**After a failed load the changes stay held back, until a later load succeeds.** `PluginIndexStorage` remembers no
+failure: when it gives up opening, or the read rejects, the next operation opens the store afresh, so a save after a
+failed load can reach the saved notes. Such a save used to write every note opened or edited since with no times over its
+saved history. So `isLoading` stays `true`, `save` and `synchronize` still do nothing, and the component loads again
+instead of synchronizing (every 30 s, on focus, or after a journal arrives) while `hasLoadFailed` is `true`; the catch-up runs
+after the load that succeeds. A store that never opens keeps every parse of the session in memory and shows no times,
+and each attempt reports its error.
 
 `seen` is a 2 s poll of the active editor (`visible-lines.ts`): a heading is seen when its own section
 is inside the scrolled area at two consecutive polls. Polling rather than a CodeMirror extension keeps the

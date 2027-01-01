@@ -88,7 +88,7 @@ const SYNCHRONIZE_DEBOUNCE_IN_MILLISECONDS = 1000;
 /**
  * The `Headings` module: keeps the {@link HeadingTimesIndex} current for as long as it is on.
  *
- * On layout ready it loads the saved index, then catches up with what changed while nothing was watching —
+ * On layout ready it loads the saved index, again at each synchronize until that succeeds, then catches up with what changed while nothing was watching —
  * a tracked note whose `mtime` moved is re-read and diffed, stamped with that `mtime`, the best time known
  * for a change nobody saw — and then follows the vault's own events. The index is written to disk on a
  * debounce and once more when the module is switched off, and is cleared from memory at both edges like the
@@ -160,15 +160,14 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
   }
 
   protected override async onLayoutReady(): Promise<void> {
-    const loadPromise = this.headingTimesIndex.load();
+    const startPromise = this.loadAndCatchUp();
     if (this.isUnloaded()) {
-      await loadPromise;
+      await startPromise;
       return;
     }
-    this.loadSettledPromise = Promise.allSettled([loadPromise]);
     this.addChild(this.noteReader);
     const requestSynchronize = debounce(() => {
-      invokeAsyncSafely(() => this.headingTimesIndex.synchronize());
+      invokeAsyncSafely(() => this.synchronize());
     }, SYNCHRONIZE_DEBOUNCE_IN_MILLISECONDS);
     this.register(() => requestSynchronize.cancel());
 
@@ -214,10 +213,10 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
     }));
 
     this.registerInterval(window.setInterval(() => {
-      invokeAsyncSafely(() => this.headingTimesIndex.synchronize());
+      invokeAsyncSafely(() => this.synchronize());
     }, SYNCHRONIZE_INTERVAL_IN_MILLISECONDS));
     this.registerDomEvent(window, 'focus', () => {
-      invokeAsyncSafely(() => this.headingTimesIndex.synchronize());
+      invokeAsyncSafely(() => this.synchronize());
     });
 
     this.lastInputTime = Date.now();
@@ -227,22 +226,7 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
       this.pollSeen();
     }, SEEN_POLL_INTERVAL_IN_MILLISECONDS));
 
-    await loadPromise;
-    if (this.isUnloaded()) {
-      return;
-    }
-    // The load applied the changes that arrived during it; a save requested by one of them may have come too early.
-    if (this.headingTimesIndex.isDirty) {
-      this.requestSave();
-    }
-    await ensureMetadataCacheReady(this.app);
-    await this.catchUp();
-
-    for (const leaf of this.app.workspace.getLeavesOfType('markdown')) {
-      if (leaf.view instanceof MarkdownView && leaf.view.file) {
-        await this.track(leaf.view.file);
-      }
-    }
+    await startPromise;
   }
 
   /**
@@ -303,6 +287,30 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
     }
 
     this.requestSave();
+  }
+
+  /**
+   * Loads the saved index, then catches up with what changed before it was loaded.
+   */
+  private async loadAndCatchUp(): Promise<void> {
+    const loadPromise = this.headingTimesIndex.load();
+    this.loadSettledPromise = Promise.allSettled([loadPromise]);
+    await loadPromise;
+    if (this.isUnloaded()) {
+      return;
+    }
+    // The load applied the changes that arrived during it; a save requested by one of them may have come too early.
+    if (this.headingTimesIndex.isDirty) {
+      this.requestSave();
+    }
+    await ensureMetadataCacheReady(this.app);
+    await this.catchUp();
+
+    for (const leaf of this.app.workspace.getLeavesOfType('markdown')) {
+      if (leaf.view instanceof MarkdownView && leaf.view.file) {
+        await this.track(leaf.view.file);
+      }
+    }
   }
 
   /**
@@ -376,10 +384,24 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
   }
 
   /**
+   * Takes over what other devices observed, or loads the saved index first when that has failed so far: until it is read,
+   * there is nothing to merge into and no change is saved.
+   */
+  private async synchronize(): Promise<void> {
+    if (this.headingTimesIndex.hasLoadFailed) {
+      await this.loadAndCatchUp();
+      return;
+    }
+
+    await this.headingTimesIndex.synchronize();
+  }
+
+  /**
    * Starts tracking a note opened for the first time, with its current headings as the baseline.
    *
    * A note opened while the saved index loads can turn out to be tracked already, so this waits for the load to end. Such
-   * a note is then left to the catch-up, which waits for a metadata cache that matches the note's text.
+   * a note is then left to the catch-up, which waits for a metadata cache that matches the note's text. After a failed
+   * load nobody knows whether it is tracked, so it is left to the load that succeeds.
    *
    * @param file - The note.
    */
@@ -390,7 +412,7 @@ export class HeadingTimesComponent extends LayoutReadyComponent {
 
     await this.loadSettledPromise;
 
-    if (this.isUnloaded() || this.headingTimesIndex.get(file.path)) {
+    if (this.isUnloaded() || this.headingTimesIndex.isLoading || this.headingTimesIndex.get(file.path)) {
       return;
     }
 
