@@ -99,6 +99,8 @@ const NOTES = [
   { content: '---\nfirstName: Alexandra\nlastName: Zulubravo\n---\n', path: ALEXANDRA_PATH },
   { content: '---\nfirstName: Peter\nlastName: Zulubravo\naliases:\n  - Quasha Zulubravo\n---\n', path: NICKNAMED_PATH }
 ];
+// Typed in capitals, a query for this name changes a letter it already has: a sigma ending the word is not one inside it.
+const GREEK_NAMED_NOTE = { content: '---\nfirstName: Αναστασία\nlastName: Quicksilver\n---\n', path: 'Greek named.md' };
 const MIDDLE_NAMED_NOTE = { content: '---\nfirstName: Constantinople\nmiddleName: Wintergreen\nlastName: Quicksilver\n---\n', path: 'Middle named.md' };
 const FRONTMATTER_WAIT_IN_MS = 10_000;
 const POLL_IN_MS = 100;
@@ -313,7 +315,7 @@ async function runScenario(): Promise<CommonAliasesResult> {
           switcherByLastName: readSwitcher('Zulubravo'),
           switcherByShortForm: readSwitcher('Quasha'),
           titles: api.getTitles(alexanderPath),
-          typedQueriesWithOtherAnswer: findTypedQueriesWithOtherAnswer(['Quasha Zulubravo', 'zulu-quasha', 'Quó wintergreen'])
+          typedQueriesWithOtherAnswer: findTypedQueriesWithOtherAnswer(['Quasha Zulubravo', 'zulu-quasha', 'Quó wintergreen', 'ΑΝΑΣΤΑΣΙΑ'])
         };
       } catch (error) {
         return { ...empty, error: String(error) };
@@ -322,7 +324,7 @@ async function runScenario(): Promise<CommonAliasesResult> {
     input: {
       ALEXANDER_PATH,
       FRONTMATTER_WAIT_IN_MS,
-      NOTES: [...NOTES, MIDDLE_NAMED_NOTE],
+      NOTES: [...NOTES, MIDDLE_NAMED_NOTE, GREEK_NAMED_NOTE],
       POLL_IN_MS
     },
     vaultPath: getTemporaryVault().path

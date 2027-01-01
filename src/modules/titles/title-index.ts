@@ -570,8 +570,8 @@ function isSameTitleSourceSettings(left: TitleSourceSettings, right: TitleSource
   return left.isTitlesModuleEnabled === right.isTitlesModuleEnabled
     && left.aliasPropertiesPropertyName === right.aliasPropertiesPropertyName
     && isSameList(left.titlePropertyNames, right.titlePropertyNames)
-    && left.titleNamePatterns.length === right.titleNamePatterns.length
-    && left.titleNamePatterns.every((namePattern, index) => isSameList(namePattern, right.titleNamePatterns[index]));
+    && left.titleNamePatterns.every((namePattern, index) => isSameList(namePattern, right.titleNamePatterns[index]))
+    && left.titleNamePatterns.length === right.titleNamePatterns.length;
 }
 
 /**

@@ -13,8 +13,8 @@ import { createNameMatcher } from './name-matcher.ts';
 const searchedNames: string[] = [];
 
 /*
- * Keeps the one fact of Obsidian's fuzzy search the matcher rests on, that every letter of the query is in the name, in
- * order, and records what was searched.
+ * Keeps the facts of Obsidian's fuzzy search the matcher rests on, that every letter of the query is in the name, in
+ * order, and that both are compared in lower case, and records what was searched.
  */
 vi.mock('obsidian', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -22,8 +22,8 @@ vi.mock('obsidian', async (importOriginal) => ({
     searchedNames.push(text);
     let end = 0;
 
-    for (const letter of query) {
-      end = text.indexOf(letter, end) + 1;
+    for (const letter of query.toLowerCase()) {
+      end = text.toLowerCase().indexOf(letter, end) + 1;
 
       if (end === 0) {
         return null;
@@ -71,6 +71,14 @@ describe('createNameMatcher', () => {
     expect(match('zu', names)).toEqual(names);
     expect(match('zul', names)).toEqual(names);
     expect(match('ul', names)).toEqual(names);
+  });
+
+  it('should find by a longer query whose letters are not those of the shorter one that missed', () => {
+    // The lower case of a capital sigma is another letter at the end of a word than inside it.
+    const names = ['Αναστασία'];
+    expect(match('ΑΝΑΣ', names)).toEqual([]);
+
+    expect(match('ΑΝΑΣΤ', names)).toEqual(names);
   });
 
   it('should remember nothing about a new list, which is what a changed note gets', () => {

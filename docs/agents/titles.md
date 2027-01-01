@@ -83,7 +83,9 @@ patterns are deliberately NOT an API member: consumers get the names through `ge
   it are read only for a note the query matched.
 - `createNameMatcher` (`name-matcher.ts`) remembers on each list of names the last query that matched nothing in it, and
   skips the list while that query is only being continued. That is sound because Obsidian's fuzzy search wants every
-  letter of the query in the name, in order; the common aliases' integration suite pins it. Nothing has to invalidate
+  letter of the query in the name, in order; the common aliases' integration suite pins it. The queries are compared in
+  lower case, as Obsidian does: a capital `Σ` is `ς` at the end of a word and `σ` inside it, so `ΑΝΑΣ` misses a name that
+  `ΑΝΑΣΤ` matches. Nothing has to invalidate
   it, because it hangs on the identity of the memoized list: so the memos must hand out the same array until the note or
   the settings change, never a copy, and never an array changed in place.
 
