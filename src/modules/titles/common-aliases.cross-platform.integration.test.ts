@@ -8,6 +8,8 @@
  * - A person whose own `aliases` hold the short form is listed above the ones found by a guess.
  * - A search by the last name lists no guess, and neither does an empty `[[`, nor a search by words on both sides of a
  *   long name, which Obsidian scores higher for the derived name, since its matched words are closer.
+ * - A query typed letter by letter, and deleted the same way, lists at every step what it lists when asked from nothing.
+ *   The matcher skips the names a shorter query missed, which rests on how Obsidian's own fuzzy search works.
  * - The guess is no name of the note: the API's titles and reverse lookup do not have it.
  * - The autocomplete offers none of it unless titles are offered there.
  *
@@ -53,6 +55,11 @@ interface CommonAliasesResult {
   readonly switcherByLastName: Entry[];
   readonly switcherByShortForm: Entry[];
   readonly titles: string[];
+
+  /**
+   * The queries that listed something else while typed than when asked from nothing.
+   */
+  readonly typedQueriesWithOtherAnswer: string[];
 }
 
 /**
@@ -153,6 +160,13 @@ describe('Common aliases', () => {
     expect(result.switcherByLastAndMiddleName).toEqual([{ alias: 'Quicksilver Constantinople Wintergreen', path: MIDDLE_NAMED_NOTE.path }]);
   }, SCENARIO_TIMEOUT_IN_MS);
 
+  it('lists the same while a query is typed and deleted as when it is asked from nothing', async () => {
+    const result = await runScenario();
+
+    expect(result.error).toBeNull();
+    expect(result.typedQueriesWithOtherAnswer).toEqual([]);
+  }, SCENARIO_TIMEOUT_IN_MS);
+
   it('gives other plugins no guess as a name', async () => {
     const result = await runScenario();
 
@@ -197,7 +211,8 @@ async function runScenario(): Promise<CommonAliasesResult> {
         switcherByLastAndMiddleName: [],
         switcherByLastName: [],
         switcherByShortForm: [],
-        titles: []
+        titles: [],
+        typedQueriesWithOtherAnswer: []
       };
       const records = (window as PluginApiRegistryHolder).__obsidianLib?.pluginApiRegistry?.value?.records;
       const api = (records?.['advanced-metadata-cache'] ?? []).find((record) => !record.isRevoked)?.api;
@@ -240,6 +255,40 @@ async function runScenario(): Promise<CommonAliasesResult> {
         return entries;
       }
 
+      /**
+       * Makes the plugin build every note's names again, so nothing remembered about the old lists of names is left.
+       */
+      function forgetNames(): void {
+        for (const note of notes) {
+          const file = app.vault.getFileByPath(note.path);
+          if (!file) {
+            throw new Error(`Note is missing from the vault: ${note.path}`);
+          }
+          app.metadataCache.trigger('changed', file, note.content, app.metadataCache.getFileCache(file));
+        }
+      }
+
+      /**
+       * Types whole queries into the Quick switcher letter by letter, deletes them again, and compares every step with
+       * the same query asked about names nothing was asked about before.
+       *
+       * @param queries - The whole queries.
+       * @returns The steps that listed something else.
+       */
+      function findTypedQueriesWithOtherAnswer(queries: readonly string[]): string[] {
+        const steps = queries.flatMap((query) => {
+          const prefixes = Array.from(query, (_letter, index) => query.slice(0, index + 1));
+          return [...prefixes, ...[...prefixes].reverse()];
+        });
+        forgetNames();
+        const typedAnswers = steps.map((step) => JSON.stringify(readSwitcher(step)));
+
+        return steps.filter((step, index) => {
+          forgetNames();
+          return JSON.stringify(readSwitcher(step)) !== typedAnswers[index];
+        });
+      }
+
       try {
         for (const note of notes) {
           if (!app.vault.getFileByPath(note.path)) {
@@ -263,7 +312,8 @@ async function runScenario(): Promise<CommonAliasesResult> {
           switcherByLastAndMiddleName: readSwitcher('Quicksilver Wintergreen'),
           switcherByLastName: readSwitcher('Zulubravo'),
           switcherByShortForm: readSwitcher('Quasha'),
-          titles: api.getTitles(alexanderPath)
+          titles: api.getTitles(alexanderPath),
+          typedQueriesWithOtherAnswer: findTypedQueriesWithOtherAnswer(['Quasha Zulubravo', 'zulu-quasha', 'Quó wintergreen'])
         };
       } catch (error) {
         return { ...empty, error: String(error) };

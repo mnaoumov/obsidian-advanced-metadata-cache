@@ -20,13 +20,13 @@ import { MonkeyAroundComponent } from '@mnaoumov/obsidian-lib/components/monkey-
 import { InternalPluginName } from '@obsidian-typings/obsidian-public-latest/implementations';
 import {
   parseFrontMatterAliases,
-  prepareFuzzySearch,
   sortSearchResults
 } from 'obsidian';
 
 import type { TitleIndex } from './title-index.ts';
 
 import { findCommonAliasMatches } from './common-aliases.ts';
+import { createNameMatcher } from './name-matcher.ts';
 
 /**
  * The image extensions Obsidian 1.15.1's `FileSuggestModal` offers under `shouldShowImages`.
@@ -90,34 +90,22 @@ export class QuickSwitcherGetSuggestionsPatchComponent extends MonkeyAroundCompo
       return suggestions;
     }
 
-    const fuzzySearch = prepareFuzzySearch(trimmedQuery);
+    const matchNames = createNameMatcher(trimmedQuery);
     const titleSuggestions: FileSuggestModalAliasSuggestion[] = [];
     const files = this.app.vault.getFiles().filter((file) => this.isOffered(modal, file));
 
     for (const file of files) {
-      const titles = this.titleIndex.getTitles(file);
-      if (titles.length === 0) {
-        continue;
-      }
+      let knownNames: null | ReadonlySet<string> = null;
 
-      const knownNames = new Set([file.basename.toLowerCase()]);
-      for (const alias of parseFrontMatterAliases(this.app.metadataCache.getFileCache(file)?.frontmatter) ?? []) {
-        knownNames.add(alias.toLowerCase());
-      }
-
-      const isDownranked = this.app.metadataCache.isUserIgnored(file.path);
-
-      for (const title of titles) {
+      // The match comes first: this runs over the whole vault at each key press, and most titles do not match.
+      for (const { match, name: title } of matchNames(this.titleIndex.getTitles(file))) {
+        // The titles of a note never repeat each other, so only what Obsidian already offers is left out.
+        knownNames ??= this.getKnownNames(file);
         if (knownNames.has(title.toLowerCase())) {
           continue;
         }
-        knownNames.add(title.toLowerCase());
 
-        const match = fuzzySearch(title);
-        if (!match) {
-          continue;
-        }
-
+        const isDownranked = this.app.metadataCache.isUserIgnored(file.path);
         if (isDownranked) {
           match.score -= DOWNRANK_SCORE;
         }
@@ -158,6 +146,17 @@ export class QuickSwitcherGetSuggestionsPatchComponent extends MonkeyAroundCompo
     // Only the recent files of an empty query carry a `null` match, and an empty query returned above.
     sortSearchResults(merged as SearchResultContainer[]);
     return merged;
+  }
+
+  /**
+   * Reads the names Obsidian itself offers a note by.
+   *
+   * @param file - The file.
+   * @returns Its basename and its aliases, in lower case.
+   */
+  private getKnownNames(file: TFile): ReadonlySet<string> {
+    const aliases = parseFrontMatterAliases(this.app.metadataCache.getFileCache(file)?.frontmatter) ?? [];
+    return new Set([file.basename, ...aliases].map((name) => name.toLowerCase()));
   }
 
   /**

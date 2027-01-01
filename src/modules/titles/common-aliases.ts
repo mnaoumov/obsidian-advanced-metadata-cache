@@ -18,9 +18,11 @@ import type {
 } from 'obsidian';
 
 import { normalizeLinkName } from '@mnaoumov/obsidian-lib/link-name';
-import { prepareFuzzySearch } from 'obsidian';
 
+import type { NameMatch } from './name-matcher.ts';
 import type { TitleIndex } from './title-index.ts';
+
+import { createNameMatcher } from './name-matcher.ts';
 
 /**
  * What a match loses for being derived, so that a name written in a note ranks above an equal one that is only derived.
@@ -117,47 +119,47 @@ export function createCommonAliasLookup(groups: readonly (readonly string[])[]):
  */
 export function findCommonAliasMatches(params: FindCommonAliasMatchesParams): CommonAliasMatch[] {
   const { app, files, foundFiles, query, titleIndex } = params;
-  const namesByFile = titleIndex.getCommonAliasNames(files);
+  const matchNames = createNameMatcher(query);
+  const bestNameMatches = new Map<TFile, NameMatch>();
+  const matchedPaths = new Set<string>();
 
-  if (namesByFile.size === 0) {
+  for (const [file, names] of titleIndex.getCommonAliasNames(files)) {
+    let bestNameMatch: NameMatch | null = null;
+
+    for (const nameMatch of matchNames(names)) {
+      if (!bestNameMatch || nameMatch.match.score > bestNameMatch.match.score) {
+        bestNameMatch = nameMatch;
+      }
+    }
+
+    if (!bestNameMatch) {
+      continue;
+    }
+
+    bestNameMatches.set(file, bestNameMatch);
+    matchedPaths.add(file.path);
+  }
+
+  if (bestNameMatches.size === 0) {
     return [];
   }
 
   const bestScores = new Map<string, number>();
 
   for (const { file, score } of foundFiles) {
-    if (file) {
+    if (file && matchedPaths.has(file.path)) {
       bestScores.set(file.path, Math.max(score, bestScores.get(file.path) ?? -Infinity));
     }
   }
 
-  const fuzzySearch = prepareFuzzySearch(query);
   const commonAliasMatches: CommonAliasMatch[] = [];
 
-  for (const [file, names] of namesByFile) {
-    let bestAlias = '';
-    let bestMatch: null | SearchResult = null;
-
-    for (const alias of names) {
-      const match = fuzzySearch(alias);
-
-      if (!match || (bestMatch && match.score <= bestMatch.score)) {
-        continue;
-      }
-
-      bestAlias = alias;
-      bestMatch = match;
-    }
-
-    if (!bestMatch) {
-      continue;
-    }
-
+  for (const [file, { match, name }] of bestNameMatches) {
     const isDownranked = app.metadataCache.isUserIgnored(file.path);
-    const score = bestMatch.score - DERIVED_SCORE - (isDownranked ? DOWNRANK_SCORE : 0);
+    const score = match.score - DERIVED_SCORE - (isDownranked ? DOWNRANK_SCORE : 0);
 
-    if (score > (bestScores.get(file.path) ?? -Infinity) && !isMatchedByWrittenWords(bestAlias, bestMatch, titleIndex.getTitles(file))) {
-      commonAliasMatches.push({ alias: bestAlias, file, isDownranked, match: { matches: bestMatch.matches, score } });
+    if (score > (bestScores.get(file.path) ?? -Infinity) && !isMatchedByWrittenWords(name, match, titleIndex.getTitles(file))) {
+      commonAliasMatches.push({ alias: name, file, isDownranked, match: { matches: match.matches, score } });
     }
   }
 

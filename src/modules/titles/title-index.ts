@@ -121,15 +121,34 @@ interface TitleIndexConstructorParams {
 }
 
 /**
+ * The settings the {@link TitleSources} are read from, as they stood when the sources were read.
+ */
+interface TitleSourceSettings {
+  readonly aliasPropertiesPropertyName: string;
+  readonly isTitlesModuleEnabled: boolean;
+  readonly titleNamePatterns: readonly (readonly string[])[];
+  readonly titlePropertyNames: readonly string[];
+}
+
+/**
+ * The {@link TitleSources}, and what they were read from.
+ */
+interface TitleSourcesMemo {
+  readonly settings: TitleSourceSettings;
+  readonly sources: TitleSources;
+}
+
+/**
  * Answers what a note's own frontmatter says it is called.
  */
 export class TitleIndex {
   private readonly app: App;
   private readonly commonAliasNames = new Map<string, readonly string[]>();
   private memoizedCommonAliasesKey: null | string = null;
-  private memoizedSourcesKey: null | string = null;
+  private memoizedSources: null | TitleSources = null;
   private readonly pluginSettingsComponent: PluginSettingsComponent;
   private readonly titles = new Map<string, readonly string[]>();
+  private titleSourcesMemo: null | TitleSourcesMemo = null;
 
   public constructor(params: TitleIndexConstructorParams) {
     this.app = params.app;
@@ -144,7 +163,7 @@ export class TitleIndex {
    */
   public clear(): void {
     this.titles.clear();
-    this.memoizedSourcesKey = null;
+    this.memoizedSources = null;
     this.commonAliasNames.clear();
     this.memoizedCommonAliasesKey = null;
   }
@@ -229,6 +248,9 @@ export class TitleIndex {
   /**
    * Reads one note's titles.
    *
+   * The Quick switcher asks this about every file of the vault at each key press, so a memoized answer has to cost next
+   * to nothing.
+   *
    * @param file - The file to read.
    * @returns Its titles: the title properties' values in the order the properties were typed, then the
    *   names the patterns build, with repeats of a title already in the list dropped case-insensitively.
@@ -241,14 +263,12 @@ export class TitleIndex {
       return [];
     }
 
-    const sourcesKey = getTitleSourcesKey(sources);
-
-    // The memo is keyed by both whole lists, so editing either can never be read through a memo taken
-    // under the old one. The component clears at its own edges too; this is what makes the two
-    // independent rather than ordered.
-    if (this.memoizedSourcesKey !== sourcesKey) {
+    // The sources are a new object whenever a setting they are read from changed, so an edit can never be
+    // read through a memo taken under the old ones. The component clears at its own edges too; this is what
+    // makes the two independent rather than ordered.
+    if (this.memoizedSources !== sources) {
       this.titles.clear();
-      this.memoizedSourcesKey = sourcesKey;
+      this.memoizedSources = sources;
     }
 
     const memoized = this.titles.get(file.path);
@@ -269,16 +289,35 @@ export class TitleIndex {
   /**
    * Both sources at once, which is what every reader of titles is handed.
    *
+   * The same object as the last time while the settings read the same, which is checked value by value: the settings
+   * can be edited in place, and cleaning the lists again costs ten times as much as comparing them.
+   *
    * @returns The configured title properties and name patterns; both empty while the module is off.
    */
   public getTitleSources(): TitleSources {
     const settings = this.pluginSettingsComponent.settings;
 
-    return {
+    if (this.titleSourcesMemo && isSameTitleSourceSettings(this.titleSourcesMemo.settings, settings)) {
+      return this.titleSourcesMemo.sources;
+    }
+
+    const sources: TitleSources = {
       aliasPropertiesPropertyName: settings.isTitlesModuleEnabled ? settings.aliasPropertiesPropertyName.trim() : '',
       namePatterns: this.getTitleNamePatterns(),
       propertyNames: this.getTitlePropertyNames()
     };
+
+    this.titleSourcesMemo = {
+      settings: {
+        aliasPropertiesPropertyName: settings.aliasPropertiesPropertyName,
+        isTitlesModuleEnabled: settings.isTitlesModuleEnabled,
+        titleNamePatterns: settings.titleNamePatterns.map((namePattern) => [...namePattern]),
+        titlePropertyNames: [...settings.titlePropertyNames]
+      },
+      sources
+    };
+
+    return sources;
   }
 
   /**
@@ -507,6 +546,32 @@ function addCommonAliases(part: NamePart, commonAliasLookup: CommonAliasLookup):
     languageForms: new Map([...part.languageForms].map(([language, forms]) => [language, addTo(forms)])),
     plainForms: addTo(part.plainForms)
   };
+}
+
+/**
+ * Whether two lists hold the same strings in the same order.
+ *
+ * @param left - One list.
+ * @param right - The other list, or nothing when there is none.
+ * @returns Whether they are equal.
+ */
+function isSameList(left: readonly string[], right: readonly string[] | undefined): boolean {
+  return left.length === right?.length && left.every((item, index) => item === right[index]);
+}
+
+/**
+ * Whether the settings give the same {@link TitleSources} as the ones the sources were read from.
+ *
+ * @param left - The settings the sources were read from.
+ * @param right - The current settings.
+ * @returns Whether every value is equal.
+ */
+function isSameTitleSourceSettings(left: TitleSourceSettings, right: TitleSourceSettings): boolean {
+  return left.isTitlesModuleEnabled === right.isTitlesModuleEnabled
+    && left.aliasPropertiesPropertyName === right.aliasPropertiesPropertyName
+    && isSameList(left.titlePropertyNames, right.titlePropertyNames)
+    && left.titleNamePatterns.length === right.titleNamePatterns.length
+    && left.titleNamePatterns.every((namePattern, index) => isSameList(namePattern, right.titleNamePatterns[index]));
 }
 
 /**

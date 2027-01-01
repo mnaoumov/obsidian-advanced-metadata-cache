@@ -178,6 +178,24 @@ describe('QuickSwitcherGetSuggestionsPatchComponent', () => {
     expect(summarize('Zulu')).toEqual([]);
   });
 
+  it('should still offer another title of a note whose first match is already its alias', () => {
+    app.vault.createSync__('alpha.md', '---\ntitle: [Zulu Alpha, Zulu Beta]\naliases: [zulu alpha]\n---\n');
+    component.load();
+
+    expect(summarize('Zulu')).toEqual([{ alias: 'Zulu Beta', downranked: false, path: 'alpha.md', type: 'alias' }]);
+  });
+
+  it('should find by a longer query a title that changed after a shorter one missed it', async () => {
+    const note = app.vault.createSync__('alpha.md', '---\ntitle: Yankee\n---\n');
+    component.load();
+    expect(summarize('Zu')).toEqual([]);
+
+    await app.vault.modify(note, '---\ntitle: Zulu\n---\n');
+    titleIndex.invalidate('alpha.md');
+
+    expect(summarize('Zulu').map((suggestion) => suggestion.alias)).toEqual(['Zulu']);
+  });
+
   it('should downrank a title of an excluded file, as Obsidian downranks its alias', () => {
     app.vault.createSync__('alpha.md', '---\ntitle: Zulu\n---\n');
     ignoredPaths.add('alpha.md');
