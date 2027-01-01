@@ -366,6 +366,16 @@ describe('PropertyValueIndexComponent', () => {
     expect(index.isDirty).toBe(true);
   });
 
+  it('should register the properties another device added to the setting, which is read from the disk and never saved here', async () => {
+    createNote('Alpha.md', '---\nctime: "2026-10-26T09:00+02:00"\n---\n');
+    await load();
+
+    pluginSettingsComponent.settings.datePropertyNames = ['ctime'];
+    pluginSettingsComponent.trigger('loadSettings');
+
+    expect(index.getPropertyNames()).toEqual(['ctime']);
+  });
+
   it('should stop following the setting once unloaded', async () => {
     createNote('Alpha.md', '---\nctime: "2026-10-26T09:00+02:00"\n---\n');
     await load();

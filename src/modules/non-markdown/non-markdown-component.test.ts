@@ -202,6 +202,19 @@ describe('NonMarkdownComponent', () => {
     await settle();
   });
 
+  it('follows an extension list another device changed, which is read from the disk and never saved here', async () => {
+    setExtensions([]);
+    const file = app.vault.createSync__('alpha.mdx', '# First');
+    await load();
+    expect(app.metadataCache.getFileCache(file)).toEqual({});
+
+    setExtensions(['.mdx']);
+    settings.trigger('loadSettings');
+    await settle();
+
+    expect(app.metadataCache.getFileCache(file)?.headings?.[0]?.heading).toBe('First');
+  });
+
   it('uses custom parsers, removes declined or failed metadata and continues parsing', async () => {
     const file = app.vault.createSync__('alpha.story', 'custom');
     const unregister = parsers.register('story', () => ({ frontmatter: { status: 'provided' } }));

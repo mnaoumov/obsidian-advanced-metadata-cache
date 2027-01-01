@@ -197,6 +197,18 @@ describe('CodeBlockLinksComponent', () => {
     expect(app.metadataCache.resolvedLinks['Note.md']).toEqual({ 'Bravo.md': 1 });
   });
 
+  it('should follow a list another device changed, which is read from the disk and never saved here', async () => {
+    const file = createNote('Note.md', NOTE);
+    await load();
+    expect(getLinks(file).map(([link]) => link)).toEqual(['Bravo']);
+
+    pluginSettingsComponent.settings.codeBlockLinkLanguages = ['ad-note'];
+    pluginSettingsComponent.trigger('loadSettings');
+    await settle();
+
+    expect(getLinks(file).map(([link]) => link)).toEqual(['Alpha', 'Bravo']);
+  });
+
   it('should put the arrays back as they were on unload, and when the list changes', async () => {
     pluginSettingsComponent.settings.codeBlockLinkLanguages = ['ad-note'];
     const file = createNote('Note.md', NOTE);

@@ -6,6 +6,8 @@ import { ComponentEx } from '@mnaoumov/obsidian-lib/components/component-ex';
 import type { PluginSettingsComponent } from '../plugin-settings-component.ts';
 import type { PluginSettings } from '../plugin-settings.ts';
 
+import { registerSettingsChangeHandler } from '../settings-change.ts';
+
 /**
  * One independently switchable module: how to build it, and which setting decides whether it runs.
  *
@@ -87,11 +89,12 @@ export class ModulesComponent extends ComponentEx {
   }
 
   public override onload(): void {
-    const eventRef = this.pluginSettingsComponent.on('saveSettings', () => {
-      this.syncModules();
-    });
-    this.register(() => {
-      this.pluginSettingsComponent.offref(eventRef);
+    registerSettingsChangeHandler({
+      component: this,
+      handler: () => {
+        this.syncModules();
+      },
+      pluginSettingsComponent: this.pluginSettingsComponent
     });
   }
 

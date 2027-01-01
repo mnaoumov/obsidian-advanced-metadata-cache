@@ -15,6 +15,7 @@ import {
 import type { PluginSettingsComponent } from '../../plugin-settings-component.ts';
 import type { TitleIndex } from '../titles/title-index.ts';
 
+import { registerSettingsChangeHandler } from '../../settings-change.ts';
 import { getTitleSourcesKey } from '../titles/title-index.ts';
 import { NameIndex } from './name-index.ts';
 import { MetadataCacheGetLinkSuggestionsPatchComponent } from './patches/metadata-cache-get-link-suggestions-patch-component.ts';
@@ -162,18 +163,19 @@ export class NameIndexComponent extends LayoutReadyComponent {
      * rebuilt, because that is what "every file's names may have moved" means.
      *
      * The comparison is against the `Titles` module's own answer, which is already gated on its toggle,
-     * so both causes are one test. `ModulesComponent` registers its `saveSettings` listener when the
+     * so both causes are one test. `ModulesComponent` registers its settings handler when the
      * plugin adds it as a child — before any module component exists — so by the time this one runs the
      * titles module has already loaded or unloaded and dropped its memo.
      *
      * `shouldOfferTitlesInLinkSuggestions` rides the same listener and is deliberately the cheaper of
      * the two: see `handleTitlesOfferedChange`.
      */
-    const eventRef = this.pluginSettingsComponent.on('saveSettings', () => {
-      this.handleSaveSettings();
-    });
-    this.register(() => {
-      this.pluginSettingsComponent.offref(eventRef);
+    registerSettingsChangeHandler({
+      component: this,
+      handler: () => {
+        this.handleSettingsChange();
+      },
+      pluginSettingsComponent: this.pluginSettingsComponent
     });
   }
 
@@ -228,7 +230,7 @@ export class NameIndexComponent extends LayoutReadyComponent {
     });
   }
 
-  private handleSaveSettings(): void {
+  private handleSettingsChange(): void {
     this.handleTitlesOfferedChange();
 
     const titleSourcesKey = getTitleSourcesKey(this.titleIndex.getTitleSources());

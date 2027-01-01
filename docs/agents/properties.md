@@ -55,7 +55,7 @@ whole name, case-sensitive; default `date` and `*Date`): `isDatePropertyName` in
 one predicate, read by the component to register and by the index to list non-date values. Every date property
 is registered by `PropertyValueIndexComponent` itself, in each casing a note spells it: in a
 pre-pass of every rebuild, on a note `changed` that carries a new one (which then triggers a full refresh,
-since other notes carry it too), on a `saveSettings` that changed `datePropertyNames`, and on
+since other notes carry it too), on a settings change that touched `datePropertyNames`, and on
 `metadataTypeManager`'s own `changed`, which the typings do not
 declare but Obsidian fires from `setType`, `unsetType` and a `types.json` reload — the integration suite
 pins that. So "with nothing registered it holds nothing" now reads "nothing registered and no date

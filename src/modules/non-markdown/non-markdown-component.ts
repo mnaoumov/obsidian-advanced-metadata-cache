@@ -21,6 +21,7 @@ import type { MetadataParsers } from './metadata-parsers.ts';
 import { GetCachePatchComponent } from '../../get-cache-patch-component.ts';
 import { NoteReaderComponent } from '../../note-reader-component.ts';
 import { isPluginDataPath } from '../../persistence/storage-paths.ts';
+import { registerSettingsChangeHandler } from '../../settings-change.ts';
 import { normalizeMetadataExtension } from './metadata-parsers.ts';
 
 interface NonMarkdownComponentConstructorParams {
@@ -113,17 +114,18 @@ export class NonMarkdownComponent extends LayoutReadyComponent {
       this.rebuild();
     }));
     this.settingsKey = JSON.stringify(this.pluginSettingsComponent.settings.markdownFileExtensions);
-    const settingsEvent = this.pluginSettingsComponent.on('saveSettings', () => {
-      const settingsKey = JSON.stringify(this.pluginSettingsComponent.settings.markdownFileExtensions);
-      if (settingsKey === this.settingsKey) {
-        return;
-      }
+    registerSettingsChangeHandler({
+      component: this,
+      handler: () => {
+        const settingsKey = JSON.stringify(this.pluginSettingsComponent.settings.markdownFileExtensions);
+        if (settingsKey === this.settingsKey) {
+          return;
+        }
 
-      this.settingsKey = settingsKey;
-      this.rebuild();
-    });
-    this.register(() => {
-      this.pluginSettingsComponent.offref(settingsEvent);
+        this.settingsKey = settingsKey;
+        this.rebuild();
+      },
+      pluginSettingsComponent: this.pluginSettingsComponent
     });
     await ensureMetadataCacheReady(this.app);
     if (this.isUnloaded()) {

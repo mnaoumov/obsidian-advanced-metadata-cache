@@ -20,6 +20,7 @@ interface Harness {
   readonly createdModuleComponents: TestModuleComponent[];
   readonly offref: ReturnType<typeof vi.fn>;
   readonly settings: PluginSettings;
+  readonly triggerLoadSettings: () => void;
   readonly triggerSaveSettings: () => void;
 }
 
@@ -40,12 +41,12 @@ function createHarness(): Harness {
   const createdModuleComponents: TestModuleComponent[] = [];
   const eventRef = strictProxy<AsyncEventRef>({});
   const offref = vi.fn();
-  let saveSettingsCallback: (() => void) | undefined;
+  const settingsCallbacks = new Map<string, () => void>();
 
   const pluginSettingsComponent = strictProxy<PluginSettingsComponent>({
     offref,
-    on: vi.fn((_name: string, callback: () => void) => {
-      saveSettingsCallback = callback;
+    on: vi.fn((name: string, callback: () => void) => {
+      settingsCallbacks.set(name, callback);
       return eventRef;
     }),
     settings,
@@ -72,8 +73,11 @@ function createHarness(): Harness {
     createdModuleComponents,
     offref,
     settings,
+    triggerLoadSettings: (): void => {
+      settingsCallbacks.get('loadSettings')?.();
+    },
     triggerSaveSettings: (): void => {
-      saveSettingsCallback?.();
+      settingsCallbacks.get('saveSettings')?.();
     }
   };
 }
@@ -115,6 +119,19 @@ describe('ModulesComponent', () => {
     harness.triggerSaveSettings();
 
     expect(harness.createdModuleComponents[0]?.isLoaded).toBe(false);
+  });
+
+  it('should follow a toggle another device switched, which is read from the disk and never saved here', async () => {
+    const harness = createHarness();
+    await harness.component.loadWithPromises();
+
+    harness.settings.isBacklinksModuleEnabled = false;
+    harness.triggerLoadSettings();
+    expect(harness.createdModuleComponents[0]?.isLoaded).toBe(false);
+
+    harness.settings.isBacklinksModuleEnabled = true;
+    harness.triggerLoadSettings();
+    expect(harness.createdModuleComponents[1]?.isLoaded).toBe(true);
   });
 
   it('should leave an unchanged module alone when the settings are saved', async () => {
@@ -166,6 +183,7 @@ describe('ModulesComponent', () => {
     await harness.component.loadWithPromises();
     harness.component.unload();
 
-    expect(harness.offref).toHaveBeenCalledOnce();
+    // Once for the settings saved here, once for the settings read from the disk.
+    expect(harness.offref).toHaveBeenCalledTimes(2);
   });
 });

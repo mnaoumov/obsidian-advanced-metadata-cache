@@ -35,10 +35,6 @@ interface LayoutReadyTrigger {
   readonly onLayoutReady: () => void;
 }
 
-interface SettingsState {
-  readonly effectiveValues: Pick<PluginSettings, 'pluginDataFolder'>;
-}
-
 const MANAGED_KEY = 'advanced-metadata-cache:managed-ignore-filters-v1';
 const OWN_FOLDER = `${DEFAULT_PLUGIN_DATA_FOLDER}/advanced-metadata-cache`;
 
@@ -52,10 +48,6 @@ let component: PluginDataFolderExclusionComponent;
 
 function getFilters(): string[] {
   return castTo<null | string[] | undefined>(app.vault.getConfig('userIgnoreFilters')) ?? [];
-}
-
-function state(pluginDataFolder: string): SettingsState {
-  return { effectiveValues: { pluginDataFolder } };
 }
 
 beforeEach(() => {
@@ -81,6 +73,7 @@ beforeEach(() => {
     }
   });
   const pluginSettingsComponent = strictProxy<PluginSettingsComponent>({
+    offref: events.offref.bind(events),
     on: castTo<PluginSettingsComponent['on']>(events.on.bind(events)),
     settings: castTo<PluginSettings>(settings)
   });
@@ -258,12 +251,14 @@ describe('PluginDataFolderExclusionComponent', () => {
     await waitForAllAsyncOperations();
     expect(getFilters()).toEqual([`${DEFAULT_PLUGIN_DATA_FOLDER}/`]);
 
-    settings.pluginDataFolder = 'Meta/Sync data';
-    await events.triggerAsync('saveSettings', state('Meta/Sync data'), state('Meta/Sync data'));
+    const reconcile = vi.spyOn(component, 'reconcile');
+    await events.triggerAsync('saveSettings');
     await waitForAllAsyncOperations();
-    expect(getFilters()).toEqual([`${DEFAULT_PLUGIN_DATA_FOLDER}/`]);
+    // The folder is the same, so the vault is not read again for nothing.
+    expect(reconcile).not.toHaveBeenCalled();
 
-    await events.triggerAsync('saveSettings', state('Meta/Sync data'), state(DEFAULT_PLUGIN_DATA_FOLDER));
+    settings.pluginDataFolder = 'Meta/Sync data';
+    await events.triggerAsync('saveSettings');
     await waitForAllAsyncOperations();
     expect(getFilters()).toEqual([`${DEFAULT_PLUGIN_DATA_FOLDER}/`, 'Meta/Sync data/']);
 
@@ -276,6 +271,18 @@ describe('PluginDataFolderExclusionComponent', () => {
 
     component.unload();
     expect(changedCallbacks).toEqual([]);
+  });
+
+  it('should follow a folder another device set, which is read from the disk and never saved here', async () => {
+    component.load();
+    castTo<LayoutReadyTrigger>(component).onLayoutReady();
+    await waitForAllAsyncOperations();
+
+    settings.pluginDataFolder = 'Meta/Sync data';
+    await events.triggerAsync('loadSettings');
+    await waitForAllAsyncOperations();
+
+    expect(getFilters()).toEqual([`${DEFAULT_PLUGIN_DATA_FOLDER}/`, 'Meta/Sync data/']);
   });
 
   it('should keep reconciling after a failed run', async () => {
