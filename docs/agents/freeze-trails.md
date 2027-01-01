@@ -1,5 +1,7 @@
 # Reading a freeze trail
 
-## Two limits of a trail
+## Three limits of a trail
 
 **Read a freeze trail of `Advanced Debug Mode` with two limits in mind.** Each segment names only the HEAVIEST stack per plugin, so ending one cost makes the next one appear: on 2.20.0 the property synchronize hid most of the others, and a stack that is new in the trail is not proof of a new regression. A `getFileCache` walk made by another plugin is charged to this one, because its `getCache` patches are the nearest plugin frame, so look below `getFileCache` for the caller. In the owner's vault on 2.20.1 (107 h to 2026-12-31) the property synchronize fell from about 1,006 s in 39 h to 10 s, and other plugins' `getFileCache` walks were 1,796 s of this plugin's 2,875 s.
+
+**The third limit: a trail holds only the 10 s segments in which something froze, so a median over it is not the cost of a call.** The heading store's `commit` had a median of 0.27 s in 573 segments, while the CPU profiles beside the trail showed 772 single calls with a median of 8 ms, and the same work timed in the live vault took 5 to 11 ms. A share can also hold several calls, and garbage collection is charged to whatever function it interrupts. Before you look for a slow line, measure the single runs in the CPU profile files and split off `(garbage collector)`. A function whose long runs are nearly all garbage collection needs fewer allocations, not faster code.

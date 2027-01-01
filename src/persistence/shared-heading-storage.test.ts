@@ -109,6 +109,31 @@ describe('shared heading observations', () => {
     expect(setMany.mock.calls[2]?.[0]).toHaveLength(1);
   });
 
+  it('should write the incarnation a path had when the save was requested', async () => {
+    // A clock that stands still numbers the events one by one: the first write is 1000, each later event one more.
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
+    const setMany = vi.fn<SharedDataStore['setMany']>().mockResolvedValue(undefined);
+    const storage = new SharedHeadingStorage({ device: 'one', shared: strictProxy<SharedDataStore>({ setMany }) });
+    await storage.write(JSON.stringify({ notes: { 'A.md': NOTE }, version: 1 }));
+    storage.reset('A.md');
+    storage.forget('B.md');
+    const save = storage.writeChanges(JSON.stringify({ notes: { 'A.md': NOTE }, version: 1 }));
+    // These come after the save was requested, so its records still belong to the earlier incarnations.
+    storage.reset('A.md');
+    storage.forget('B.md');
+    await save;
+    await storage.writeChanges(JSON.stringify({ notes: { 'A.md': { ...NOTE, mtime: 2 } }, version: 1 }));
+
+    now.mockRestore();
+
+    expect(getObservations(1)).toMatchObject([{ note: NOTE, path: 'A.md', resetAt: 1001 }, { note: null, path: 'B.md', resetAt: 1002 }]);
+    expect(getObservations(2)).toMatchObject([{ path: 'A.md', resetAt: 1003 }]);
+
+    function getObservations(call: number): unknown[] {
+      return [...(setMany.mock.calls[call]?.[0] ?? [])].map(([, value]) => value);
+    }
+  });
+
   it('should read no record while the revision stands still, and only the changed paths once it moves', async () => {
     const store = new FakeSharedStore([
       ['a', { changedAt: 1, note: NOTE, path: 'A.md', resetAt: 0 }],

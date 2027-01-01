@@ -49,6 +49,7 @@ interface MeasuredStorage extends IndexStorage {
 
 interface OpenStores {
   readonly shared: null | SharedDataStore;
+  readonly storage: IndexStorage;
 }
 
 interface ProfileCallFrame {
@@ -90,6 +91,11 @@ const BYTES_IN_MEGABYTE = 1_048_576;
  * change and about 9 MB with one, nearly all of it the library's walk over its key maps.
  */
 const MAX_ROUND_BYTES = 20 * BYTES_IN_MEGABYTE;
+/**
+ * What a save with nothing to write allocates, which is what it captures when it is called: 3.6 MB while it copied the
+ * map of every path's incarnation. That garbage fed the collections which then landed inside the copy.
+ */
+const MAX_SAVE_CAPTURE_BYTES = BYTES_IN_MEGABYTE / 4;
 const TIMEOUT_IN_MILLISECONDS = 600_000;
 
 describe('heading synchronize allocations at large-vault scale', () => {
@@ -137,7 +143,13 @@ describe('heading synchronize allocations at large-vault scale', () => {
               throw new Error('A synchronize did not answer exactly the changed note');
             }
           });
-          return { changed, idle };
+          // Nothing differs from the last save, so what is left is what the save captures when it is called.
+          const unchangedJson = JSON.stringify({ notes: { [getPath(1)]: createNote(1, 1) }, version: 1 });
+          await storage.writeChanges?.(unchangedJson);
+          const capture = await measure(async () => {
+            await storage.opened?.storage.writeChanges?.(unchangedJson);
+          });
+          return { capture, changed, idle };
         } finally {
           electronDebugger.detach();
           await storage.close?.();
@@ -187,6 +199,7 @@ describe('heading synchronize allocations at large-vault scale', () => {
       vaultPath: getTemporaryVault().path
     });
     console.warn(`Allocations of ${String(ROUND_COUNT)} synchronize rounds over ${String(NOTE_COUNT)} tracked notes:`, JSON.stringify(result, null, 2));
+    expect(result.capture.bytes).toBeLessThan(MAX_SAVE_CAPTURE_BYTES * ROUND_COUNT);
     expect(result.idle.bytes).toBeLessThan(MAX_ROUND_BYTES * ROUND_COUNT);
     expect(result.changed.bytes).toBeLessThan(MAX_ROUND_BYTES * ROUND_COUNT);
   }, TIMEOUT_IN_MILLISECONDS);
