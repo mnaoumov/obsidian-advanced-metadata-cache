@@ -6,7 +6,7 @@ A file can contain notes without ending in `.md`. The **Non-Markdown** module le
 
 [Scene.fountain](<./Materials/14 Non-Markdown/Scene.fountain>) ships with a `stage` property, an opening heading and a link to [Central topic](<./Topics/Central topic.md>). Click to index it and see what Obsidian reads:
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Read metadata from Scene.fountain
 ---
@@ -17,7 +17,7 @@ Manual equivalent: turn **Non-Markdown module** on in the plugin settings, add `
 
 The button reports the heading, the property and the outgoing link. Edit the file in an editor that supports its type; its metadata follows saved changes. The module does not register an editor or change which application opens the file.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Stop indexing extra extensions (the default)
 ---

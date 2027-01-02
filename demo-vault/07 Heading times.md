@@ -15,7 +15,7 @@ Nothing is written into your notes unless you ask for it ([Keep the heading ids 
 
 [Changelog](<./Topics/Changelog.md>) is a note with a few `##` entries. The first button switches the module on - it is off by default - and opens the note, which is when tracking starts:
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Show the heading times of "Changelog"
 ---
@@ -24,14 +24,14 @@ await require('/demoSetup.ts').showHeadingTimesFor(app, 'Topics/Changelog.md');
 
 The headings that were already there say **before tracking**: the plugin did not see them being written, and it does not guess. Give it something to see:
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Add a new entry to "Changelog"
 ---
 await require('/demoSetup.ts').addHeadingTo(app, 'Topics/Changelog.md');
 ```
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Edit the "1.1.0" entry
 ---
@@ -44,7 +44,7 @@ The new entry is **created** just now, and the edited one is **modified** just n
 
 The times can also be shown in the note itself, as a folded line beside each heading, in Reading view and Live Preview. It is off by default:
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Show the times beside each heading
 ---
@@ -53,7 +53,7 @@ await require('/demoSetup.ts').changeSettings(app, { isHeadingsModuleEnabled: tr
 
 Each heading of [Changelog](<./Topics/Changelog.md>) now carries a line such as `observed: created unknown · modified 2 hours ago · seen a few seconds ago · spent 12 min`; **spent** appears once the section has been on screen at all. Press it to unfold the full dates; hover it for the same in a tooltip. A line you unfold stays unfolded, as the note's own Properties panel does: when you come back to the note, after you edit it, and after Obsidian restarts, until you fold it. This is remembered on this device only, per note and by the heading the plugin is following, so it stays with a heading that moves or is renamed, and headings with the same text in one note unfold separately. A heading moved to another note starts folded there. The line is dashed and labelled **observed**, so a time the plugin recorded is never mistaken for a property written in an `advanced-metadata-cache` block ([16 Block metadata](<./16 Block metadata.md>)). It keeps up as you edit, scroll and sync, and nothing of it is written into the note: Source mode shows the note exactly as it is.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Hide the times beside each heading (the default)
 ---
@@ -87,7 +87,7 @@ So renaming a heading, moving a section, or renaming the note keeps the times. W
 
 The times live outside the note, so they are lost with the plugin's local storage, and a heading the plugin did not see being written is **before tracking** forever. For the notes you choose, the plugin can keep each heading's id and its **created** time in the note itself:
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Keep the heading ids in the notes of the Topics folder
 ---
@@ -115,7 +115,7 @@ advanced-metadata-cache:
 - **The note is written only when you are not editing it**: when it is not open in the editor, or after half a minute without a change.
 - A note anywhere in the vault opts in on its own by carrying the `advanced-metadata-cache` property with a `headings` key. In the setting, a folder covers everything inside it, a single note, a glob such as `Journal/**/*.md` or a regular expression such as `/^Topics\//` works too, and `/` covers the whole vault.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Stop writing heading ids into notes (the default)
 ---
@@ -133,7 +133,7 @@ Stopping leaves what was written in place: the ids are still valid block ids, an
 
 ## Switching it off
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Switch the Headings module off (the default)
 ---

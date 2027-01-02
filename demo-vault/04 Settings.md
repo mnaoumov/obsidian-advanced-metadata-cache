@@ -69,14 +69,14 @@ The **Non-Markdown module** (`isNonMarkdownModuleEnabled`, on by default) expose
 
 Automatic refreshing is **off** by default, so the manual command is the behavior most readers actually have. Put a Backlinks pane on screen first, then edit a link in one of the [Topics](<./Topics/Central topic.md>) notes and watch what the pane does:
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Open "Central topic" and show its Backlinks pane
 ---
 await require('/demoSetup.ts').showCentralTopicBacklinks(app);
 ```
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Refresh backlink panels now
 ---
@@ -87,14 +87,14 @@ Manual equivalent: `Advanced Metadata Cache: Refresh backlink panels` in the Com
 
 Then turn automatic refreshing on and make the same edit - the pane keeps itself current and the command becomes unnecessary:
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Refresh backlink panels automatically
 ---
 await require('/demoSetup.ts').changeSettings(app, { shouldAutomaticallyRefreshBacklinkPanels: true });
 ```
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Back to manual refreshing (the default)
 ---
@@ -105,14 +105,14 @@ Manual equivalent: toggle **Should automatically refresh backlink panels** above
 
 Switching the **Backlinks** module off unloads it while the plugin stays loaded. Ask for backlinks in [01 Backlink cache](<./01 Backlink cache.md>) after each of these and you will see the built-in implementation answering instead, with `Refresh backlink panels` gone from the Command Palette:
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Switch the Backlinks module off
 ---
 await require('/demoSetup.ts').changeSettings(app, { isBacklinksModuleEnabled: false });
 ```
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Switch it back on (the default)
 ---
@@ -123,14 +123,14 @@ Manual equivalent: toggle **Backlinks module** above.
 
 The progress bar only appears while the cache is built at vault load, so it needs a restart to see either way:
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Hide the progress bar on load
 ---
 await require('/demoSetup.ts').changeSettings(app, { shouldShowProgressBarOnLoad: false });
 ```
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Show it again (the default)
 ---
@@ -139,14 +139,14 @@ await require('/demoSetup.ts').changeSettings(app, { shouldShowProgressBarOnLoad
 
 The **Titles** module has its own pair, and [06 Titles](<./06 Titles.md>) shows what changes between them:
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Switch the Titles module on
 ---
 await require('/demoSetup.ts').changeSettings(app, { isTitlesModuleEnabled: true });
 ```
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Switch it off again (the default)
 ---

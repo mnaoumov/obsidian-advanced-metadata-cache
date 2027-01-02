@@ -17,7 +17,7 @@ The block describes the heading or block right above it. Two such blocks in a ro
 
 [Release plan](<./Materials/16 Block metadata/Release plan.md>) gives each of its headings a status, and one paragraph a status of its own. [Launch checklist](<./Materials/16 Block metadata/Launch checklist.md>) has one more open heading.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Which blocks are open?
 ---

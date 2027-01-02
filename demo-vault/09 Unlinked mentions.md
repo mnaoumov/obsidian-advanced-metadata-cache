@@ -8,7 +8,7 @@ The **Unlinked mentions** module keeps an index of which notes mention which not
 
 Many notes in this vault name [Central topic](<./Topics/Central topic.md>) in plain text: in button captions, in prose, in code. A mention inside a link, an embed or a property does not count, so the links to it are left out. A mention inside code does count, because it does in Obsidian too.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Which notes mention "Central topic" without linking to it?
 ---
@@ -17,7 +17,7 @@ await require('/demoSetup.ts').showUnlinkedMentionsOf(app, 'Topics/Central topic
 
 And the section itself, filled by the module:
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Open "Central topic" with its Unlinked mentions expanded
 ---

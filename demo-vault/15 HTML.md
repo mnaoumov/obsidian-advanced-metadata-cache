@@ -6,7 +6,7 @@ Other plugins can check HTML without parsing the whole vault again. The **HTML m
 
 The button copies a prepared text example into a Markdown note and reads it. The example contains a normal span, an unknown tag and a script tag. It also includes a literal code example that should not be checked.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Index HTML and show its diagnostics
 ---
@@ -15,7 +15,7 @@ await require('/demoSetup.ts').showHtmlDiagnostics(app);
 
 Manual equivalent: copy [Example.txt](<./Materials/15 HTML/Example.txt>) into a note named `Materials/15 HTML/Indexed example.md`, enable **HTML module**, then ask the [plugin API](../docs/html.md) for `getHtmlDiagnosticsSafe('Materials/15 HTML/Indexed example.md')`. The results include the exact source positions; nothing in the note is changed.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Switch HTML indexing off (the default)
 ---

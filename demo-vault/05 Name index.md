@@ -19,21 +19,21 @@ The built-in list is flat and unkeyed, so "which notes are called *Literature re
 
 [Research note](<./Topics/Research note.md>) answers to two aliases, so all three of these name the same note:
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: What does "Literature review" name?
 ---
 await require('/demoSetup.ts').showNamesFor(app, 'Literature review');
 ```
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: What does "background  research" name? (wrong case, doubled space)
 ---
 await require('/demoSetup.ts').showNamesFor(app, 'background  research');
 ```
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: What does "Research note" name?
 ---
@@ -50,7 +50,7 @@ The answer is a **list**, and deliberately an unranked one. Several notes may de
 
 With the module on, open any note and type `[[Lit` — [Research note](<./Topics/Research note.md>) is offered under its alias, exactly as it was before. That is the point: nothing about the autocomplete changes except where the list came from.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Type [[Lit in the autocomplete playground
 ---
@@ -59,7 +59,7 @@ await require('/demoSetup.ts').typeLinkInPlayground(app);
 
 The button switches the **Names** module on, opens [Autocomplete playground](<./Materials/05 Name index/Autocomplete playground.md>) and types `[[Lit` at its end, so the popover opens with **Literature review** in it. Keep typing there, or pick the entry to see the link it writes.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Reset the autocomplete playground
 ---
@@ -70,7 +70,7 @@ The reset puts the playground back as it shipped. By hand, delete the lines you 
 
 ## Switching it off
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Switch the Names module off (the default)
 ---

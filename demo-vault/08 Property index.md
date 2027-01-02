@@ -8,7 +8,7 @@ The **Properties** module keeps that index for them. It indexes only the propert
 
 Three notes in [Topics](<./Topics/Reading list.md>) carry a `status` property: [Research note](<./Topics/Research note.md>) says `reading`, [Reading list](<./Topics/Reading list.md>) lists `reading` and `shared`, and [Meeting note](<./Topics/Meeting note.md>) says `done`. The button registers `status`, the way a plugin would on load, and asks:
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Which notes are "reading"?
 ---
@@ -21,7 +21,7 @@ A list value counts when any of its members matches, so both notes come back, an
 
 The same three notes carry a `due` property, and `due` has the **Date** type (set in `.obsidian/types.json`, the file Obsidian writes when you pick a type for a property). A property with a date type is indexed with nobody registering it, and its dates are also kept **in order**, so a plugin can ask for a range:
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: What is due in October and November 2026?
 ---
@@ -30,7 +30,7 @@ await require('/demoSetup.ts').showDatedValues(app, { from: '2026-10', propertyN
 
 The meeting note's date is in 2025, so it is left out. A range can also ignore the year, which is how a plugin lists upcoming birthdays or anniversaries:
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: What falls between September and October, in any year?
 ---
@@ -43,7 +43,7 @@ Change a `due` date, or give another property the Date type in the **Properties*
 
 A property can be a date property by its **name** too, with no type set. The **Date properties** setting lists the names, and its default, `date` and `*Date`, covers `birthDate`, `startDate` and the `reviewDate` the three notes carry, which has no type in `types.json`. Their values show what else counts as a date: [Research note](<./Topics/Research note.md>) has `2026-10-26T23:00-06:00`, with an offset, and [Reading list](<./Topics/Reading list.md>) has `2026-10-27T08:00+02:00[Europe/Kyiv]`, with a time zone.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: What is up for review on October 26, 2026?
 ---
@@ -52,7 +52,7 @@ await require('/demoSetup.ts').showDatedValues(app, { from: '2026-10-26', proper
 
 The research note comes back: a zoned value is placed on the day **as written**, although 23:00 at -06:00 is already the 27th in UTC. [Meeting note](<./Topics/Meeting note.md>) says `after the release`, which is not a date, so it is in no range. It is not lost either:
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Which date values are not dates?
 ---
@@ -65,7 +65,7 @@ A time alone, such as `14:30`, is not a date either.
 
 The same dates can be queried by UTC instant. The research note's `2026-10-26T23:00-06:00` then falls on October 27:
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: What is up for review on October 27 in UTC?
 ---
@@ -90,7 +90,7 @@ A date without a time spans its whole day, and a reduced-precision month or year
 
 ## Switching it off
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Switch the Properties module off
 ---
