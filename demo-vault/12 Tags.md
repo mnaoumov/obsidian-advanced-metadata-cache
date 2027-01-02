@@ -8,7 +8,7 @@ The **Tags** module keeps that list for every tag. It records where each note wr
 
 [Kickoff notes](<./Materials/12 Tags/Kickoff notes.md>) writes `#Project` in its text, [Reading list](<./Materials/12 Tags/Reading list.md>) has `project` in its `tags` property, and [Alpha milestone](<./Materials/12 Tags/Alpha milestone.md>) carries only the nested tag `#project/alpha`.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Which notes carry #project?
 ---

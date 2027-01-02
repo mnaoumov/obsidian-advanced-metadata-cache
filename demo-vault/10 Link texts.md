@@ -8,14 +8,14 @@ The **Link texts** module keeps, for every note and attachment, the texts the li
 
 [Linking note](<./Materials/10 Link texts/Linking note.md>) links to both files with texts of its own.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Which texts do links use for "Quarterly report"?
 ---
 await require('/demoSetup.ts').showLinkTextsOf(app, 'Materials/10 Link texts/Quarterly report.md');
 ```
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Which texts do links use for "scan-0042.pdf"?
 ---

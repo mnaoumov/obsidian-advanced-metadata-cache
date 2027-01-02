@@ -8,7 +8,7 @@ The **External links** module reads each note once and keeps, for every page and
 
 [Plugin research](<./Materials/13 External links/Plugin research.md>) links to `github.com` in its text and in a `source` property, [Release checklist](<./Materials/13 External links/Release checklist.md>) links to the same page written differently and to a subdomain, and [Typo](<./Materials/13 External links/Typo.md>) links to `githb.com`.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Which notes link to github.com?
 ---

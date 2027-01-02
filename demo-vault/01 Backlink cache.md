@@ -12,7 +12,7 @@ This vault has a small web of notes that all point at [Central topic](<./Topics/
 
 The button below asks the cache for the backlinks of [Central topic](<./Topics/Central topic.md>) and lists the notes that link to it. With the plugin enabled, the answer comes straight from the cache. It also uses the **path-string** overload the plugin adds - `getBacklinksForFile('Topics/Central topic.md')` - since the built-in version only accepts a `TFile`.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Show cached backlinks for Central topic
 ---
@@ -24,7 +24,7 @@ new Notice(`Advanced Metadata Cache served ${paths.length.toString()} backlink(s
 
 Open the core **Backlinks** pane on [Central topic](<./Topics/Central topic.md>) and you will see the same list - `Advanced Metadata Cache` is what keeps that pane fast in a large vault.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Open "Central topic" and show its Backlinks pane
 ---

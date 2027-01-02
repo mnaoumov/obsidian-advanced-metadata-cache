@@ -22,7 +22,7 @@ The fast and safe versions answer `null` while the **Backlinks** module is off, 
 
 The button runs all three against [Central topic](<./Topics/Central topic.md>) and reports how many backlinks each one found. In this small, settled vault they agree - the difference is about *speed* and *freshness guarantees*, not the result.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Compare fast, safe, and original backlinks
 ---
@@ -33,7 +33,7 @@ await require('/demoSetup.ts').compareBacklinks(app);
 
 This note's `related` property links to `[[Ideas backlog]]`, a note this vault does not have. Obsidian records such a link as unresolved and has no call that answers *which notes link here?* until the note is created. `await api.getUnresolvedBacklinksSafe('Ideas backlog')` answers it from the same cache, keyed by the source note like the backlinks above, and `api.getUnresolvedBacklinks(linkPath)` is its fast version. The link path is the link as written without its `#` subpath, matched case-insensitively and with a trailing `.md` ignored. Create `Ideas backlog` and the answer is empty; delete it again and this note is back.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: List the notes linking to Ideas backlog
 ---

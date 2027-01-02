@@ -16,14 +16,14 @@ The **Titles** module makes it a name. Every property you list is read as one, a
 
 The button switches both **Titles** and **Names** on for you - both are off by default - and asks what each name points at:
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: What does "Q3 planning meeting" name?
 ---
 await require('/demoSetup.ts').showNamesFor(app, 'Q3 planning meeting', { isTitlesModuleEnabled: true });
 ```
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: And with the Titles module off?
 ---
@@ -34,7 +34,7 @@ The same question, twice, with one toggle between them: with the module on, the 
 
 With the module on, the Quick switcher (`Ctrl/Cmd + O`) finds the note by it as well: type `Q3 planning` and the title is listed as an alias of [Meeting note](<./Topics/Meeting note.md>), which it opens. Obsidian's own switcher matches only `aliases`.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Read the titles of "Meeting note" directly
 ---
@@ -49,14 +49,14 @@ That last one is the other half of the module, and the half other plugins use: g
 
 For a vault whose filenames are ids and whose real names live in properties, though, that is precisely the wrong answer - being unable to link by the title *is* the whole problem. So it is a setting, **Offer titles in the `[[` autocomplete**, off by default and visible once both modules are on. See both sides of it:
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Is "Q3 planning meeting" offered to the autocomplete? (setting OFF, the default)
 ---
 await require('/demoSetup.ts').showAutocompleteOfferFor(app, 'Q3 planning meeting', false);
 ```
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: And with the setting ON?
 ---
@@ -69,7 +69,7 @@ With it on, type `[[Q3` in any note and [Meeting note](<./Topics/Meeting note.md
 - **Accepting one writes a normal link.** `[[Topics/Meeting note|Q3 planning meeting]]`, not `[[Q3 planning meeting]]`. Obsidian resolves it on its own, renames update it, and it keeps working if you ever switch this plugin off. A bare title would resolve only while the plugin is enabled, which is a trap rather than a feature.
 - **Nothing is offered twice.** A title that already matches the note's own name or one of its `aliases` contributes no extra entry.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Back to not offering titles (the default)
 ---
@@ -80,14 +80,14 @@ await require('/demoSetup.ts').showAutocompleteOfferFor(app, 'Q3 planning meetin
 
 The list is plural, so a vault that uses several name-bearing properties lists them all:
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Read "title" and "heading" as titles
 ---
 await require('/demoSetup.ts').changeSettings(app, { titlePropertyNames: ['title', 'heading'] });
 ```
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Back to "title" alone (the default)
 ---
@@ -109,21 +109,21 @@ firstName: {Олена: [uk], Елена: [ru], Olena: [en], Helen: [en]}
 
 A **name pattern** lists the properties to join, in order. The pattern is built once per language, the parts present are joined with a space, and a part missing in a language is skipped rather than taken from another language, so no half-Ukrainian, half-English name is ever built. Two forms in one language (`Olena`, `Helen`) give two names. A plain value, such as `lastName: Kovalenko`, belongs to every language.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Build names with "lastName, firstName" and "firstName, lastName"
 ---
 await require('/demoSetup.ts').changeSettings(app, { isTitlesModuleEnabled: true, titleNamePatterns: [['lastName', 'firstName'], ['firstName', 'lastName']] });
 ```
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Read the titles of "Kovalenko Olena"
 ---
 await require('/demoSetup.ts').showTitlesFor(app, 'People/Kovalenko Olena.md');
 ```
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: What does "Helen Kovalenko" name?
 ---
@@ -132,7 +132,7 @@ await require('/demoSetup.ts').showNamesFor(app, 'Helen Kovalenko', { isTitlesMo
 
 The built names are titles like any other: they name the note, they reach the `[[` autocomplete when **Offer titles in the `[[` autocomplete** is on, and other plugins read them through the same API.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Back to no name patterns (the default)
 ---
@@ -154,14 +154,14 @@ Eleanor, Nell
 
 A search by one form of a group then finds the notes whose name parts hold another.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Add the common aliases above
 ---
 await require('/demoSetup.ts').changeSettings(app, { commonAliases: [['Olena', 'Helen', 'Nell'], ['Eleanor', 'Nell']], isTitlesModuleEnabled: true, titleNamePatterns: [['lastName', 'firstName'], ['firstName', 'lastName']] });
 ```
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Search the Quick switcher for "Nell Kovalenko"
 ---
@@ -174,7 +174,7 @@ await require('/demoSetup.ts').showSwitcherMatchesFor(app, 'Nell Kovalenko');
 - **A guess is not a name.** The names built this way help you search, in the Quick switcher and, with **Offer titles in the `[[` autocomplete** on, after `[[`. Other plugins do not get them as titles, and a lookup by name does not answer with them.
 - **The forms cross languages.** Put the forms of every language in one group, and any of them finds the person. A form that the note lists for one language is still never mixed with a last name of another.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Remove the common aliases (the default)
 ---
@@ -197,21 +197,21 @@ distro:
 
 In a name pattern, `file.basename` stands for the note's file name without its extension, the spelling **Bases** uses. So `distro, file.basename` names this note `Ubuntu Firewall setup` and `Debian Firewall setup`, and no property has to repeat the file name.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Build names with "distro, file.basename"
 ---
 await require('/demoSetup.ts').changeSettings(app, { isTitlesModuleEnabled: true, titleNamePatterns: [['distro', 'file.basename']] });
 ```
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Read the titles of "Firewall setup"
 ---
 await require('/demoSetup.ts').showTitlesFor(app, 'Topics/Firewall setup.md');
 ```
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: What does "Debian Firewall setup" name?
 ---
@@ -222,7 +222,7 @@ await require('/demoSetup.ts').showNamesFor(app, 'Debian Firewall setup', { isTi
 - **Renaming the note renames the built names too.** Nothing is written into the note, so nothing is left to update by hand.
 - **Inside a pattern, `file.basename` is always the file name**, even in a note that has a property `basename` nested under `file`.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Remove the "distro, file.basename" pattern
 ---
@@ -248,7 +248,7 @@ aliasProperties:
 
 A dot steps into a nested property, so `counterparty.shortName` reads `Acme Supplies`. A list-valued property gives one name per item, and a number is read as the text you typed. The `aliases` property is left alone, so with this plugin off nothing shows a placeholder such as `$documentId`.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Read the titles of "Signed contract"
 ---
@@ -256,7 +256,7 @@ await require('/demoSetup.ts').changeSettings(app, { isTitlesModuleEnabled: true
 await require('/demoSetup.ts').showTitlesFor(app, 'Topics/Signed contract.md');
 ```
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: What does "2026-0042" name?
 ---
@@ -283,7 +283,7 @@ While this module is on, it reports each such note in the developer console (`Ct
 
 ## Switching it off
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Switch the Titles module off (the default)
 ---

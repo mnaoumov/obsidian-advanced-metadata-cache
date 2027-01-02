@@ -8,7 +8,7 @@ This vault ships [Canvas map](<./Topics/Canvas map.canvas>) - a canvas whose car
 
 The button asks the cache for the backlinks of [Central topic](<./Topics/Central topic.md>) and lists the ones that come from a canvas file.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Show canvas backlinks for Central topic
 ---
@@ -24,7 +24,7 @@ Open the core **Backlinks** pane on [Central topic](<./Topics/Central topic.md>)
 >
 > Obsidian resolves canvas backlinks natively (Backlinks pane, graph, `getBacklinksForFile`, `resolvedLinks`), but it leaves `app.metadataCache.getCache()` empty for a canvas file. `Advanced Metadata Cache` additionally fills that per-file cache, so tools that read `getCache()` for a canvas still see its links. That answer is kept in memory and never written into Obsidian's persisted cache. When another plugin such as `Advanced Canvas` already answers a full entry for the canvas, with its `frontmatter`, that entry is returned unchanged.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Show getCache links for the canvas
 ---

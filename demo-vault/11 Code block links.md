@@ -8,14 +8,14 @@ The **Code block links** module counts the links and embeds inside code blocks o
 
 [Admonition note](<./Materials/11 Code block links/Admonition note.md>) links to [Project brief](<./Materials/11 Code block links/Project brief.md>) only from inside an `ad-note` block, and mentions it once more inside a `js` block.
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Count nothing, then ask who links to "Project brief"
 ---
 await require('/demoSetup.ts').showCodeBlockLinks(app, { languages: [], sourcePath: 'Materials/11 Code block links/Admonition note.md', targetPath: 'Materials/11 Code block links/Project brief.md' });
 ```
 
-```code-button
+```codescript-toolkit-button
 ---
 caption: Count ad-* blocks, then ask again
 ---
